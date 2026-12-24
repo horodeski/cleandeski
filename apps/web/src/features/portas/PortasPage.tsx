@@ -6,7 +6,7 @@ import { FocusPill } from '../../app/FocusPill';
 import { Avatar, Button, Chip, Empty, Hero, Kbd, KVs, Panel, Pill, Well } from '../../ui/kit';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { useFocus } from '../../lib/focus';
-import { dayMonth, mondayOf, plural } from '../../lib/format';
+import { dayMonth, isShallow, mondayOf, plural } from '../../lib/format';
 import { roleNow, runLabel } from './now';
 
 /** A Mesa: tudo que espera você, em 4 portas iguais. */
@@ -23,6 +23,14 @@ export function PortasPage() {
 
   const title = (n: number) => s?.issues.find(i => i.number === n)?.title ?? `#${n}`;
 
+  // Com a porta vazia, ela mostra o que já foi lido e dá para começar.
+  const issues = s?.issues ?? [];
+  const shallow = issues.filter(i => isShallow(i.body) && !s?.proposals[i.number]).length;
+  const start: Record<number, { title: string; sub: string } | undefined> = {
+    1: shallow ? { title: plural(shallow, 'issue rasa', 'issues rasas'), sub: 'peça ao PO para refinar' } : undefined,
+    2: issues.length ? { title: `${plural(issues.length, 'issue', 'issues')} no backlog`, sub: 'peça ao Scrum para ordenar' } : undefined,
+  };
+
   const monday = mondayOf(new Date());
   const done = Object.values(s?.runs ?? {}).filter(r => r.phase === 'done' && new Date(r.updatedAt) >= monday);
   const onDesk = (o?.week ?? []).filter(n => s?.runs[n]?.phase !== 'done');
@@ -34,7 +42,7 @@ export function PortasPage() {
         <Hero
           tour="mesa-hero"
           title={isLoading ? 'Carregando…' : total ? `${plural(total, 'coisa espera', 'coisas esperam')} você, em ${doors.filter(d => d.count).length} ${doors.filter(d => d.count).length === 1 ? 'porta' : 'portas'}` : 'Nada espera você agora'}
-          sub="Cada porta é um tipo de decisão. Dentro dela, tudo é do mesmo jeito: ler, decidir, seguir."
+          sub={!total && issues.length ? `${plural(issues.length, 'issue lida', 'issues lidas')} do GitHub. Para começar, peça ao PO para refinar ou ao Scrum para ordenar.` : 'Cada porta é um tipo de decisão. Dentro dela, tudo é do mesmo jeito: ler, decidir, seguir.'}
           right={<span data-tour="ronda"><Button primary icon="bolt" onClick={ronda} disabled={!total}>Começar a ronda</Button></span>}
         />
         <div className="doors" data-tour="doors">
@@ -43,8 +51,8 @@ export function PortasPage() {
               <header className="door-h"><Avatar role={d.role} size={29} /><h2>{ROLE_INFO[d.role].name}</h2><Kbd>{d.n}</Kbd></header>
               <div className="door-b">
                 <span className="count"><b style={{ color: d.count ? '#fbbf24' : 'var(--t3)' }}>{d.count}</b><span>{d.title}</span></span>
-                <Well>{d.items[0] ? <div className="item"><span>{d.n === 2 ? '' : `#${d.items[0].issue} · `}{d.items[0].title}</span><span>{d.items[0].sub}</span></div> : <div className="empty">Nada esperando.</div>}</Well>
-                <Button primary={d.count > 0} disabled={!d.count && d.n !== 2} onClick={() => open(i)}>{['Refinar', 'Ver o backlog', 'Abrir o plano', 'Abrir a prévia'][i]}</Button>
+                <Well>{d.items[0] ? <div className="item"><span>{d.n === 2 ? '' : `#${d.items[0].issue} · `}{d.items[0].title}</span><span>{d.items[0].sub}</span></div> : start[d.n] ? <div className="item"><span>{start[d.n]!.title}</span><span>{start[d.n]!.sub}</span></div> : <div className="empty">Nada esperando.</div>}</Well>
+                <Button primary={d.count > 0} disabled={!d.count && !start[d.n] && d.n !== 2} onClick={() => open(i)}>{['Refinar', 'Ver o backlog', 'Abrir o plano', 'Abrir a prévia'][i]}</Button>
               </div>
             </div>
           ))}

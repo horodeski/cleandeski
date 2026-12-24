@@ -3,9 +3,7 @@ import { api } from '../../api/client';
 import { useAction, useAppState, useOverview } from '../../api/hooks';
 import { Shell } from '../../app/Shell';
 import { Button, Chip, Code, ErrorNote, KVs, Panel, Pill, Well } from '../../ui/kit';
-import { rel } from '../../lib/format';
-
-const isShallow = (body: string) => body.trim().length < 160 && !/pronto quando|crit[eé]rios? de aceite/i.test(body);
+import { isShallow, rel } from '../../lib/format';
 
 /** Conectar o projeto: ler as issues e saber o que o time vai fazer. */
 export function ConectarPage() {

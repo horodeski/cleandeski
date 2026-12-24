@@ -33,6 +33,17 @@ describe('Mesa · as 4 portas', () => {
     expect(screen.getByText(/Editou attachments.ts/)).toBeInTheDocument();
   });
 
+  it('sem nada esperando, mostra as issues lidas e por onde começar', async () => {
+    api.overview.mockResolvedValue(fakeOverview({ doors: fakeOverview().doors.map(d => ({ ...d, count: 0, items: [] })) }));
+    api.state.mockResolvedValue(fakeState({ proposals: {} }));
+    renderAt('/', '/', <PortasPage />);
+    expect(await screen.findByText(/3 issues lidas do GitHub/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('porta-1')).getByText('3 issues rasas')).toBeInTheDocument();
+    expect(within(screen.getByTestId('porta-2')).getByText('3 issues no backlog')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Refinar' }));
+    expect(await screen.findByText('outra tela')).toBeInTheDocument();
+  });
+
   it('a semana e o time mostram o que está acontecendo', async () => {
     const run = { status: 'working' as const, note: '', log: [], updatedAt: new Date().toISOString() };
     api.state.mockResolvedValue(fakeState({ runs: {

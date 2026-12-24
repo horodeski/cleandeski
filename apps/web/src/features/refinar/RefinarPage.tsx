@@ -7,8 +7,7 @@ import { DoorTabs, Shell } from '../../app/Shell';
 import { Avatar, Button, Chip, Code, Empty, ErrorNote, Kbd, KVs, Panel, Pill, SecLabel, Well } from '../../ui/kit';
 import { Icon } from '../../ui/icons';
 import { useHotkeys } from '../../lib/useHotkeys';
-
-const isShallow = (body: string) => body.trim().length < 160 && !/pronto quando|crit[eé]rios? de aceite/i.test(body);
+import { isShallow } from '../../lib/format';
 
 /** Porta 1: a issue como está, ao lado da proposta do PO. Aceitar, editar ou descartar. */
 export function RefinarPage() {

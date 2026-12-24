@@ -8,3 +8,6 @@ export const rel = (iso: string | null | undefined) => {
 };
 export const time = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const dayMonth = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+/** A segunda-feira da semana, à meia-noite. */
+export const mondayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));

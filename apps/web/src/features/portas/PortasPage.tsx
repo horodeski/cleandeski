@@ -1,10 +1,13 @@
 import { useNavigate } from 'react-router-dom';
 import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useAppState, useOverview } from '../../api/hooks';
-import { Shell, DoorTabs, doorHref } from '../../app/Shell';
+import { Shell, doorHref } from '../../app/Shell';
+import { FocusPill } from '../../app/FocusPill';
 import { Avatar, Button, Chip, Empty, Hero, Kbd, KVs, Panel, Pill, Well } from '../../ui/kit';
 import { useHotkeys } from '../../lib/useHotkeys';
-import { plural } from '../../lib/format';
+import { useFocus } from '../../lib/focus';
+import { dayMonth, mondayOf, plural } from '../../lib/format';
+import { roleNow, runLabel } from './now';
 
 /** A Mesa: tudo que espera você, em 4 portas iguais. */
 export function PortasPage() {
@@ -15,12 +18,18 @@ export function PortasPage() {
   const total = doors.reduce((a, d) => a + d.count, 0);
   const open = (i: number) => { const d = doors[i]; if (d) nav(doorHref(d.n, d.items[0]?.issue)); };
   const ronda = () => { const i = doors.findIndex(d => d.count > 0); if (i >= 0) open(i); };
-  useHotkeys({ '1': () => open(0), '2': () => open(1), '3': () => open(2), '4': () => open(3), r: ronda });
+  const focus = useFocus();
+  useHotkeys({ '1': () => open(0), '2': () => open(1), '3': () => open(2), '4': () => open(3), r: ronda, f: focus.toggle });
 
   const title = (n: number) => s?.issues.find(i => i.number === n)?.title ?? `#${n}`;
 
+  const monday = mondayOf(new Date());
+  const done = Object.values(s?.runs ?? {}).filter(r => r.phase === 'done' && new Date(r.updatedAt) >= monday);
+  const onDesk = (o?.week ?? []).filter(n => s?.runs[n]?.phase !== 'done');
+  const free = Math.max(0, (o?.capacity ?? 0) - done.length - onDesk.length);
+
   return (
-    <Shell crumbs={['Mesa']} tabs={<DoorTabs />}>
+    <Shell crumbs={['Workspace', 'Mesa']} right={<FocusPill />}>
       <div className="col">
         <Hero
           tour="mesa-hero"
@@ -30,39 +39,42 @@ export function PortasPage() {
         />
         <div className="doors" data-tour="doors">
           {doors.map((d, i) => (
-            <div className="door" key={d.n} data-testid={`porta-${d.n}`} data-tour={`porta-${d.n}`}>
-              <span className="n"><span>porta {d.n}</span><Kbd>{d.n}</Kbd></span>
-              <span className="count"><b style={{ color: d.count ? '#fbbf24' : 'var(--t3)' }}>{d.count}</b><span>{d.title}</span></span>
-              <span className="who"><Avatar role={d.role} size={20} />com o {ROLE_INFO[d.role].name}</span>
-              <Well>{d.items[0] ? <div className="item"><span>{d.items[0].title}</span><span>{d.items[0].sub}</span></div> : <div className="empty">Nada esperando.</div>}</Well>
-              <Button primary={d.count > 0} disabled={!d.count && d.n !== 2} onClick={() => open(i)}>{['Refinar', 'Ver o backlog', 'Abrir o plano', 'Abrir a prévia'][i]}</Button>
+            <div className={`door door-${d.role}`} key={d.n} data-testid={`porta-${d.n}`} data-tour={`porta-${d.n}`}>
+              <header className="door-h"><Avatar role={d.role} size={29} /><h2>{ROLE_INFO[d.role].name}</h2><Kbd>{d.n}</Kbd></header>
+              <div className="door-b">
+                <span className="count"><b style={{ color: d.count ? '#fbbf24' : 'var(--t3)' }}>{d.count}</b><span>{d.title}</span></span>
+                <Well>{d.items[0] ? <div className="item"><span>{d.n === 2 ? '' : `#${d.items[0].issue} · `}{d.items[0].title}</span><span>{d.items[0].sub}</span></div> : <div className="empty">Nada esperando.</div>}</Well>
+                <Button primary={d.count > 0} disabled={!d.count && d.n !== 2} onClick={() => open(i)}>{['Refinar', 'Ver o backlog', 'Abrir o plano', 'Abrir a prévia'][i]}</Button>
+              </div>
             </div>
           ))}
         </div>
-        <div className="hint" data-tour="atalhos"><span><Kbd>1</Kbd>–<Kbd>4</Kbd> abre cada porta</span><span><Kbd>R</Kbd> faz a ronda</span><span className="right">Só erro chama você fora das portas.</span></div>
+        <div className="hint" data-tour="atalhos"><span><Kbd>1</Kbd>–<Kbd>4</Kbd> abre cada porta</span><span><Kbd>R</Kbd> faz a ronda pelas 4</span><span><Kbd>F</Kbd> liga o foco</span><span className="right">Só erro interrompe o foco. O resto espera nas portas.</span></div>
         <Panel tour="running" title="Andando sozinho" icon="flow" actions={o ? plural(o.running.length, 'issue', 'issues') : ''}>
           <Well>
             {!o?.running.length && <Empty>Nenhum agente trabalhando agora.</Empty>}
             {o?.running.map(r => (
               <div className="row" key={r.issue} style={{ cursor: 'pointer' }} onClick={() => nav(`/issue/${r.issue}?aba=andamento`)}>
                 <Avatar role={r.role as RoleId} />
-                <span className="grow"><span>#{r.issue} · {title(r.issue)}</span><span className="sub">{ROLE_INFO[r.role as RoleId].name} · {r.note}</span></span>
-                <Pill tone={r.status === 'error' ? 'r' : 'g'}>{r.status === 'error' ? 'erro' : 'trabalhando'}</Pill>
+                <span className="grow"><span>#{r.issue} · {title(r.issue)}</span><span className="sub">{ROLE_INFO[r.role as RoleId].name} · {r.note}{r.status === 'error' && ' · avisa mesmo no foco'}</span></span>
+                <Pill tone={r.status === 'error' ? 'r' : 'g'}>{runLabel(r)}</Pill>
               </div>
             ))}
           </Well>
         </Panel>
       </div>
       <aside className="side">
-        <Panel tour="semana" title="Semana" icon="clock" actions={<Button className="sm" onClick={() => nav('/priorizar')}>Planejar</Button>}>
-          <KVs rows={[['Vagas', <Chip key="v">{o ? `${o.week.length} / ${o.capacity}` : '—'}</Chip>], ['Na Mesa', o?.week.length ? o.week.map(n => <Chip key={n}>#{n}</Chip>) : <span className="faint">nenhuma</span>]]} />
+        <Panel tour="semana" title={`Semana de ${dayMonth(monday)}`} icon="clock">
+          <KVs rows={[['Feitas', <Chip key="f">{done.length}</Chip>], ['Na Mesa', onDesk.length ? <Chip key="m">{onDesk.map(n => `#${n}`).join(' ')}</Chip> : <span className="faint">nenhuma</span>]]} />
+          <div className="weekbar" role="img" aria-label={`${plural(done.length, 'feita', 'feitas')}, ${onDesk.length} na Mesa, ${plural(free, 'vaga livre', 'vagas livres')}`}>
+            {done.map(r => <i key={r.issue} className="done" />)}{onDesk.map(n => <i key={n} className="desk" />)}{Array.from({ length: free }, (_, i) => <i key={`v${i}`} />)}
+          </div>
         </Panel>
-        <Panel tour="empresa" title="Seu cleandeski" icon="shield" actions={<Button className="sm" onClick={() => nav('/time')}>Ajustar</Button>}>
+        <Panel tour="empresa" title="Seu time" icon="shield" actions={<Button onClick={() => nav('/time')}>Ajustar</Button>}>
           <Well>
-            {(Object.keys(ROLE_INFO) as RoleId[]).map(r => {
-              const runs = Object.values(s?.runs ?? {}).filter(x => x.role === r && x.status === 'working');
-              return <div className="row" key={r} style={{ padding: '9px 12px' }}><Avatar role={r} size={22} /><span className="grow">{ROLE_INFO[r].name}</span><span className="faint" style={{ fontSize: 12 }}>{runs.length ? runs.map(x => `#${x.issue}`).join(' ') : s?.settings.roles[r]?.enabled === false ? 'desligado' : 'livre'}</span></div>;
-            })}
+            {(Object.keys(ROLE_INFO) as RoleId[]).map(r => (
+              <div className="row mate" key={r}><Avatar role={r} /><span className="grow"><span>{ROLE_INFO[r].name}</span><span className="sub">{ROLE_INFO[r].short}</span></span><span className="mate-now">{s ? roleNow(r, s, doors) : ''}</span></div>
+            ))}
           </Well>
         </Panel>
         {!o?.syncedAt && <Panel title="Primeiro passo" icon="branch"><p className="faint">Conecte o repositório para o time ler as suas issues.</p><Button primary onClick={() => nav('/conectar')}>Conectar</Button></Panel>}

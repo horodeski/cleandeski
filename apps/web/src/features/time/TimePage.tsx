@@ -19,7 +19,7 @@ export function TimePage() {
   return (
     <Shell crumbs={['Configurações', 'cleandeski']}>
       <div className="col">
-        <Hero title="Seu cleandeski" sub="5 papéis em sequência. Você só os encontra em 4 portas, sempre do mesmo jeito: ler, decidir, seguir." />
+        <Hero title="Seu time" sub="5 papéis em sequência. Você só os encontra em 4 portas, sempre do mesmo jeito: ler, decidir, seguir." />
         <ErrorNote error={save.error} />
         <div className="roles">
           {ROLES.map(r => {

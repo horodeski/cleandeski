@@ -28,9 +28,33 @@ describe('Mesa · as 4 portas', () => {
     renderAt('/', '/', <PortasPage />);
     expect(await screen.findByText('3 coisas esperam você, em 2 portas')).toBeInTheDocument();
     const p1 = screen.getByTestId('porta-1');
-    expect(within(p1).getByText('Melhorar o campo de hora')).toBeInTheDocument();
+    expect(within(p1).getByText('#40 · Melhorar o campo de hora')).toBeInTheDocument();
     expect(within(screen.getByTestId('porta-3')).getByText('Nada esperando.')).toBeInTheDocument();
     expect(screen.getByText(/Editou attachments.ts/)).toBeInTheDocument();
+  });
+
+  it('a semana e o time mostram o que está acontecendo', async () => {
+    const run = { status: 'working' as const, note: '', log: [], updatedAt: new Date().toISOString() };
+    api.state.mockResolvedValue(fakeState({ runs: {
+      22: { ...run, issue: 22, phase: 'build', role: 'dv' }, 26: { ...run, issue: 26, phase: 'build', role: 'dv' },
+      32: { ...run, issue: 32, phase: 'plan', role: 'tl' }, 23: { ...run, issue: 23, phase: 'done', status: 'idle', role: 'qa' },
+    } }));
+    renderAt('/', '/', <PortasPage />);
+    expect(await screen.findByText('#22 e #26')).toBeInTheDocument();
+    expect(screen.getByText('planejando a #32')).toBeInTheDocument();
+    expect(screen.getByText('refinou a #40')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: '1 feita, 1 na Mesa, 2 vagas livres' })).toBeInTheDocument();
+  });
+
+  it('a tecla F liga o foco, e nele só um erro acende o sino', async () => {
+    localStorage.clear();
+    renderAt('/', '/', <PortasPage />);
+    expect(await screen.findByRole('button', { name: 'Avisos: algo espera você' })).toBeInTheDocument();
+    await userEvent.keyboard('f');
+    expect(screen.getByRole('button', { name: /Pausar o foco/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Avisos' })).toBeInTheDocument();
+    await userEvent.keyboard('f');
+    expect(screen.getByRole('button', { name: 'Ligar o foco' })).toBeInTheDocument();
   });
 
   it('a tecla 1 abre a porta 1', async () => {

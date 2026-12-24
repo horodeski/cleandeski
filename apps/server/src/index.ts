@@ -22,4 +22,10 @@ const company = new Company(store, github, git, runner, bus);
 const app = buildApp(company, bus);
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
 console.log(`cleandeski · http://127.0.0.1:${cfg.port} · agentes: ${cfg.agents} · repo: ${cfg.github.repo}${mock ? '' : ` em ${cfg.repoPath}`}`);
-if (mock) await company.sync();
+// Lê as issues ao iniciar. Se o GitHub falhar, o app abre com a última leitura, e "Ler as issues" tenta de novo.
+try {
+  const { issues } = await company.sync();
+  console.log(`cleandeski · ${issues} issues lidas`);
+} catch (e) {
+  console.error(`cleandeski · não li as issues: ${e instanceof Error ? e.message : String(e)}`);
+}

@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { setup } from './helpers';
+import { buildApp } from '../src/http/app';
+
+describe('API', () => {
+  it('GET /api/overview devolve as 4 portas', async () => {
+    const { company, bus } = await setup();
+    const app = buildApp(company, bus);
+    const res = await app.inject({ method: 'GET', url: '/api/overview' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().doors).toHaveLength(4);
+    expect(res.json().agents).toBe('mock');
+  });
+
+  it('refinar responde 202 e o trabalho segue em segundo plano', async () => {
+    const { company, bus } = await setup();
+    const app = buildApp(company, bus);
+    const res = await app.inject({ method: 'POST', url: '/api/refine', payload: { issue: 40 } });
+    expect(res.statusCode).toBe(202);
+    await company.idle();
+    expect(company.state.proposals[40]!.status).toBe('pending');
+  });
+
+  it('409 com uma mensagem clara quando a ação não cabe agora', async () => {
+    const { company, bus } = await setup();
+    const app = buildApp(company, bus);
+    const res = await app.inject({ method: 'POST', url: '/api/plans/33/approve' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatch(/não está esperando/);
+  });
+
+  it('400 quando o corpo vem errado', async () => {
+    const { company, bus } = await setup();
+    const app = buildApp(company, bus);
+    const res = await app.inject({ method: 'PUT', url: '/api/backlog/order', payload: { order: 'x' } });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('GitHub', () => {
+  it('explica o erro de token em português', async () => {
+    const { RestGitHub } = await import('../src/github/github');
+    const gh = new RestGitHub('a/b', 'x', (async () => new Response('Bad credentials', { status: 401 })) as typeof fetch);
+    await expect(gh.listIssues()).rejects.toThrow(/GITHUB_TOKEN/);
+  });
+  it('ignora pull requests na lista de issues', async () => {
+    const { RestGitHub } = await import('../src/github/github');
+    const raw = [
+      { number: 1, title: 'issue', body: null, labels: [{ name: 'bug' }], state: 'open', html_url: 'u', created_at: '' },
+      { number: 2, title: 'pr', body: '', labels: [], state: 'open', html_url: 'u', created_at: '', pull_request: {} },
+    ];
+    const gh = new RestGitHub('a/b', '', (async () => new Response(JSON.stringify(raw), { status: 200 })) as typeof fetch);
+    const list = await gh.listIssues();
+    expect(list.map(i => i.number)).toEqual([1]);
+    expect(list[0]!.labels).toEqual(['bug']);
+  });
+});

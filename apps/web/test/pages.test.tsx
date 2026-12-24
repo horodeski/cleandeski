@@ -1,0 +1,152 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { fakeOverview, fakeState, renderAt } from './render';
+
+const api = vi.hoisted(() => ({
+  overview: vi.fn(), state: vi.fn(), refine: vi.fn(), answerProposal: vi.fn(), acceptProposal: vi.fn(), discardProposal: vi.fn(),
+  prioritize: vi.fn(), decideSuggestion: vi.fn(), reorder: vi.fn(), setWeek: vi.fn(), sync: vi.fn(), settings: vi.fn(),
+  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), check: vi.fn(), adjust: vi.fn(), openPR: vi.fn(),
+}));
+vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
+
+import { PortasPage } from '../src/features/portas/PortasPage';
+import { RefinarPage } from '../src/features/refinar/RefinarPage';
+import { PriorizarPage } from '../src/features/priorizar/PriorizarPage';
+import { IssuePage } from '../src/features/issue/IssuePage';
+import { DiarioPage } from '../src/features/diario/DiarioPage';
+
+beforeEach(() => {
+  Object.values(api).forEach(f => f.mockReset());
+  api.overview.mockResolvedValue(fakeOverview());
+  api.state.mockResolvedValue(fakeState());
+  Object.entries(api).forEach(([k, f]) => { if (k !== 'overview' && k !== 'state') f.mockResolvedValue({ ok: true }); });
+});
+
+describe('Mesa · as 4 portas', () => {
+  it('soma o que espera você e mostra cada porta', async () => {
+    renderAt('/', '/', <PortasPage />);
+    expect(await screen.findByText('3 coisas esperam você, em 2 portas')).toBeInTheDocument();
+    const p1 = screen.getByTestId('porta-1');
+    expect(within(p1).getByText('Melhorar o campo de hora')).toBeInTheDocument();
+    expect(within(screen.getByTestId('porta-3')).getByText('Nada esperando.')).toBeInTheDocument();
+    expect(screen.getByText(/Editou attachments.ts/)).toBeInTheDocument();
+  });
+
+  it('a tecla 1 abre a porta 1', async () => {
+    renderAt('/', '/', <PortasPage />);
+    await screen.findByTestId('porta-1');
+    await userEvent.keyboard('1');
+    expect(await screen.findByText('outra tela')).toBeInTheDocument();
+  });
+});
+
+describe('Porta 1 · Refinar', () => {
+  it('mostra a issue ao lado da proposta e responde a pergunta', async () => {
+    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    expect(await screen.findByText('Campo de hora que só aceita horário válido')).toBeInTheDocument();
+    expect(screen.getByText('ruim de usar')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sim · recomendada' }));
+    expect(api.answerProposal).toHaveBeenCalledWith(40, 'q1', 'Sim');
+  });
+
+  it('a tecla A aceita a proposta', async () => {
+    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    await screen.findByText('Campo de hora que só aceita horário válido');
+    await userEvent.keyboard('a');
+    await waitFor(() => expect(api.acceptProposal).toHaveBeenCalledWith(40, {}));
+  });
+
+  it('editar e aceitar manda o título e os critérios novos', async () => {
+    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    const title = screen.getByLabelText('Título');
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Campo de hora melhor');
+    await userEvent.click(screen.getByRole('button', { name: 'Aceitar' }));
+    await waitFor(() => expect(api.acceptProposal).toHaveBeenCalledWith(40, { title: 'Campo de hora melhor', criteria: ['Só aceita 00:00 a 23:59', 'Teclado numérico no celular'] }));
+  });
+
+  it('um erro da API aparece na tela', async () => {
+    api.acceptProposal.mockRejectedValue(new Error('GitHub 403: sem permissão'));
+    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Aceitar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('GitHub 403');
+  });
+});
+
+describe('Porta 2 · Priorizar', () => {
+  it('a sugestão do Scrum mostra de onde para onde e pode ser aceita', async () => {
+    api.state.mockResolvedValue(fakeState({ backlog: { order: [22, 40, 23], reasons: {}, goals: { 23: 'Praticar testes E2E' }, week: [], suggestion: { order: [22, 23, 40], highlight: { issue: 23, reason: 'Treina E2E.', from: 3, to: 2 }, weekNote: 'Cabe.', status: 'pending' } } }));
+    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    expect(await screen.findByText('▲ 3º → 2º')).toBeInTheDocument();
+    expect(screen.getByText('Por que a #23 subiu')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Aceitar a ordem' }));
+    expect(api.decideSuggestion).toHaveBeenCalledWith(true, undefined);
+  });
+
+  it('↓ move a linha selecionada e salvar manda a nova ordem', async () => {
+    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    await userEvent.click(await screen.findByTestId('linha-22'));
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar a ordem' }));
+    expect(api.reorder).toHaveBeenCalledWith([40, 22, 23]);
+  });
+
+  it('mandar a semana leva as primeiras issues até a capacidade', async () => {
+    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a semana para a Mesa' }));
+    expect(api.setWeek).toHaveBeenCalledWith([22, 40, 23]);
+  });
+});
+
+describe('Portas 3 e 4 · issue', () => {
+  const withPlan = () => fakeState({
+    plans: { 22: { issue: 22, status: 'pending', summary: 'Buscar sem as conclusões.', steps: [{ title: 'Repository', detail: 'select menor' }], questions: [{ id: 't1', text: 'Paginar?', options: ['Não', 'Sim'], recommended: 0 }], filesRead: 9, answers: {}, updatedAt: '' } },
+    runs: { 22: { issue: 22, phase: 'plan', status: 'waiting', role: 'tl', note: 'Plano pronto', log: [], updatedAt: '' } },
+  });
+
+  it('não deixa aprovar o plano com pergunta aberta', async () => {
+    api.state.mockResolvedValue(withPlan());
+    renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('Buscar sem as conclusões.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aprovar o plano' })).toBeDisabled();
+  });
+
+  it('pedir ajuste manda o seu texto para o Tech Lead', async () => {
+    api.state.mockResolvedValue(withPlan());
+    renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Pedir ajuste' }));
+    await userEvent.type(screen.getByLabelText('O que mudar no plano'), 'use o select existente');
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar para o Tech Lead' }));
+    expect(api.planChanges).toHaveBeenCalledWith(22, 'use o select existente');
+  });
+
+  it('o PR só abre quando o checklist todo passou', async () => {
+    api.state.mockResolvedValue(fakeState({
+      runs: { 22: { issue: 22, phase: 'preview', status: 'waiting', role: 'qa', note: '', branch: 'mini/22-put', log: [], updatedAt: '' } },
+      reviews: { 22: { issue: 22, summary: 'Testes passam.', suggestions: [], checklist: [{ id: 'c1', text: 'Subir anexo com 400 atividades', result: 'pass' }, { id: 'c2', text: 'Ver o erro claro' }], updatedAt: '' } },
+    }));
+    renderAt('/issue/22?aba=previa', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('Subir anexo com 400 atividades')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir PR em rascunho' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Não passou' }));
+    await userEvent.type(screen.getByLabelText('O que aconteceu'), 'mensagem genérica');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.check).toHaveBeenCalledWith(22, 'c2', 'fail', 'mensagem genérica');
+  });
+});
+
+describe('Diário', () => {
+  it('filtra por porta e mostra o seu motivo', async () => {
+    api.state.mockResolvedValue(fakeState({ decisions: [
+      { id: '1', at: '2026-12-24T10:00:00Z', issue: 40, door: 1, title: 'Formato de 24 h?', choice: 'Seguir o sistema', outcome: 'different', reason: 'uso 12 h' },
+      { id: '2', at: '2026-12-24T10:05:00Z', issue: null, door: 2, title: 'Semana', choice: '#22', outcome: 'accepted' },
+    ] }));
+    renderAt('/diario', '/diario', <DiarioPage />);
+    expect(await screen.findByText('Seu motivo: “uso 12 h”')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Priorizar · 1' }));
+    expect(screen.queryByText('Formato de 24 h?')).not.toBeInTheDocument();
+    expect(screen.getByText('Semana')).toBeInTheDocument();
+  });
+});

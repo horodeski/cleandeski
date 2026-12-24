@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { answerAll, setup } from './helpers';
+import { buildDoors } from '../src/services/overview';
+import { isShallow, proposalMarkdown } from '../src/services/company';
+
+describe('porta 1 · refinar', () => {
+  it('refina as issues rasas até o limite semanal e põe na porta 1', async () => {
+    const { company } = await setup();
+    const started = company.refine();
+    expect(started).toHaveLength(3);
+    await company.idle();
+    const door = buildDoors(company.state)[0]!;
+    expect(door.count).toBe(3);
+    expect(door.items[0]!.sub).toMatch(/proposta pronta/);
+  });
+
+  it('aceitar atualiza a issue no GitHub e registra as decisões', async () => {
+    const { company, github } = await setup();
+    company.refine(40); await company.idle();
+    answerAll(company, 'proposal', 40);
+    await company.acceptProposal(40);
+    expect(github.updates[0]!.n).toBe(40);
+    expect(github.updates[0]!.body).toContain('### Pronto quando');
+    expect(company.state.proposals[40]!.status).toBe('accepted');
+    expect(company.state.decisions.map(d => d.outcome)).toEqual(['accepted', 'followed']);
+  });
+
+  it('marca como “diferente” quando você foge da recomendação', async () => {
+    const { company } = await setup();
+    company.refine(40); await company.idle();
+    const q = company.state.proposals[40]!.questions[0]!;
+    company.answerProposal(40, q.id, q.options[1]!);
+    await company.acceptProposal(40);
+    expect(company.state.decisions.find(d => d.title === q.text)!.outcome).toBe('different');
+  });
+
+  it('não aceita duas vezes', async () => {
+    const { company } = await setup();
+    company.refine(40); await company.idle();
+    await company.acceptProposal(40);
+    await expect(company.acceptProposal(40)).rejects.toThrow(/não está esperando/);
+  });
+});
+
+describe('porta 2 · priorizar', () => {
+  it('a sugestão do Scrum sobe a issue da sua meta e mostra de onde para onde', async () => {
+    const { company } = await setup();
+    company.prioritize(); await company.idle();
+    const sug = company.state.backlog.suggestion!;
+    expect(sug.highlight!.issue).toBe(23);
+    expect(sug.highlight!.to).toBeLessThan(sug.highlight!.from);
+    expect(buildDoors(company.state)[1]!.count).toBe(1);
+  });
+
+  it('aceitar troca a ordem; recusar mantém', async () => {
+    const a = await setup();
+    a.company.prioritize(); await a.company.idle();
+    a.company.decideSuggestion(true);
+    expect(a.company.state.backlog.order).toEqual(a.company.state.backlog.suggestion!.order);
+    const b = await setup();
+    const before = [...b.company.state.backlog.order];
+    b.company.prioritize(); await b.company.idle();
+    b.company.decideSuggestion(false, 'prefiro bugs primeiro');
+    expect(b.company.state.backlog.order).toEqual(before);
+    expect(b.company.state.decisions[0]!.reason).toBe('prefiro bugs primeiro');
+  });
+
+  it('reordenar à mão registra o que você moveu', async () => {
+    const { company } = await setup();
+    const o = [...company.state.backlog.order];
+    const moved = [o[3]!, ...o.filter((_, i) => i !== 3)];
+    company.reorder(moved);
+    expect(company.state.decisions[0]!.title).toBe(`Você moveu a #${o[3]}`);
+  });
+
+  it('a semana respeita as vagas', async () => {
+    const { company } = await setup();
+    expect(() => company.setWeek([33, 22, 40, 26, 32])).toThrow(/4 vagas/);
+  });
+});
+
+describe('portas 3 e 4 · do plano ao PR', () => {
+  it('fluxo completo: semana → plano → Dev → QA → checklist → PR', async () => {
+    const { company, git, github } = await setup();
+    company.setWeek([33]); await company.idle();
+    expect(buildDoors(company.state)[2]!.count).toBe(1);
+    expect(() => company.approvePlan(33)).toThrow(/Falta responder/);
+    answerAll(company, 'plan', 33);
+    company.approvePlan(33); await company.idle();
+    expect(git.branches[0]).toBe('mini/33-pomodoro-timer-integrado');
+    const run = company.state.runs[33]!;
+    expect(run.phase).toBe('preview');
+    expect(run.log.some(l => l.role === 'dv')).toBe(true);
+    const doors = buildDoors(company.state);
+    expect(doors[3]!.count).toBe(1);
+    const r = company.state.reviews[33]!;
+    await expect(company.openPR(33)).rejects.toThrow(/checklist/);
+    for (const c of r.checklist) company.setCheck(33, c.id, 'pass');
+    const url = await company.openPR(33);
+    expect(url).toMatch(/pull/);
+    expect(git.pushed).toEqual(['mini/33-pomodoro-timer-integrado']);
+    expect(github.prs[0]!.title).toContain('#33');
+    expect(company.state.runs[33]!.phase).toBe('done');
+    expect(company.state.backlog.week).not.toContain(33);
+  });
+
+  it('item que não passou volta para o Dev com o seu comentário', async () => {
+    const { company } = await setup();
+    company.setWeek([22]); await company.idle();
+    answerAll(company, 'plan', 22); company.approvePlan(22); await company.idle();
+    const c = company.state.reviews[22]!.checklist[0]!;
+    company.setCheck(22, c.id, 'fail', 'voltou 2 min atrasado');
+    company.sendAdjustments(22);
+    expect(company.state.runs[22]!.phase).toBe('build');
+    await company.idle();
+    expect(company.state.runs[22]!.phase).toBe('preview');
+    expect(company.state.decisions.some(d => d.reason === 'voltou 2 min atrasado')).toBe(true);
+  });
+
+  it('pedir ajuste no plano manda o Tech Lead replanejar com o seu comentário', async () => {
+    const { company } = await setup();
+    company.setWeek([26]); await company.idle();
+    company.requestPlanChanges(26, 'use o store que já existe');
+    expect(company.state.plans[26]!.feedback).toBe('use o store que já existe');
+    await company.idle();
+    expect(company.state.plans[26]!.status).toBe('pending');
+  });
+
+  it('um erro do agente aparece no run, sem derrubar o servidor', async () => {
+    const { company, git } = await setup();
+    git.startBranch = async () => { throw new Error('O repositório local tem mudanças não salvas.'); };
+    company.setWeek([21]); await company.idle();
+    answerAll(company, 'plan', 21); company.approvePlan(21); await company.idle();
+    expect(company.state.runs[21]!.status).toBe('error');
+    expect(company.state.runs[21]!.note).toMatch(/não salvas/);
+  });
+});
+
+describe('utilitários', () => {
+  it('issue rasa = pouca descrição e sem critério', () => {
+    expect(isShallow({ number: 1, title: 'x', body: '', labels: [], state: 'open', url: '', createdAt: '' })).toBe(true);
+    expect(isShallow({ number: 1, title: 'x', body: 'Critérios de aceite: ...', labels: [], state: 'open', url: '', createdAt: '' })).toBe(false);
+  });
+  it('o markdown da issue refinada guarda a descrição original', () => {
+    const md = proposalMarkdown({ number: 1, title: 'x', body: 'texto antigo', labels: [], state: 'open', url: '', createdAt: '' }, { problem: 'P', criteria: ['a'], files: ['f.ts'], size: 'P', goal: null, answers: {}, questions: [] });
+    expect(md).toContain('- [ ] a');
+    expect(md).toContain('<summary>Descrição original</summary>');
+  });
+});
+
+describe('o clone local', () => {
+  it('o Dev trabalha numa issue por vez, mesmo com duas aprovadas juntas', async () => {
+    const { company, git } = await setup();
+    const order: string[] = [];
+    const original = git.startBranch.bind(git);
+    git.startBranch = async (name: string) => { order.push(`start ${name}`); await new Promise(r => setTimeout(r, 20)); order.push(`end ${name}`); return original(name); };
+    company.setWeek([33, 22]); await company.idle();
+    answerAll(company, 'plan', 33); answerAll(company, 'plan', 22);
+    company.approvePlan(33); company.approvePlan(22);
+    expect(company.state.runs[22]!.note).toMatch(/fila/);
+    await company.idle();
+    expect(order[1]!.startsWith('end')).toBe(true);
+    expect(company.state.runs[33]!.phase).toBe('preview');
+    expect(company.state.runs[22]!.phase).toBe('preview');
+  });
+});

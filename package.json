@@ -1,0 +1,15 @@
+{
+  "name": "mini-empresa",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Uma mini empresa de agentes para quem trabalha sozinha: PO, Scrum, Tech Lead, Dev e QA, com você decidindo em 4 portas.",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "npm run dev --workspace @mini/server & npm run dev --workspace @mini/web",
+    "dev:mock": "AGENTS=mock npm run dev",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspace @mini/web"
+  },
+  "engines": { "node": ">=20" }
+}

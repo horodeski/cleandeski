@@ -1,0 +1,43 @@
+# Mini empresa
+
+Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do GitHub (PO, Scrum, Tech Lead, Dev e QA), e a pessoa decide em 4 portas: Refinar, Priorizar, Aprovar o plano e Testar a prévia. Interface e textos em português do Brasil.
+
+## Comandos
+
+- `npm install`
+- `npm run dev:mock`: servidor e web com agentes de exemplo, sem Claude nem GitHub. A web roda em http://localhost:5317 e a API em :4317.
+- `npm run dev`: modo real, que lê o `.env` (veja `.env.example`).
+- `npm test`: Vitest no shared, no servidor e na web. Rode antes de dizer que terminou.
+- `npm run typecheck`
+
+## Arquitetura
+
+- `packages/shared/src/schemas.ts`: todos os tipos em zod. O mesmo schema valida o JSON que o Claude devolve (`ProposalDraft`, `RankDraft`, `PlanDraft`, `BuildDraft`, `ReviewDraft`) e o estado que a tela usa. Para mudar um formato, comece aqui.
+- `apps/server` (Fastify):
+  - `services/company.ts`: os casos de uso. Cada ação da pessoa chama `decide()` (diário). Cada trabalho de agente roda em `background()`, e o Dev e o QA passam por `onWorkbench()` (uma issue por vez no clone).
+  - `services/overview.ts`: calcula as 4 portas a partir do estado. É uma função pura.
+  - `agents/`: `AgentRunner` com `ClaudeRunner` (Claude Agent SDK, `outputFormat: json_schema`) e `MockRunner`. Os prompts de cada papel ficam em `prompts.ts`. O que cada papel pode rodar está em `bashPolicy`.
+  - `github/` e `git/`: implementações reais e em memória (`MemoryGitHub`, `MemoryGit`) para testes.
+  - `http/app.ts`: rotas, validação com zod e SSE em `/api/events`.
+- `apps/web` (React 19, Vite, TanStack Query, React Router):
+  - `api/client.ts`: uma função por ação. As telas só conhecem isso.
+  - `api/hooks.ts`: `useAction` invalida as consultas, e `useLiveUpdates` escuta o SSE.
+  - `features/<tela>/`: uma pasta por tela.
+  - `features/tour/tours.ts`: os tours guiados. Cada passo aponta para um `data-tour="…"`.
+  - `ui/kit.tsx` e `ui/app.css`: o kit visual (Panel, Well, KV, Pill, Chip, Button, Avatar). Use-os em vez de estilos soltos.
+
+## Regras do projeto
+
+- **A decisão é sempre da pessoa.** Nenhum fluxo novo pode fazer push, mesclar ou fechar issue sem uma ação dela numa porta. PRs são sempre em rascunho.
+- **Nada de rede ou push nos agentes.** Se mudar `bashPolicy`, atualize `test/policy.test.ts`.
+- **Toda escolha da pessoa vai para o diário.** Use `decide()` com `outcome` (`followed`, `different`, `accepted`, `rejected`, `adjusted`) e, se houver, o motivo.
+- **Textos curtos, em pt-BR, no tom das telas:** "É com você", "ler, decidir, seguir". Evite jargão de agente na interface.
+- **Mantenha a simplicidade das portas:** dentro de qualquer porta, o fluxo é ler, decidir, seguir. Uma tela nova que pede decisão deve virar uma porta ou entrar numa que já existe.
+- **Novos alvos de tour:** adicione `data-tour` no elemento e o passo em `tours.ts`. O teste `test/tour.test.tsx` confere que todo alvo existe.
+- **Testes:** casos de uso no servidor com `setup()` de `test/helpers.ts` (MockRunner com atraso 0 e `await company.idle()`); telas na web com `renderAt()` e a API mockada.
+
+## Limites conhecidos (próximos passos possíveis)
+
+- A prévia é local: não há deploy de preview.
+- O estado fica em `apps/server/data/state.json`.
+- O PO ainda não descobre tarefas novas a partir do código.

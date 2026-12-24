@@ -1,0 +1,79 @@
+import type { Issue } from '@mini/shared';
+
+export interface GitHub {
+  listIssues(): Promise<Issue[]>;
+  updateIssue(n: number, patch: { title?: string; body?: string }): Promise<void>;
+  createDraftPR(p: { head: string; title: string; body: string }): Promise<string>;
+  readonly canWrite: boolean;
+}
+
+type RawIssue = { number: number; title: string; body: string | null; labels: Array<{ name?: string } | string>; state: string; html_url: string; created_at: string; pull_request?: unknown };
+
+export class RestGitHub implements GitHub {
+  constructor(private repo: string, private token: string, private fetchImpl: typeof fetch = fetch) {}
+  get canWrite() { return Boolean(this.token); }
+
+  private async call<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const res = await this.fetchImpl(`https://api.github.com/repos/${this.repo}${path}`, {
+      ...init,
+      headers: {
+        accept: 'application/vnd.github+json',
+        'x-github-api-version': '2022-11-28',
+        ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+        ...(init.body ? { 'content-type': 'application/json' } : {}),
+      },
+    });
+    if (!res.ok) {
+      const text = (await res.text()).slice(0, 200);
+      if (res.status === 401) throw new Error('O GitHub recusou o token. Confira o GITHUB_TOKEN no .env.');
+      if (res.status === 403 && /rate limit/i.test(text)) throw new Error('Limite de chamadas do GitHub atingido. Com um GITHUB_TOKEN o limite é bem maior.');
+      if (res.status === 404) throw new Error(`Não achei ${this.repo}${path} no GitHub. Confira o GITHUB_REPO e se o token enxerga o repositório.`);
+      throw new Error(`GitHub ${res.status}: ${text}`);
+    }
+    return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+  }
+
+  async listIssues(): Promise<Issue[]> {
+    const out: Issue[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const raw = await this.call<RawIssue[]>(`/issues?state=open&per_page=100&page=${page}`);
+      for (const i of raw) {
+        if (i.pull_request) continue;
+        out.push({
+          number: i.number, title: i.title, body: i.body ?? '', state: 'open', url: i.html_url, createdAt: i.created_at,
+          labels: i.labels.map(l => (typeof l === 'string' ? l : l.name ?? '')).filter(Boolean),
+        });
+      }
+      if (raw.length < 100) break;
+    }
+    return out;
+  }
+
+  async updateIssue(n: number, patch: { title?: string; body?: string }) {
+    await this.call(`/issues/${n}`, { method: 'PATCH', body: JSON.stringify(patch) });
+  }
+
+  async createDraftPR(p: { head: string; title: string; body: string }) {
+    const repo = await this.call<{ default_branch: string }>('');
+    const pr = await this.call<{ html_url: string }>('/pulls', { method: 'POST', body: JSON.stringify({ ...p, base: repo.default_branch, draft: true }) });
+    return pr.html_url;
+  }
+}
+
+/** GitHub em memória: para o modo de exemplo e para os testes. */
+export class MemoryGitHub implements GitHub {
+  canWrite = true;
+  updates: Array<{ n: number; title?: string; body?: string }> = [];
+  prs: Array<{ head: string; title: string }> = [];
+  constructor(public issues: Issue[]) {}
+  async listIssues() { return structuredClone(this.issues); }
+  async updateIssue(n: number, patch: { title?: string; body?: string }) {
+    this.updates.push({ n, ...patch });
+    const i = this.issues.find(x => x.number === n);
+    if (i) Object.assign(i, patch);
+  }
+  async createDraftPR(p: { head: string; title: string; body: string }) {
+    this.prs.push({ head: p.head, title: p.title });
+    return `https://github.com/exemplo/pull/${40 + this.prs.length}`;
+  }
+}

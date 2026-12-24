@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bashPolicy, describeTool } from '../src/agents/claudeRunner';
+import { explainFailure, outputSchema, toolPolicy } from '../src/agents/claudeRunner';
+import { BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft } from '@cleandeski/shared';
 
 describe('o que cada papel pode rodar', () => {
   it('ninguém faz push nem acessa a rede', () => {
@@ -22,4 +24,26 @@ describe('o que cada papel pode rodar', () => {
   it('descreve as ferramentas em português curto', () => {
     expect(describeTool('Read', { file_path: '/a/b/src/x.ts' })).toBe('Leu src/x.ts');
   });
+});
+
+describe('formato enviado ao Claude', () => {
+  it('usa o draft-07: o Claude Code recusa o 2020-12', () => {
+    for (const schema of [ProposalDraft, RankDraft, PlanDraft, BuildDraft, ReviewDraft]) {
+      expect(outputSchema(schema)).toMatchObject({ $schema: 'http://json-schema.org/draft-07/schema#', type: 'object' });
+    }
+  });
+});
+
+it('login expirado vira uma mensagem que diz o que fazer', () => {
+  expect(explainFailure('Failed to authenticate: OAuth session expired and could not be refreshed.')).toMatch(/claude auth login/);
+  expect(explainFailure('Usage limit reached')).toContain('Usage limit reached');
+});
+
+it('cada papel só usa as suas ferramentas, e sempre pode responder', () => {
+  expect(toolPolicy('read', 'Read', {}).ok).toBe(true);
+  expect(toolPolicy('read', 'Bash', { command: 'ls' }).ok).toBe(false);
+  expect(toolPolicy('test', 'Edit', {}).ok).toBe(false);
+  expect(toolPolicy('write', 'Bash', { command: 'git push' }).ok).toBe(false);
+  expect(toolPolicy('write', 'mcp__github__create_issue', {}).ok).toBe(false);
+  expect(toolPolicy('read', 'StructuredOutput', {}).ok).toBe(true);
 });

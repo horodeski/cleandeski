@@ -1,4 +1,4 @@
-import { query, type CanUseTool } from '@anthropic-ai/claude-agent-sdk';
+import { query, type CanUseTool, type HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import type { AgentMode, AgentRequest, AgentRunner } from './runner';
 
@@ -19,6 +19,26 @@ export function bashPolicy(mode: AgentMode, command: string): { ok: true } | { o
   return { ok: true };
 }
 
+/** A ferramenta que o Claude Code usa para devolver a resposta no formato pedido. */
+const ANSWER = 'StructuredOutput';
+
+/** O que cada papel pode usar. Vale para qualquer ferramenta, inclusive as de conectores. */
+export function toolPolicy(mode: AgentMode, tool: string, input: Record<string, unknown>): { ok: true } | { ok: false; why: string } {
+  if (tool === ANSWER) return { ok: true };
+  if (tool === 'Bash') return bashPolicy(mode, String(input.command ?? ''));
+  return TOOLS[mode].includes(tool) ? { ok: true } : { ok: false, why: `${tool} não está liberado para este papel.` };
+}
+
+/** O formato da resposta. O Claude Code só valida o draft-07 e recusa o 2020-12, que é o padrão do zod. */
+export function outputSchema(schema: z.ZodType): Record<string, unknown> {
+  return z.toJSONSchema(schema, { target: 'draft-7' }) as Record<string, unknown>;
+}
+
+export function explainFailure(text: string): string {
+  if (/authenticat|oauth|not logged in|\/login|invalid api key/i.test(text)) return 'O seu login do Claude expirou. Rode "claude auth login" no terminal e tente de novo.';
+  return `O Claude não respondeu: ${text}`;
+}
+
 /** Usa o seu Claude, pelo Claude Agent SDK: o mesmo login do Claude Code (assinatura ou chave de API). */
 export class ClaudeRunner implements AgentRunner {
   readonly kind = 'claude' as const;
@@ -26,12 +46,15 @@ export class ClaudeRunner implements AgentRunner {
 
   async run<T>(req: AgentRequest<T>): Promise<T> {
     const canUseTool: CanUseTool = async (tool, input) => {
-      if (tool === 'Bash') {
-        const verdict = bashPolicy(req.mode, String(input.command ?? ''));
-        return verdict.ok ? { behavior: 'allow' } : { behavior: 'deny', message: verdict.why };
-      }
-      if ((tool === 'Edit' || tool === 'Write') && req.mode !== 'write') return { behavior: 'deny', message: 'Este papel não edita arquivos.' };
-      return TOOLS[req.mode].includes(tool) ? { behavior: 'allow' } : { behavior: 'deny', message: `${tool} não está liberado para este papel.` };
+      const verdict = toolPolicy(req.mode, tool, input);
+      return verdict.ok ? { behavior: 'allow' } : { behavior: 'deny', message: verdict.why };
+    };
+    // O Claude Code libera sozinho comandos de leitura e o que estiver nas suas permissões, sem chamar canUseTool.
+    // O hook roda antes de toda ferramenta: é ele que garante a regra do papel.
+    const guard: HookCallback = async input => {
+      if (input.hook_event_name !== 'PreToolUse') return {};
+      const verdict = toolPolicy(req.mode, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
+      return verdict.ok ? {} : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: verdict.why } };
     };
 
     const q = query({
@@ -40,22 +63,26 @@ export class ClaudeRunner implements AgentRunner {
         cwd: this.cwd,
         model: this.models[req.model],
         systemPrompt: { type: 'preset', preset: 'claude_code', append: req.system },
+        tools: TOOLS[req.mode],
         allowedTools: req.mode === 'read' ? TOOLS.read : ['Read', 'Grep', 'Glob'],
         permissionMode: 'default',
         canUseTool,
+        hooks: { PreToolUse: [{ hooks: [guard] }] },
         maxTurns: req.mode === 'write' ? 60 : 25,
-        outputFormat: { type: 'json_schema', schema: z.toJSONSchema(req.schema) as Record<string, unknown> },
+        outputFormat: { type: 'json_schema', schema: outputSchema(req.schema) },
       },
     });
 
     for await (const msg of q) {
       if (msg.type === 'assistant') {
         for (const block of msg.message.content) {
-          if (block.type === 'tool_use') req.onProgress?.(describeTool(block.name, block.input as Record<string, unknown>));
+          if (block.type === 'tool_use' && block.name !== ANSWER) req.onProgress?.(describeTool(block.name, block.input as Record<string, unknown>));
         }
       }
       if (msg.type === 'result') {
         if (msg.subtype !== 'success') throw new Error(`O ${req.role.toUpperCase()} parou: ${msg.subtype}`);
+        // Falhas de login ou de limite chegam como "success", com is_error e o motivo em texto.
+        if (msg.is_error) throw new Error(explainFailure(msg.result));
         const parsed = req.schema.safeParse(msg.structured_output ?? JSON.parse(msg.result));
         if (!parsed.success) throw new Error(`Resposta fora do formato: ${parsed.error.issues[0]?.message ?? 'inválida'}`);
         return parsed.data;

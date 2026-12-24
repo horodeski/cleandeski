@@ -20,6 +20,7 @@ export const api = {
   sync: () => call<{ issues: number; shallow: number }>('POST', '/sync'),
   settings: (patch: Partial<Settings>) => call<Settings>('PUT', '/settings', patch),
 
+  retry: (n: number) => call('POST', `/runs/${n}/retry`),
   refine: (issue?: number) => call<{ started: number[] }>('POST', '/refine', issue === undefined ? {} : { issue }),
   answerProposal: (n: number, qid: string, answer: string) => call('POST', `/proposals/${n}/answer`, { qid, answer }),
   acceptProposal: (n: number, edits: { title?: string; criteria?: string[] } = {}) => call('POST', `/proposals/${n}/accept`, edits),

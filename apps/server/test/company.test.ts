@@ -136,6 +136,29 @@ describe('portas 3 e 4 · do plano ao PR', () => {
   });
 });
 
+describe('quando um agente para com erro', () => {
+  it('a proposta sai de “refinando”, e tentar de novo resolve', async () => {
+    const { company, runner } = await setup();
+    const run = runner.run.bind(runner);
+    runner.run = async () => { throw new Error('caiu'); };
+    company.refine(40); await company.idle();
+    expect(company.state.proposals[40]).toMatchObject({ status: 'error', error: 'caiu' });
+    runner.run = run;
+    company.retry(40); await company.idle();
+    expect(company.state.proposals[40]!.status).toBe('pending');
+    expect(() => company.retry(40)).toThrow(/não parou com erro/);
+  });
+
+  it('ao reiniciar, o que ficou pela metade vira erro', async () => {
+    const { company, runner } = await setup();
+    runner.run = () => new Promise(() => {});
+    company.setWeek([21]);
+    company.recover();
+    expect(company.state.plans[21]!.status).toBe('error');
+    expect(company.state.runs[21]).toMatchObject({ status: 'error', note: expect.stringMatching(/reiniciado/) });
+  });
+});
+
 describe('utilitários', () => {
   it('issue rasa = pouca descrição e sem critério', () => {
     expect(isShallow({ number: 1, title: 'x', body: '', labels: [], state: 'open', url: '', createdAt: '' })).toBe(true);

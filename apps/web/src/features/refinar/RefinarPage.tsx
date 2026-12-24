@@ -7,7 +7,7 @@ import { DoorTabs, Shell } from '../../app/Shell';
 import { Avatar, Button, Chip, Code, Empty, ErrorNote, Kbd, KVs, Panel, Pill, SecLabel, Well } from '../../ui/kit';
 import { Icon } from '../../ui/icons';
 import { useHotkeys } from '../../lib/useHotkeys';
-import { isShallow } from '../../lib/format';
+import { needsRefining } from '../../lib/format';
 
 /** Porta 1: a issue como está, ao lado da proposta do PO. Aceitar, editar ou descartar. */
 export function RefinarPage() {
@@ -22,8 +22,8 @@ export function RefinarPage() {
   const accept = useAction(api.acceptProposal);
   const discard = useAction(api.discardProposal);
 
-  const proposals = Object.values(s?.proposals ?? {}).filter(p => p.status === 'pending' || p.status === 'refining' || p.status === 'error');
-  const waiting = (s?.issues ?? []).filter(i => isShallow(i.body) && !s?.proposals[i.number]);
+  const proposals = Object.values(s?.proposals ?? {}).filter(p => p.status === 'pending' || p.status === 'refining');
+  const waiting = (s?.issues ?? []).filter(i => needsRefining(i, s?.proposals[i.number]));
   const current = proposals.find(p => String(p.issue) === n) ?? proposals.find(p => p.status === 'pending');
   const issue = s?.issues.find(i => i.number === current?.issue);
   const idx = current ? proposals.indexOf(current) : -1;
@@ -49,7 +49,7 @@ export function RefinarPage() {
             {proposals.map(p => (
               <button key={p.issue} className={`item ${p.issue === current?.issue ? 'sel' : ''}`} onClick={() => { setEditing(false); nav(`/refinar/${p.issue}`); }}>
                 <span style={{ display: 'flex', gap: 8 }}><span className="mono faint">#{p.issue}</span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s?.issues.find(i => i.number === p.issue)?.title}</span></span>
-                <Pill tone={p.status === 'pending' ? 'a' : p.status === 'error' ? 'r' : 'g'}>{p.status === 'pending' ? 'proposta pronta' : p.status === 'error' ? 'erro' : 'refinando…'}</Pill>
+                <Pill tone={p.status === 'pending' ? 'a' : 'g'}>{p.status === 'pending' ? 'proposta pronta' : 'refinando…'}</Pill>
               </button>
             ))}
           </Well>
@@ -65,7 +65,7 @@ export function RefinarPage() {
         <ErrorNote error={accept.error ?? discard.error ?? refine.error ?? answer.error} />
         {!current || !issue ? <Panel title="Porta 1" icon="sparkle"><Empty>Nada para refinar agora.</Empty></Panel> : (
           <Panel title={`#${current.issue} · refinar`} icon="sparkle" actions={<span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Avatar role="po" size={18} /> PO</span>}>
-            {current.status !== 'pending' ? <Empty>{current.status === 'error' ? 'O PO parou com erro. Veja o andamento da issue.' : 'O PO está lendo a issue e o código…'}</Empty> : (
+            {current.status !== 'pending' ? <Empty>O PO está lendo a issue e o código…</Empty> : (
               <>
                 <div className="two">
                   <div data-tour="refinar-antes">

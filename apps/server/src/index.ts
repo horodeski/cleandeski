@@ -19,6 +19,8 @@ const git: Git = mock ? new MemoryGit() : new LocalGit(cfg.repoPath);
 const runner = mock ? new MockRunner() : new ClaudeRunner(cfg.repoPath, cfg.models);
 const company = new Company(store, github, git, runner, bus);
 
+company.recover();
+
 const app = buildApp(company, bus);
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
 console.log(`cleandeski · http://127.0.0.1:${cfg.port} · agentes: ${cfg.agents} · repo: ${cfg.github.repo}${mock ? '' : ` em ${cfg.repoPath}`}`);

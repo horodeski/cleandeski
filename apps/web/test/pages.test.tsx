@@ -6,7 +6,7 @@ import { fakeOverview, fakeState, renderAt } from './render';
 const api = vi.hoisted(() => ({
   overview: vi.fn(), state: vi.fn(), refine: vi.fn(), answerProposal: vi.fn(), acceptProposal: vi.fn(), discardProposal: vi.fn(),
   prioritize: vi.fn(), decideSuggestion: vi.fn(), reorder: vi.fn(), setWeek: vi.fn(), sync: vi.fn(), settings: vi.fn(),
-  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), check: vi.fn(), adjust: vi.fn(), openPR: vi.fn(),
+  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), check: vi.fn(), adjust: vi.fn(), openPR: vi.fn(), retry: vi.fn(),
 }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
@@ -169,6 +169,16 @@ describe('Portas 3 e 4 · issue', () => {
     await userEvent.type(screen.getByLabelText('O que aconteceu'), 'mensagem genérica');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(api.check).toHaveBeenCalledWith(22, 'c2', 'fail', 'mensagem genérica');
+  });
+});
+
+describe('Issue parada com erro', () => {
+  it('mostra o motivo e tenta de novo', async () => {
+    api.state.mockResolvedValue(fakeState({ runs: { 22: { issue: 22, phase: 'refine', status: 'error', role: 'po', note: 'caiu', log: [], updatedAt: '' } } }));
+    renderAt('/issue/22?aba=andamento', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('caiu')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(api.retry).toHaveBeenCalledWith(22);
   });
 });
 

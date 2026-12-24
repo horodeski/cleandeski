@@ -43,10 +43,41 @@ export class Company {
   private background(issue: number | undefined, fn: () => Promise<void>) {
     const p = fn().catch(err => {
       const message = err instanceof Error ? err.message : String(err);
-      if (issue !== undefined) this.setRun(issue, { status: 'error', note: message });
+      if (issue !== undefined) this.fail(issue, message);
       this.bus.emit({ topic: 'state', reason: 'error', issue });
     }).finally(() => this.jobs.delete(p));
     this.jobs.add(p);
+  }
+
+  /** A issue parou: o que estava sendo escrito também fica com erro, para dar para tentar de novo. */
+  private fail(n: number, message: string) {
+    this.store.update(s => {
+      const p = s.proposals[n], plan = s.plans[n];
+      if (p?.status === 'refining') { p.status = 'error'; p.error = message; }
+      if (plan?.status === 'planning') { plan.status = 'error'; plan.error = message; }
+    });
+    this.setRun(n, { status: 'error', note: message });
+  }
+
+  /** Ao iniciar, nenhum agente está rodando: o que ficou pela metade vira erro, em vez de esperar para sempre. */
+  recover() {
+    const s = this.state;
+    const stuck = new Set([
+      ...Object.values(s.runs).filter(r => r.status === 'working').map(r => r.issue),
+      ...Object.values(s.proposals).filter(p => p.status === 'refining').map(p => p.issue),
+      ...Object.values(s.plans).filter(p => p.status === 'planning').map(p => p.issue),
+    ]);
+    for (const n of stuck) this.fail(n, s.runs[n]?.status === 'error' ? s.runs[n]!.note : 'O cleandeski foi reiniciado no meio do trabalho.');
+  }
+
+  /** Repete o passo que parou com erro. */
+  retry(n: number) {
+    const run = this.state.runs[n];
+    if (run?.status !== 'error') throw new Conflict('Esta issue não parou com erro.');
+    if (run.phase === 'refine') this.refine(n);
+    else if (run.phase === 'plan') this.plan(n, this.state.plans[n]?.feedback);
+    else if (run.phase === 'build' || run.phase === 'review') this.build(n, this.adjustments(n));
+    else throw new Conflict('Não há o que repetir nesta fase.');
   }
 
   /** Entra na fila do clone local. Quem espera aparece como "na fila" na Mesa. */
@@ -109,7 +140,7 @@ export class Company {
   refine(n?: number) {
     const s = this.state;
     const targets = n !== undefined ? [this.issue(n)]
-      : s.issues.filter(i => isShallow(i) && !s.proposals[i.number]).slice(0, Math.max(1, s.settings.maxSuggestionsPerWeek));
+      : s.issues.filter(i => isShallow(i) && (!s.proposals[i.number] || s.proposals[i.number]!.status === 'error')).slice(0, Math.max(1, s.settings.maxSuggestionsPerWeek));
     for (const i of targets) {
       this.store.update(st => { st.proposals[i.number] = { issue: i.number, status: 'refining', title: i.title, observation: '', problem: '', criteria: ['…'], files: [], size: 'P', goal: null, questions: [], answers: {}, updatedAt: now() }; });
       this.setRun(i.number, { phase: 'refine', status: 'working', role: 'po', note: 'O PO está lendo a issue e o código' });
@@ -302,14 +333,20 @@ export class Company {
 
   /** Manda o que não passou e as sugestões aceitas de volta para o Dev. */
   sendAdjustments(n: number) {
+    if (!this.state.reviews[n]) throw new NotFound('Sem revisão.');
+    const items = this.adjustments(n);
+    if (!items) throw new Conflict('Nada para ajustar: marque um item como “não passou” ou aceite uma sugestão.');
+    this.build(n, items);
+  }
+
+  /** O que a pessoa pediu para mudar na revisão, em texto para o Dev. */
+  private adjustments(n: number): string | undefined {
     const r = this.state.reviews[n];
-    if (!r) throw new NotFound('Sem revisão.');
-    const items = [
+    if (!r) return undefined;
+    return [
       ...r.checklist.filter(c => c.result === 'fail').map(c => `- Não passou: ${c.text}${c.note ? ` (${c.note})` : ''}`),
       ...r.suggestions.filter(x => x.decision === 'accepted').map(x => `- Sugestão aceita: ${x.text}`),
-    ];
-    if (!items.length) throw new Conflict('Nada para ajustar: marque um item como “não passou” ou aceite uma sugestão.');
-    this.build(n, items.join('\n'));
+    ].join('\n') || undefined;
   }
 
   async openPR(n: number) {

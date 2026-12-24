@@ -12,9 +12,10 @@ export async function setup() {
   const store = new StateStore(null, initialState('horodeski/workspace', '/tmp/ws'));
   const github = new MemoryGitHub(structuredClone(SAMPLE_ISSUES));
   const git = new MemoryGit();
-  const company = new Company(store, github, git, new MockRunner(0), bus);
+  const runner = new MockRunner(0);
+  const company = new Company(store, github, git, runner, bus);
   await company.sync();
-  return { bus, store, github, git, company };
+  return { bus, store, github, git, runner, company };
 }
 
 /** Responde todas as perguntas com a opção recomendada. */

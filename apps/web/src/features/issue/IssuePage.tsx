@@ -64,6 +64,7 @@ function PlanView({ n, plan }: { n: number; plan?: Plan }) {
   const [asking, setAsking] = useState(false);
   if (!plan) return <Panel title="Plano" icon="list"><Empty>Sem plano ainda. Mande a issue para a semana na <Link to="/priorizar">porta 2</Link>.</Empty></Panel>;
   if (plan.status === 'planning') return <Panel title="Plano" icon="list"><Empty>O Tech Lead está lendo o código…</Empty></Panel>;
+  if (plan.status === 'error') return <Panel title="Plano" icon="list"><Empty>O Tech Lead parou com erro. Tente de novo em Andamento.</Empty></Panel>;
   const open = plan.questions.filter(q => !plan.answers[q.id]);
   return (
     <Panel tour="issue-plano" title={`Plano para a #${n}`} icon="list" actions={<span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Avatar role="tl" size={18} /> Tech Lead · leu {plan.filesRead} arquivos</span>}>
@@ -95,12 +96,15 @@ function PlanView({ n, plan }: { n: number; plan?: Plan }) {
 }
 
 function RunView({ run }: { run?: RunState }) {
+  const retry = useAction(api.retry);
   if (!run) return <Panel title="Andamento" icon="clock"><Empty>Nenhum agente trabalhou nesta issue ainda.</Empty></Panel>;
   return (
     <Panel tour="issue-andamento" title="Andamento" icon="clock" actions={`${run.log.length} passos`}>
       {run.status === 'error' && <div role="alert" className="alert">{run.note}</div>}
+      <ErrorNote error={retry.error} />
+      {run.status === 'error' && <div className="actions"><Button primary icon="refresh" disabled={retry.isPending} onClick={() => retry.mutate([run.issue])}>Tentar de novo</Button></div>}
       <Well className="log">
-        {!run.log.length && <Empty>{run.note}</Empty>}
+        {!run.log.length && <Empty>{run.status === 'error' ? 'Parou antes do primeiro passo.' : run.note}</Empty>}
         {[...run.log].reverse().map((l, i) => <div key={i}><span className="mono faint">{time(l.at)}</span><Avatar role={l.role as RoleId} size={20} /><span>{l.text}</span></div>)}
       </Well>
     </Panel>

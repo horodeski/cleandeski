@@ -6,7 +6,7 @@ import { FocusPill } from '../../app/FocusPill';
 import { Avatar, Button, Chip, Empty, Hero, Kbd, KVs, Panel, Pill, Well } from '../../ui/kit';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { useFocus } from '../../lib/focus';
-import { dayMonth, isShallow, mondayOf, plural } from '../../lib/format';
+import { dayMonth, needsRefining, mondayOf, plural } from '../../lib/format';
 import { roleNow, runLabel } from './now';
 
 /** A Mesa: tudo que espera você, em 4 portas iguais. */
@@ -25,7 +25,7 @@ export function PortasPage() {
 
   // Com a porta vazia, ela mostra o que já foi lido e dá para começar.
   const issues = s?.issues ?? [];
-  const shallow = issues.filter(i => isShallow(i.body) && !s?.proposals[i.number]).length;
+  const shallow = issues.filter(i => needsRefining(i, s?.proposals[i.number])).length;
   const start: Record<number, { title: string; sub: string } | undefined> = {
     1: shallow ? { title: plural(shallow, 'issue rasa', 'issues rasas'), sub: 'peça ao PO para refinar' } : undefined,
     2: issues.length ? { title: `${plural(issues.length, 'issue', 'issues')} no backlog`, sub: 'peça ao Scrum para ordenar' } : undefined,

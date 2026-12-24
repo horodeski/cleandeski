@@ -51,8 +51,10 @@ a { color: inherit; }
 .well > * + * { border-top: 1px solid var(--wb); }
 .well.pad { padding: 14px; }
 .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; }
-.kv-k { font-size: 12.5px; color: var(--t2); }
-.kv-v { display: flex; align-items: center; gap: 6px; font-size: 13px; text-align: right; flex-wrap: wrap; justify-content: flex-end; }
+.kv-k { flex: none; max-width: 50%; font-size: 12.5px; color: var(--t2); }
+.kv-v { min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 6px; font-size: 13px; text-align: right; flex-wrap: wrap; justify-content: flex-end; }
+.kv-v > * { min-width: 0; max-width: 100%; }
+.kv-v .pill { white-space: normal; text-align: left; }
 .seclab { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 0; font-size: 11.5px; letter-spacing: .04em; color: var(--t3); text-transform: uppercase; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
 .pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -96,13 +98,14 @@ a { color: inherit; }
 .list button.item { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 10px 12px; border-radius: 9px; text-align: left; border: 1px solid transparent; background: transparent; color: var(--t1); }
 .list button.item.sel { border-color: #3a3a3f; background: #1b1b1e; }
 .list button.item .pill { align-self: flex-start; }
-.two { display: flex; gap: 16px; }
+.two { display: flex; gap: 16px; overflow-wrap: anywhere; }
 .two > :first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .two > :last-child { flex: 1.35; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .crit { display: flex; gap: 10px; padding: 9px 12px; color: var(--t1); }
 .crit .ok { color: #4ade80; display: flex; padding-top: 2px; }
 .q { display: flex; align-items: center; gap: 10px; padding: 10px 12px; flex-wrap: wrap; }
 .q > span { flex: 1; min-width: 200px; }
+.q .btn { max-width: 100%; white-space: normal; text-align: left; }
 .actions { display: flex; align-items: center; gap: 8px; }
 .actions .grow { flex: 1; font-size: 12.5px; color: var(--t3); }
 textarea, input[type=text], input[type=number], select { font: inherit; color: var(--t1); background: var(--well); border: 1px solid var(--wb); border-radius: 8px; padding: 8px 10px; }
@@ -116,7 +119,7 @@ textarea { width: 100%; min-height: 70px; resize: vertical; }
 .weekline { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 11.5px; color: #fbbf24; text-transform: uppercase; letter-spacing: .04em; }
 .weekline::after { content: ''; flex: 1; height: 1px; background: #3a3018; }
 .log { font-size: 12.5px; color: var(--t2); }
-.log div { display: grid; grid-template-columns: 44px 28px 1fr; gap: 8px; padding: 6px 12px; align-items: center; }
+.log div:not(.empty) { display: grid; grid-template-columns: 44px 28px 1fr; gap: 8px; padding: 6px 12px; align-items: center; }
 .roles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .role { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--pb); }
 .role .head { display: flex; align-items: center; gap: 10px; }

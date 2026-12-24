@@ -36,6 +36,8 @@ export function buildApp(company: Company, bus: EventBus) {
   app.post('/api/sync', async () => company.sync());
   app.put('/api/settings', async req => company.updateSettings(Settings.partial().parse(req.body)));
 
+  app.post('/api/runs/:n/retry', async (req, reply) => { company.retry(N.parse(req.params).n); return ok(reply, { ok: true }, 202); });
+
   // porta 1
   app.post('/api/refine', async (req, reply) => ok(reply, { started: company.refine(z.object({ issue: z.number().int().optional() }).parse(req.body ?? {}).issue) }, 202));
   app.post('/api/proposals/:n/answer', async (req, reply) => { const { qid, answer } = Answer.parse(req.body); company.answerProposal(N.parse(req.params).n, qid, answer); return ok(reply); });

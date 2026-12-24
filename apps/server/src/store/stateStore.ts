@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { State } from '@mini/shared';
+import { State } from '@cleandeski/shared';
 
 /** Guarda o estado num arquivo JSON. Simples de inspecionar e de apagar para recomeçar. */
 export class StateStore {

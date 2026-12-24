@@ -21,5 +21,5 @@ const company = new Company(store, github, git, runner, bus);
 
 const app = buildApp(company, bus);
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
-console.log(`mini empresa · http://127.0.0.1:${cfg.port} · agentes: ${cfg.agents} · repo: ${cfg.github.repo}${mock ? '' : ` em ${cfg.repoPath}`}`);
+console.log(`cleandeski · http://127.0.0.1:${cfg.port} · agentes: ${cfg.agents} · repo: ${cfg.github.repo}${mock ? '' : ` em ${cfg.repoPath}`}`);
 if (mock) await company.sync();

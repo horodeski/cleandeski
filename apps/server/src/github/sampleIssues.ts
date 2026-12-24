@@ -1,4 +1,4 @@
-import type { Issue } from '@mini/shared';
+import type { Issue } from '@cleandeski/shared';
 
 const at = '2026-12-02T12:00:00Z';
 const mk = (number: number, title: string, body = '', labels: string[] = []): Issue => ({ number, title, body, labels, state: 'open', url: `https://github.com/horodeski/workspace/issues/${number}`, createdAt: at });

@@ -1,4 +1,4 @@
-import type { Overview, Settings, State } from '@mini/shared';
+import type { Overview, Settings, State } from '@cleandeski/shared';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 

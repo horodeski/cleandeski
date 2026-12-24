@@ -10,7 +10,7 @@ export const TOURS: Tour[] = [
   {
     id: 'mesa', route: '/', match: p => p === '/',
     steps: [
-      { title: 'Bem-vinda à sua mini empresa', body: 'Cinco agentes trabalham nas suas issues: PO, Scrum, Tech Lead, Dev e QA. Você só decide, em 4 portas. Este tour leva 1 minuto.' },
+      { title: 'Bem-vinda ao cleandeski', body: 'Cinco agentes trabalham nas suas issues: PO, Scrum, Tech Lead, Dev e QA. Você só decide, em 4 portas. Este tour leva 1 minuto.' },
       { target: 'doors', title: 'As 4 portas', body: 'Cada porta é um tipo de decisão, e o número grande é quanto espera você. Dentro de qualquer porta, o jeito é o mesmo: ler, decidir, seguir.' },
       { target: 'porta-1', title: 'Porta 1 · Refinar', body: 'O PO aprofunda as issues rasas: o problema, os critérios de “pronto quando”, os arquivos e o tamanho. Você aceita, edita ou descarta.' },
       { target: 'porta-2', title: 'Porta 2 · Priorizar', body: 'O Scrum sugere a ordem do backlog e o que cabe na semana, levando em conta as suas metas. Você aceita ou mantém a sua ordem.' },
@@ -19,8 +19,8 @@ export const TOURS: Tour[] = [
       { target: 'ronda', title: 'A ronda', body: 'Passa pelas portas em ordem, começando pela que tem algo esperando. Atalho: R. As teclas 1 a 4 abrem cada porta.' },
       { target: 'running', title: 'Andando sozinho', body: 'O que os agentes estão fazendo agora, sem precisar de você. Se algo der erro, aparece aqui em vermelho.' },
       { target: 'semana', title: 'A semana', body: 'Quantas issues cabem e quais já estão na Mesa. Você monta a semana na porta 2.' },
-      { target: 'empresa', title: 'Sua mini empresa', body: 'Quem está livre e quem está trabalhando. Em “Ajustar”, você liga ou desliga papéis, escolhe o modelo de cada um e define as suas metas.' },
-      { target: 'rail', title: 'Navegação', body: 'Mesa, Backlog, Diário de decisões, Mini empresa e Conectar. O Diário guarda o porquê de cada escolha sua e vai junto no PR.' },
+      { target: 'empresa', title: 'Seu cleandeski', body: 'Quem está livre e quem está trabalhando. Em “Ajustar”, você liga ou desliga papéis, escolhe o modelo de cada um e define as suas metas.' },
+      { target: 'rail', title: 'Navegação', body: 'Mesa, Backlog, Diário de decisões, cleandeski e Conectar. O Diário guarda o porquê de cada escolha sua e vai junto no PR.' },
       { target: 'tour-button', title: 'Um tour em cada tela', body: 'As outras telas também têm tour, e ele abre sozinho na primeira visita. Para rever, clique aqui ou aperte ?.' },
     ],
   },
@@ -41,7 +41,7 @@ export const TOURS: Tour[] = [
       { target: 'priorizar-hero', title: 'O backlog', body: 'Todas as issues abertas, na ordem em que vão ser feitas. O Scrum sugere, e você decide.' },
       { target: 'priorizar-ordem', title: 'A ordem, com o porquê', body: 'Cada linha diz por que está ali. Arraste para mudar, ou clique numa linha e use ↑ ↓. Depois, salve.' },
       { target: 'priorizar-porque', title: 'Sugestão do Scrum', body: 'Quando o Scrum muda a ordem, ele explica a issue que mais subiu. Você aceita ou mantém a sua.' },
-      { target: 'weekline', title: 'A linha da semana', body: 'O que está acima da linha cabe nesta semana. A capacidade você ajusta em Mini empresa.' },
+      { target: 'weekline', title: 'A linha da semana', body: 'O que está acima da linha cabe nesta semana. A capacidade você ajusta em cleandeski.' },
       { target: 'priorizar-semana', title: 'A semana', body: 'O que já está na Mesa e o que entraria agora.' },
       { target: 'mandar-semana', title: 'Mandar para a Mesa', body: 'O Tech Lead começa a planejar cada issue nova. Os planos chegam na porta 3.' },
       { target: 'priorizar-metas', title: 'Suas metas', body: 'Issues que treinam uma meta sua sobem um pouco, mas nunca passam na frente de um bug que trava o uso.' },

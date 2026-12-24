@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply } from 'fastify';
 import cors from '@fastify/cors';
 import { z } from 'zod';
-import { Settings } from '@mini/shared';
+import { Settings } from '@cleandeski/shared';
 import { Company, Conflict, NotFound } from '../services/company';
 import { buildOverview } from '../services/overview';
 import type { EventBus } from '../events';

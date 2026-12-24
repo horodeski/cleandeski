@@ -101,7 +101,7 @@ export function PriorizarPage() {
           {sug && <Well className="pad"><p style={{ color: 'var(--t2)', fontSize: 13 }}>{sug.weekNote}</p></Well>}
           <p className="faint" style={{ fontSize: 12.5 }}>Ao mandar a semana, o Tech Lead começa a planejar cada issue nova. Os planos chegam na porta 3.</p>
         </Panel>
-        <Panel tour="priorizar-metas" title="Suas metas" icon="sparkle"><Well>{(s?.settings.goals ?? []).map(g => <div className="row" key={g} style={{ padding: '8px 12px' }}><Pill tone="p" dot={false}>{g}</Pill></div>)}</Well><p className="faint" style={{ fontSize: 12.5 }}>Issues que treinam uma meta sobem um pouco. Mude em <Code>Mini empresa</Code>.</p></Panel>
+        <Panel tour="priorizar-metas" title="Suas metas" icon="sparkle"><Well>{(s?.settings.goals ?? []).map(g => <div className="row" key={g} style={{ padding: '8px 12px' }}><Pill tone="p" dot={false}>{g}</Pill></div>)}</Well><p className="faint" style={{ fontSize: 12.5 }}>Issues que treinam uma meta sobem um pouco. Mude em <Code>cleandeski</Code>.</p></Panel>
       </aside>
     </Shell>
   );

@@ -13,7 +13,7 @@ const BLOCKED = [/\bgit\s+push\b/, /\bgit\s+reset\s+--hard\b/, /\brm\s+-rf?\s+[/
 const TEST_ONLY = [/\b(npm|pnpm|yarn|npx)\s+(run\s+)?(test|vitest|jest|lint|typecheck|tsc)\b/, /\bgit\s+(status|diff|log|show)\b/, /^\s*(ls|cat|pwd)\b/];
 
 export function bashPolicy(mode: AgentMode, command: string): { ok: true } | { ok: false; why: string } {
-  if (BLOCKED.some(r => r.test(command))) return { ok: false, why: 'Comando bloqueado pela mini empresa: push, rede e apagar ficam com você.' };
+  if (BLOCKED.some(r => r.test(command))) return { ok: false, why: 'Comando bloqueado pelo cleandeski: push, rede e apagar ficam com você.' };
   if (mode === 'test' && !TEST_ONLY.some(r => r.test(command))) return { ok: false, why: 'O QA só roda testes e lê o git.' };
   if (mode === 'read') return { ok: false, why: 'Este papel só lê o código.' };
   return { ok: true };

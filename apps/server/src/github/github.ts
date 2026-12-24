@@ -1,4 +1,4 @@
-import type { Issue } from '@mini/shared';
+import type { Issue } from '@cleandeski/shared';
 
 export interface GitHub {
   listIssues(): Promise<Issue[]>;

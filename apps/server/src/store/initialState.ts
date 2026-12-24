@@ -1,4 +1,4 @@
-import type { State } from '@mini/shared';
+import type { State } from '@cleandeski/shared';
 
 export function initialState(repo: string, repoPath: string): State {
   return {

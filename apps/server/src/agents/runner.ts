@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { RoleId } from '@mini/shared';
+import type { RoleId } from '@cleandeski/shared';
 
 /**
  * read: só lê o código (PO, Scrum, Tech Lead)

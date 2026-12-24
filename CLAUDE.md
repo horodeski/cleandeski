@@ -1,4 +1,4 @@
-# Mini empresa
+# cleandeski
 
 Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do GitHub (PO, Scrum, Tech Lead, Dev e QA), e a pessoa decide em 4 portas: Refinar, Priorizar, Aprovar o plano e Testar a prévia. Interface e textos em português do Brasil.
 

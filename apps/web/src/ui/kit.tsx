@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import type { RoleId } from '@mini/shared';
-import { ROLE_INFO } from '@mini/shared';
+import type { RoleId } from '@cleandeski/shared';
+import { ROLE_INFO } from '@cleandeski/shared';
 import { Icon } from './icons';
 
 type Tone = 'g' | 'a' | 'r' | 'b' | 'p' | 'n';

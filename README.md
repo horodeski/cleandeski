@@ -1,4 +1,4 @@
-# Mini empresa
+# cleandeski
 
 Uma mini empresa de agentes para quem trabalha sozinha. Cinco papéis trabalham: **PO, Scrum, Tech Lead, Dev e QA**. Você só os encontra em **4 portas**, e todas funcionam do mesmo jeito: ler, decidir, seguir.
 
@@ -24,10 +24,10 @@ Abra http://localhost:5317.
 
 ## Ligar o seu Claude e o seu repositório
 
-1. **Claude.** A mini empresa usa o [Claude Agent SDK](https://docs.claude.com/en/docs/agent-sdk/overview), com o mesmo login do Claude Code. Rode `claude` no terminal e faça `/login`. Se preferir uma chave de API, defina `ANTHROPIC_API_KEY`.
-2. **Um clone só para a mini empresa.** O Dev cria uma branch `mini/<issue>-<titulo>` e faz commit nela. Use um clone dedicado, para não misturar com o seu trabalho:
+1. **Claude.** O cleandeski usa o [Claude Agent SDK](https://docs.claude.com/en/docs/agent-sdk/overview), com o mesmo login do Claude Code. Rode `claude` no terminal e faça `/login`. Se preferir uma chave de API, defina `ANTHROPIC_API_KEY`.
+2. **Um clone só para o cleandeski.** O Dev cria uma branch `cleandeski/<issue>-<titulo>` e faz commit nela. Use um clone dedicado, para não misturar com o seu trabalho:
    ```bash
-   git clone https://github.com/horodeski/workspace ~/mini/workspace
+   git clone https://github.com/horodeski/workspace ~/cleandeski/workspace
    ```
 3. **Token do GitHub.** Crie um token fine-grained só para esse repositório, com:
    - Issues: leitura e escrita (para atualizar a issue quando você aceita o refinamento);
@@ -38,11 +38,11 @@ Abra http://localhost:5317.
    AGENTS=claude
    GITHUB_TOKEN=github_pat_...
    GITHUB_REPO=horodeski/workspace
-   REPO_PATH=/Users/voce/mini/workspace
+   REPO_PATH=/Users/voce/cleandeski/workspace
    ```
 5. Rode `npm run dev`, abra http://localhost:5317, vá em **Conectar** e clique em **Ler as issues**.
 
-No Windows, rode o servidor e a web em dois terminais: `npm run dev -w @mini/server` e `npm run dev -w @mini/web`.
+No Windows, rode o servidor e a web em dois terminais: `npm run dev -w @cleandeski/server` e `npm run dev -w @cleandeski/web`.
 
 ## O que cada papel pode fazer
 
@@ -78,7 +78,7 @@ Algumas decisões:
 - **Respostas em JSON com schema.** Cada papel devolve um objeto validado pelo mesmo schema zod que a tela usa. Se o Claude sair do formato, a issue mostra o erro em vez de quebrar a tela.
 - **Trabalho em segundo plano.** As ações respondem `202` na hora. Os agentes trabalham e avisam por SSE, e a Mesa mostra "Andando sozinho".
 - **Uma issue por vez no clone.** O Dev e o QA entram numa fila, para duas branches não se misturarem. O PO, o Scrum e o Tech Lead podem trabalhar em paralelo, porque só leem.
-- **Trocar de modelo por papel.** Em **Mini empresa**, cada papel usa o "Modelo grande" ou o "Modelo rápido" (`MODEL_BIG` e `MODEL_FAST` no `.env`).
+- **Trocar de modelo por papel.** Em **cleandeski**, cada papel usa o "Modelo grande" ou o "Modelo rápido" (`MODEL_BIG` e `MODEL_FAST` no `.env`).
 
 ## Testes
 
@@ -91,9 +91,9 @@ O servidor testa o fluxo inteiro com o MockRunner e o GitHub e o git em memória
 
 ## Tour guiado
 
-Na primeira visita, a Mesa abre um tour de 12 passos explicando as portas, a ronda, a semana e a mini empresa. As telas Refinar, Priorizar e Issue têm os próprios tours, que abrem na primeira vez que você entra nelas. Para rever, clique em **Tour** no topo ou aperte `?`. Dentro do tour: `→` ou `Enter` avança, `←` volta, `Esc` fecha.
+Na primeira visita, a Mesa abre um tour de 12 passos explicando as portas, a ronda, a semana e o cleandeski. As telas Refinar, Priorizar e Issue têm os próprios tours, que abrem na primeira vez que você entra nelas. Para rever, clique em **Tour** no topo ou aperte `?`. Dentro do tour: `→` ou `Enter` avança, `←` volta, `Esc` fecha.
 
-Os passos ficam em `apps/web/src/features/tour/tours.ts`, e cada passo aponta para um elemento com `data-tour="…"`. Um teste garante que todo alvo existe em alguma tela. Para recomeçar os tours, apague as chaves `mini.tour.*` do localStorage.
+Os passos ficam em `apps/web/src/features/tour/tours.ts`, e cada passo aponta para um elemento com `data-tour="…"`. Um teste garante que todo alvo existe em alguma tela. Para recomeçar os tours, apague as chaves `cleandeski.tour.*` do localStorage.
 
 ## Atalhos
 

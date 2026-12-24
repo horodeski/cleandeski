@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useLocation, useNavigate } from 'react-router-dom';
 import { TOURS, tourFor, type Tour } from './tours';
 
-const SEEN = (id: string) => `mini.tour.${id}`;
+const SEEN = (id: string) => `cleandeski.tour.${id}`;
 const safe = <T,>(fn: () => T, fallback: T) => { try { return fn(); } catch { return fallback; } };
 const seen = (id: string) => safe(() => localStorage.getItem(SEEN(id)) === '1', false);
 const markSeen = (id: string) => safe(() => localStorage.setItem(SEEN(id), '1'), undefined);

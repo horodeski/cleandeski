@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { ROLE_INFO, type RoleId } from '@mini/shared';
+import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useAppState, useOverview } from '../../api/hooks';
 import { Shell, DoorTabs, doorHref } from '../../app/Shell';
 import { Avatar, Button, Chip, Empty, Hero, Kbd, KVs, Panel, Pill, Well } from '../../ui/kit';
@@ -57,7 +57,7 @@ export function PortasPage() {
         <Panel tour="semana" title="Semana" icon="clock" actions={<Button className="sm" onClick={() => nav('/priorizar')}>Planejar</Button>}>
           <KVs rows={[['Vagas', <Chip key="v">{o ? `${o.week.length} / ${o.capacity}` : '—'}</Chip>], ['Na Mesa', o?.week.length ? o.week.map(n => <Chip key={n}>#{n}</Chip>) : <span className="faint">nenhuma</span>]]} />
         </Panel>
-        <Panel tour="empresa" title="Sua mini empresa" icon="shield" actions={<Button className="sm" onClick={() => nav('/time')}>Ajustar</Button>}>
+        <Panel tour="empresa" title="Seu cleandeski" icon="shield" actions={<Button className="sm" onClick={() => nav('/time')}>Ajustar</Button>}>
           <Well>
             {(Object.keys(ROLE_INFO) as RoleId[]).map(r => {
               const runs = Object.values(s?.runs ?? {}).filter(x => x.role === r && x.status === 'working');

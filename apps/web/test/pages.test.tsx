@@ -124,7 +124,7 @@ describe('Portas 3 e 4 · issue', () => {
 
   it('o PR só abre quando o checklist todo passou', async () => {
     api.state.mockResolvedValue(fakeState({
-      runs: { 22: { issue: 22, phase: 'preview', status: 'waiting', role: 'qa', note: '', branch: 'mini/22-put', log: [], updatedAt: '' } },
+      runs: { 22: { issue: 22, phase: 'preview', status: 'waiting', role: 'qa', note: '', branch: 'cleandeski/22-put', log: [], updatedAt: '' } },
       reviews: { 22: { issue: 22, summary: 'Testes passam.', suggestions: [], checklist: [{ id: 'c1', text: 'Subir anexo com 400 atividades', result: 'pass' }, { id: 'c2', text: 'Ver o erro claro' }], updatedAt: '' } },
     }));
     renderAt('/issue/22?aba=previa', '/issue/:n', <IssuePage />);

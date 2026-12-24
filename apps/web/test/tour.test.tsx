@@ -30,12 +30,12 @@ beforeEach(() => {
 describe('tour', () => {
   it('abre sozinho na primeira visita e anda com Próximo e Voltar', async () => {
     renderMesa();
-    expect(await screen.findByRole('dialog', {}, { timeout: 2000 })).toHaveTextContent('Bem-vinda à sua mini empresa');
+    expect(await screen.findByRole('dialog', {}, { timeout: 2000 })).toHaveTextContent('Bem-vinda ao cleandeski');
     await userEvent.click(screen.getByRole('button', { name: 'Próximo' }));
     expect(await screen.findByText('As 4 portas')).toBeInTheDocument();
     expect(screen.getByText(`2 de ${TOURS[0]!.steps.length}`)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }));
-    expect(screen.getByText('Bem-vinda à sua mini empresa')).toBeInTheDocument();
+    expect(screen.getByText('Bem-vinda ao cleandeski')).toBeInTheDocument();
   });
 
   it('Esc fecha, e não abre de novo depois', async () => {
@@ -43,7 +43,7 @@ describe('tour', () => {
     await screen.findByRole('dialog', {}, { timeout: 2000 });
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(localStorage.getItem('mini.tour.mesa')).toBe('1');
+    expect(localStorage.getItem('cleandeski.tour.mesa')).toBe('1');
     first.unmount();
     renderMesa();
     await screen.findByTestId('porta-1');
@@ -59,7 +59,7 @@ describe('tour', () => {
   });
 
   it('o botão Tour reabre o tour da tela', async () => {
-    localStorage.setItem('mini.tour.mesa', '1');
+    localStorage.setItem('cleandeski.tour.mesa', '1');
     renderMesa();
     await userEvent.click(await screen.findByRole('button', { name: /Tour/ }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('Bem-vinda');

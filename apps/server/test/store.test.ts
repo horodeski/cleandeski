@@ -7,7 +7,7 @@ import { initialState } from '../src/store/initialState';
 
 describe('StateStore', () => {
   it('grava e lê de volta o estado', () => {
-    const file = join(mkdtempSync(join(tmpdir(), 'mini-')), 'state.json');
+    const file = join(mkdtempSync(join(tmpdir(), 'cleandeski-')), 'state.json');
     const a = new StateStore(file, initialState('r', '/p'));
     a.update(s => { s.settings.capacity = 6; });
     expect(JSON.parse(readFileSync(file, 'utf8')).settings.capacity).toBe(6);

@@ -41,7 +41,7 @@ export function ConectarPage() {
         <Panel title="Como ligar o seu Claude" icon="gear">
           <Well className="pad">
             <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--t2)' }}>
-              <li>Faça login no Claude Code no seu computador (<Code>claude</Code> e depois <Code>/login</Code>). A mini empresa usa esse mesmo login.</li>
+              <li>Faça login no Claude Code no seu computador (<Code>claude</Code> e depois <Code>/login</Code>). O cleandeski usa esse mesmo login.</li>
               <li>No arquivo <Code>.env</Code>, ponha <Code>AGENTS=claude</Code>, o <Code>GITHUB_TOKEN</Code> e o <Code>REPO_PATH</Code> do clone.</li>
               <li>Reinicie com <Code>npm run dev</Code>.</li>
             </ol>

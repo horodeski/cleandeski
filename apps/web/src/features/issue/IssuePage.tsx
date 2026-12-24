@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ROLE_INFO, type Plan, type Review, type RoleId, type RunState } from '@mini/shared';
+import { ROLE_INFO, type Plan, type Review, type RoleId, type RunState } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction, useAppState } from '../../api/hooks';
 import { DoorTabs, Shell } from '../../app/Shell';

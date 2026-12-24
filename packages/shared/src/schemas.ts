@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Os cinco papéis da mini empresa. */
+/** Os cinco papéis do cleandeski. */
 export const RoleId = z.enum(['po', 'sm', 'tl', 'dv', 'qa']);
 export type RoleId = z.infer<typeof RoleId>;
 

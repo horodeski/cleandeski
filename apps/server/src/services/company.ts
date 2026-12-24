@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft,
   type Decision, type Issue, type Phase, type RoleId, type RunState, type Settings, type State,
-} from '@mini/shared';
+} from '@cleandeski/shared';
 import type { AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM } from '../agents/prompts';
 import type { GitHub } from '../github/github';
@@ -17,7 +17,7 @@ export class NotFound extends Error {}
 export class Conflict extends Error {}
 
 /**
- * Os casos de uso da mini empresa. Cada ação sua vira uma decisão no diário;
+ * Os casos de uso do cleandeski. Cada ação sua vira uma decisão no diário;
  * cada trabalho de agente roda em segundo plano e avisa a interface pelo EventBus.
  */
 export class Company {
@@ -258,7 +258,7 @@ export class Company {
   private build(n: number, adjustments?: string) {
     const i = this.issue(n);
     const plan = this.state.plans[n]!;
-    const branch = this.state.runs[n]?.branch ?? `mini/${n}-${slug(i.title)}`;
+    const branch = this.state.runs[n]?.branch ?? `cleandeski/${n}-${slug(i.title)}`;
     this.setRun(n, { phase: 'build', status: 'working', role: 'dv', note: 'Na fila do Dev: uma issue por vez no clone', branch });
     this.background(n, () => this.onWorkbench(async () => {
       this.setRun(n, { note: adjustments ? 'O Dev está fazendo os ajustes' : 'O Dev está implementando' });
@@ -341,7 +341,7 @@ export function proposalMarkdown(i: Issue, p: { problem: string; criteria: strin
     `**Tamanho:** ${p.size}${p.goal ? ` · **Treina:** ${p.goal}` : ''}`,
     answered.length ? `\n### Decisões\n${answered.join('\n')}` : '',
     i.body ? `\n<details><summary>Descrição original</summary>\n\n${i.body}\n</details>` : '',
-    '\n_Refinada com a mini empresa._',
+    '\n_Refinada com o cleandeski._',
   ].filter(x => x !== '').join('\n');
 }
 

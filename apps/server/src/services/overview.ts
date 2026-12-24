@@ -1,4 +1,4 @@
-import type { Door, Overview, State } from '@mini/shared';
+import type { Door, Overview, State } from '@cleandeski/shared';
 
 const title = (s: State, n: number) => s.issues.find(i => i.number === n)?.title ?? `#${n}`;
 

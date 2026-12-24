@@ -87,7 +87,7 @@ describe('portas 3 e 4 · do plano ao PR', () => {
     expect(() => company.approvePlan(33)).toThrow(/Falta responder/);
     answerAll(company, 'plan', 33);
     company.approvePlan(33); await company.idle();
-    expect(git.branches[0]).toBe('mini/33-pomodoro-timer-integrado');
+    expect(git.branches[0]).toBe('cleandeski/33-pomodoro-timer-integrado');
     const run = company.state.runs[33]!;
     expect(run.phase).toBe('preview');
     expect(run.log.some(l => l.role === 'dv')).toBe(true);
@@ -98,7 +98,7 @@ describe('portas 3 e 4 · do plano ao PR', () => {
     for (const c of r.checklist) company.setCheck(33, c.id, 'pass');
     const url = await company.openPR(33);
     expect(url).toMatch(/pull/);
-    expect(git.pushed).toEqual(['mini/33-pomodoro-timer-integrado']);
+    expect(git.pushed).toEqual(['cleandeski/33-pomodoro-timer-integrado']);
     expect(github.prs[0]!.title).toContain('#33');
     expect(company.state.runs[33]!.phase).toBe('done');
     expect(company.state.backlog.week).not.toContain(33);

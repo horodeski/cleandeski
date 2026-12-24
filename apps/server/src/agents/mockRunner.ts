@@ -1,4 +1,4 @@
-import type { BuildDraft, Issue, PlanDraft, ProposalDraft, RankDraft, ReviewDraft } from '@mini/shared';
+import type { BuildDraft, Issue, PlanDraft, ProposalDraft, RankDraft, ReviewDraft } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner } from './runner';
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));

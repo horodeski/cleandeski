@@ -1,4 +1,4 @@
-import type { Issue, Plan, Proposal, Settings } from '@mini/shared';
+import type { Issue, Plan, Proposal, Settings } from '@cleandeski/shared';
 
 const BASE = `Você faz parte de uma mini empresa de agentes que ajuda uma desenvolvedora que trabalha sozinha.
 Escreva em português do Brasil, frases curtas e claras. A decisão é sempre dela: proponha e explique o porquê.

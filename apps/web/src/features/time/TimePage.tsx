@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ROLE_INFO, type RoleId } from '@mini/shared';
+import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction, useAppState } from '../../api/hooks';
 import { Shell } from '../../app/Shell';
@@ -12,14 +12,14 @@ export function TimePage() {
   const { data: s } = useAppState();
   const save = useAction(api.settings);
   const [goal, setGoal] = useState('');
-  if (!s) return <Shell crumbs={['Configurações', 'Mini empresa']}><div className="col" /></Shell>;
+  if (!s) return <Shell crumbs={['Configurações', 'cleandeski']}><div className="col" /></Shell>;
   const roles = s.settings.roles;
   const setRole = (r: RoleId, patch: Partial<{ enabled: boolean; model: 'big' | 'fast' }>) => save.mutate([{ roles: { ...roles, [r]: { ...roles[r]!, ...patch } } }]);
 
   return (
-    <Shell crumbs={['Configurações', 'Mini empresa']}>
+    <Shell crumbs={['Configurações', 'cleandeski']}>
       <div className="col">
-        <Hero title="Sua mini empresa" sub="5 papéis em sequência. Você só os encontra em 4 portas, sempre do mesmo jeito: ler, decidir, seguir." />
+        <Hero title="Seu cleandeski" sub="5 papéis em sequência. Você só os encontra em 4 portas, sempre do mesmo jeito: ler, decidir, seguir." />
         <ErrorNote error={save.error} />
         <div className="roles">
           {ROLES.map(r => {

@@ -8,7 +8,7 @@ const RAIL = [
   { to: '/', icon: 'flow', label: 'Mesa', end: true },
   { to: '/priorizar', icon: 'list', label: 'Backlog' },
   { to: '/diario', icon: 'book', label: 'Diário' },
-  { to: '/time', icon: 'shield', label: 'Mini empresa' },
+  { to: '/time', icon: 'shield', label: 'cleandeski' },
 ];
 
 /** Para onde cada porta leva: o primeiro item dela, ou a lista. */
@@ -40,7 +40,7 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
     <div className="app">
       <div className="frame">
         <nav className="rail" aria-label="Navegação" data-tour="rail">
-          <span className="logo" aria-hidden="true">m</span>
+          <span className="logo" aria-hidden="true">c</span>
           {RAIL.map(r => <NavLink key={r.to} to={r.to} end={r.end} title={r.label} aria-label={r.label} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={r.icon} size={17} /></NavLink>)}
           <span className="sep" />
           <NavLink to="/conectar" title="Conectar" aria-label="Conectar" className={({ isActive }) => (isActive ? 'active' : '')}><Icon name="branch" size={17} /></NavLink>

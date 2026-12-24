@@ -198,10 +198,10 @@ export const Overview = z.object({
 });
 export type Overview = z.infer<typeof Overview>;
 
-export const ROLE_INFO: Record<RoleId, { name: string; door: number | null; does: string }> = {
-  po: { name: 'PO', door: 1, does: 'Aprofunda as issues rasas: problema, critérios de aceite e perguntas.' },
-  sm: { name: 'Scrum', door: 2, does: 'Ordena o backlog pelos seus critérios e monta a semana.' },
-  tl: { name: 'Tech Lead', door: 3, does: 'Lê o código e escreve o plano em passos.' },
-  dv: { name: 'Dev', door: null, does: 'Implementa o plano em passos pequenos, com testes.' },
-  qa: { name: 'QA', door: 4, does: 'Revisa o diff, roda os testes e monta o checklist da prévia.' },
+export const ROLE_INFO: Record<RoleId, { name: string; door: number | null; does: string; short: string }> = {
+  po: { name: 'PO', door: 1, does: 'Aprofunda as issues rasas: problema, critérios de aceite e perguntas.', short: 'Deixa cada issue clara: o que é pronto, os arquivos e o tamanho' },
+  sm: { name: 'Scrum', door: 2, does: 'Ordena o backlog pelos seus critérios e monta a semana.', short: 'Ordena o backlog e monta a semana' },
+  tl: { name: 'Tech Lead', door: 3, does: 'Lê o código e escreve o plano em passos.', short: 'Planeja como fazer, antes do código' },
+  dv: { name: 'Dev', door: null, does: 'Implementa o plano em passos pequenos, com testes.', short: 'Escreve o código e os testes' },
+  qa: { name: 'QA', door: 4, does: 'Revisa o diff, roda os testes e monta o checklist da prévia.', short: 'Revisa e prepara a prévia para você testar' },
 };

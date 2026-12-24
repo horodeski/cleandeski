@@ -61,7 +61,8 @@ describe('tour', () => {
   it('o botão Tour reabre o tour da tela', async () => {
     localStorage.setItem('cleandeski.tour.mesa', '1');
     renderMesa();
-    await userEvent.click(await screen.findByRole('button', { name: /Tour/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Configurações' }));
+    await userEvent.click(screen.getByRole('button', { name: /Tour/ }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('Bem-vinda');
   });
 

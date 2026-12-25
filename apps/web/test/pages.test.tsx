@@ -116,6 +116,24 @@ describe('Porta 1 · Refinar', () => {
     await waitFor(() => expect(api.acceptProposal).toHaveBeenCalledWith(40, {}));
   });
 
+  it('mostra que está salvando e, depois de aceitar, para onde a issue foi', async () => {
+    let finish = () => {};
+    api.acceptProposal.mockReturnValue(new Promise<void>(r => { finish = r; }));
+    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Aceitar' }));
+    expect(await screen.findByRole('button', { name: 'Aceitando…' })).toBeDisabled();
+    expect(screen.getByText('Atualizando a issue no GitHub…')).toBeInTheDocument();
+    const s = fakeState();
+    s.proposals[40]!.status = 'accepted';
+    api.state.mockResolvedValue(s);
+    finish();
+    expect(await screen.findByText('#40 refinada')).toBeInTheDocument();
+    expect(screen.getByText(/está em 2º no backlog/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Voltar para a Mesa' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver no backlog' }));
+    expect(await screen.findByText('outra tela')).toBeInTheDocument();
+  });
+
   it('editar e aceitar manda o título e os critérios novos', async () => {
     renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Editar' }));

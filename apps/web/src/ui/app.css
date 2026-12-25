@@ -62,6 +62,9 @@ a { color: inherit; }
 .pill-b { background: #0f1e33; color: #60a5fa; } .pill-p { background: #1f1530; color: #a78bfa; } .pill-n { background: #1c1c1e; color: var(--t2); }
 .chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px; background: #1c1c1e; border: 1px solid #2a2a2d; font-size: 12px; white-space: nowrap; }
 .code { font-family: var(--mono); font-size: 12.5px; padding: 1px 6px; border-radius: 5px; background: #1c1c1e; border: 1px solid #26262a; color: #d4d4d8; }
+.file { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; font-family: var(--mono); font-size: 12.5px; }
+.file > :first-child { flex: 0 0 auto; max-width: 100%; }
+.file-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 11.5px; color: var(--t3); }
 .kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 5px; border: 1px solid #2e2e32; color: var(--t2); }
 .btn { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--pb); background: #1a1a1c; color: var(--t1); font-size: 12.5px; white-space: nowrap; }
 .btn-p { border: 0; background: #f4f4f5; color: #0a0a0b; font-weight: 500; padding: 7px 13px; font-size: 13px; }
@@ -122,6 +125,9 @@ a { color: inherit; }
 .opt-text { flex: 1; min-width: 0; }
 .opt-rec { flex: none; font-size: 11.5px; line-height: 19.5px; color: #4ade80; }
 .actions { display: flex; align-items: center; gap: 8px; }
+.saving { display: inline-flex; align-items: center; gap: 8px; color: var(--t2); }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #3a3a3f; border-top-color: var(--t1); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .actions .grow { flex: 1; font-size: 12.5px; color: var(--t3); }
 textarea, input[type=text], input[type=number], select { font: inherit; color: var(--t1); background: var(--well); border: 1px solid var(--wb); border-radius: 8px; padding: 8px 10px; }
 textarea { width: 100%; min-height: 70px; resize: vertical; }

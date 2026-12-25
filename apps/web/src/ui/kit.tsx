@@ -21,6 +21,11 @@ export const SecLabel = ({ children, right }: { children: ReactNode; right?: Rea
 export const Pill = ({ tone = 'n', dot = true, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) => <span className={`pill pill-${tone}`}>{dot && <i />}{children}</span>;
 export const Chip = ({ children, mono = true }: { children: ReactNode; mono?: boolean }) => <span className={cx('chip', mono && 'mono')}>{children}</span>;
 export const Code = ({ children }: { children: ReactNode }) => <code className="code">{children}</code>;
+/** Um arquivo por linha: o nome inteiro e a pasta ao lado, cortada se faltar espaço. O caminho completo fica no title. */
+export function FileRow({ path }: { path: string }) {
+  const cut = path.replace(/\/$/, '').lastIndexOf('/') + 1; // uma pasta termina em "/"
+  return <div className="file" title={path}><span>{path.slice(cut)}</span>{cut > 0 && <span className="file-dir">{path.slice(0, cut - 1)}</span>}</div>;
+}
 export const Kbd = ({ children }: { children: ReactNode }) => <kbd className="kbd">{children}</kbd>;
 
 export function Button({ primary, icon, children, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean; icon?: string }) {

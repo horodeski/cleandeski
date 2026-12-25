@@ -95,10 +95,10 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
       <div className="frame">
         <nav className="rail" aria-label="Navegação" data-tour="rail">
           <span className="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2 18 8.5 8l4 6 2.5-4 7 8z" /></svg></span>
-          {RAIL.map(r => <NavLink key={r.to} to={r.to} end={r.end} title={r.label} aria-label={r.label} className={link}><Icon name={r.icon} size={17} /></NavLink>)}
+          {RAIL.map(r => <NavLink key={r.to} to={r.to} end={r.end} data-tip={r.label} aria-label={r.label} className={link}><Icon name={r.icon} size={17} /></NavLink>)}
           <span className="sep" />
-          <NavLink to="/time" title="Seu time" aria-label="Seu time" className={link}><Icon name="shield" size={17} /></NavLink>
-          <button type="button" title={focusLabel} aria-label={focusLabel} aria-pressed={running} className={running ? 'active' : ''} onClick={toggle}><Icon name="timer" size={17} /></button>
+          <NavLink to="/time" data-tip="Seu time" aria-label="Seu time" className={link}><Icon name="shield" size={17} /></NavLink>
+          <button type="button" data-tip={focusLabel} aria-label={focusLabel} aria-pressed={running} className={running ? 'active' : ''} onClick={toggle}><Icon name="timer" size={17} /></button>
           <span className="bottom">
             <Popover label="Configurações" side="right" tour="tour-button" trigger={<Icon name="gear" size={17} />}>
               {close => <div className="menu">
@@ -108,7 +108,7 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
                 <button type="button" onClick={() => { close(); tour.startForPage(); }}><Icon name="sparkle" />Tour desta tela<span className="right"><Kbd>?</Kbd></span></button>
               </div>}
             </Popover>
-            {data && <span className="me" title={data.repo}>{data.repo.slice(0, 2).toUpperCase()}</span>}
+            {data && <span className="me" data-tip={data.repo}>{data.repo.slice(0, 2).toUpperCase()}</span>}
           </span>
         </nav>
         <div className="main">

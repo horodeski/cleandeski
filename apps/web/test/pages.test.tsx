@@ -832,6 +832,16 @@ describe('a semana do consumo', () => {
   });
 });
 
+describe('Barra lateral', () => {
+  it('todo ícone mostra o próprio nome', async () => {
+    renderAt('/', '/', <PortasPage />);
+    const rail = within(await screen.findByRole('navigation', { name: 'Navegação' }));
+    const items = [...rail.getAllByRole('link'), ...rail.getAllByRole('button')];
+    expect(items.map(i => i.getAttribute('data-tip'))).toEqual(['Mesa', 'Diário', 'Backlog', 'Seu time', 'Ligar o foco', 'Configurações']);
+    for (const i of items) expect(i).toHaveAccessibleName(i.getAttribute('data-tip')!);
+  });
+});
+
 describe('Padrões do projeto', () => {
   it('mostra o que está salvo e salva tudo junto, sem perder os outros campos', async () => {
     const s = fakeState();

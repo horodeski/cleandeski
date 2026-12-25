@@ -14,7 +14,7 @@ export function Popover({ label, trigger, className, side = 'down', tour, childr
   }, [open]);
   return (
     <span className="pop" ref={ref}>
-      <button type="button" className={className} aria-label={label} title={label} aria-expanded={open} data-tour={tour} onClick={() => setOpen(!open)}>{trigger}</button>
+      <button type="button" className={className} aria-label={label} {...(side === 'right' ? { 'data-tip': label } : { title: label })} aria-expanded={open} data-tour={tour} onClick={() => setOpen(!open)}>{trigger}</button>
       {open && <div className={`pop-panel pop-${side}`}>{children(() => setOpen(false))}</div>}
     </span>
   );

@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import type { Changes } from '@cleandeski/shared';
+import { parsePatch } from './patch';
 const run = promisify(execFile);
 
 /** A pasta de uma issue: uma cópia do código numa branch só dela. */
@@ -20,6 +22,8 @@ export interface Git {
   prepare(dir: string): Promise<void>;
   /** Resumo e diff do que mudou desde a base, já cortado para caber no prompt. */
   diff(dir: string, base: string): Promise<string>;
+  /** O mesmo diff, inteiro e por arquivo, para a pessoa ler. Funciona também depois que a pasta saiu. */
+  changes(branch: string): Promise<Changes>;
   push(branch: string): Promise<void>;
   /** Apaga a pasta e mantém a branch. Se houver algo sem commit, a pasta fica. Devolve se apagou. */
   closeWorktree(branch: string): Promise<boolean>;
@@ -94,6 +98,21 @@ export class LocalGit implements Git {
     const pending = await this.git(dir, 'status', '--short');
     return [stat, pending && `Ainda sem commit:\n${pending}`, patch.slice(0, 50_000)].filter(Boolean).join('\n\n');
   }
+  async changes(branch: string) {
+    if (!await this.git(this.clone, 'branch', '--list', branch)) return { files: [], uncommitted: false };
+    // Opções fixas: a configuração de git da pessoa não pode mudar o formato. Sem trim, para não perder uma linha vazia no fim.
+    const read = async (...extra: string[]) => parsePatch((await run('git', ['-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '-U3', '-M', ...extra, `HEAD...${branch}`, '--'], { cwd: this.clone, maxBuffer: 100_000_000 })).stdout);
+    const [all, real] = await Promise.all([read(), read('--ignore-cr-at-eol')]);
+    // Trocar a quebra de linha marca o arquivo inteiro como mudado, e esconde o que importa.
+    const files = all.map(f => {
+      const r = real.find(x => x.path === f.path);
+      if (!r) return f.lines.length ? { ...f, additions: 0, deletions: 0, truncated: false, lines: [], eol: true } : f;
+      return { ...r, eol: f.additions + f.deletions > r.additions + r.deletions };
+    });
+    const dir = await this.find(branch);
+    const pending = dir && existsSync(dir) ? await this.git(dir, 'status', '--porcelain') : '';
+    return { files, uncommitted: Boolean(pending) };
+  }
   async push(branch: string) { await this.git(this.clone, 'push', '-u', 'origin', branch); }
   closeWorktree(branch: string) {
     return this.oneAtATime(async () => {
@@ -117,6 +136,36 @@ export class MemoryGit implements Git {
   }
   async prepare(dir: string) { this.prepared.push(dir); }
   async diff() { return ' src/features/focus/FocusTimer.tsx | 120 +++\n 1 file changed, 120 insertions(+)'; }
+  async changes(): Promise<Changes> { return { files: parsePatch(SAMPLE_PATCH), uncommitted: false }; }
   async push(branch: string) { this.pushed.push(branch); }
   async closeWorktree(branch: string) { this.closed.push(branch); return true; }
 }
+
+const SAMPLE_PATCH = `diff --git a/src/features/focus/FocusTimer.tsx b/src/features/focus/FocusTimer.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/features/focus/FocusTimer.tsx
+@@ -0,0 +1,9 @@
++import { useTimer } from './useTimer';
++
++const MINUTES = 25;
++
++/** O tempo que falta no ciclo de foco. */
++export function FocusTimer() {
++  const left = useTimer(MINUTES * 60);
++  return <output>{Math.floor(left / 60)}:{left % 60}</output>;
++}
+diff --git a/src/features/focus/useTimer.ts b/src/features/focus/useTimer.ts
+--- a/src/features/focus/useTimer.ts
++++ b/src/features/focus/useTimer.ts
+@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
+ export function useTimer(seconds: number) {
+   const [left, setLeft] = useState(seconds);
+   useEffect(() => {
+-    const t = setInterval(() => setLeft(left - 1), 1000);
++    const end = Date.now() + seconds * 1000;
++    const t = setInterval(() => setLeft(Math.max(0, Math.round((end - Date.now()) / 1000))), 1000);
+     return () => clearInterval(t);
+   }, [seconds]);
+   return left;
+`;

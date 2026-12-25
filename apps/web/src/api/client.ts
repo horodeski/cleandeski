@@ -1,4 +1,4 @@
-import type { Issue, Overview, Settings, State } from '@cleandeski/shared';
+import type { Changes, Issue, Overview, ReviewComment, Settings, State } from '@cleandeski/shared';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -37,6 +37,9 @@ export const api = {
   planChanges: (n: number, feedback: string) => call('POST', `/plans/${n}/changes`, { feedback }),
 
   reviewSuggestion: (n: number, i: number, decision: 'accepted' | 'rejected') => call('POST', `/reviews/${n}/suggestions/${i}`, { decision }),
+  changes: (n: number) => call<Changes>('GET', `/changes/${n}`),
+  addComment: (n: number, c: Omit<ReviewComment, 'id'>) => call<ReviewComment>('POST', `/reviews/${n}/comments`, c),
+  removeComment: (n: number, id: string) => call('DELETE', `/reviews/${n}/comments/${id}`),
   adjust: (n: number, feedback?: string) => call('POST', `/reviews/${n}/adjust`, { feedback }),
   openPR: (n: number) => call<{ url: string }>('POST', `/reviews/${n}/pr`),
 };

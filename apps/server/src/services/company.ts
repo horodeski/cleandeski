@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft, isResolved, measuredSize, suggestedOrder,
-  type Decision, type FollowUp, type Issue, type Phase, type Plan, type RoleId, type RunState, type Settings, type State,
+  type Decision, type FollowUp, type Issue, type Phase, type Plan, type ReviewComment, type RoleId, type RunState, type Settings, type State,
 } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM } from '../agents/prompts';
@@ -421,13 +421,43 @@ export class Company {
     this.change('review', n);
   }
 
-  /** Manda de volta para o Dev as sugestões aceitas e o que a pessoa escreveu. */
+  /** O que o Dev mudou nesta issue, para a pessoa ler antes do PR. */
+  async changes(n: number) {
+    const branch = this.state.runs[n]?.branch;
+    return branch ? this.git.changes(branch) : { files: [], uncommitted: false };
+  }
+
+  /** Comentário numa linha. Fica guardado até a pessoa mandar tudo para o Dev. */
+  addComment(n: number, comment: Omit<ReviewComment, 'id'>) {
+    this.openReview(n);
+    const created = { ...comment, id: randomUUID() };
+    this.store.update(s => { const r = s.reviews[n]!; r.comments = [...(r.comments ?? []), created]; });
+    this.change('review', n);
+    return created;
+  }
+
+  removeComment(n: number, id: string) {
+    if (!this.openReview(n).comments?.some(c => c.id === id)) throw new NotFound('Comentário não encontrado.');
+    this.store.update(s => { const r = s.reviews[n]!; r.comments = r.comments?.filter(c => c.id !== id); });
+    this.change('review', n);
+  }
+
+  /** A revisão que espera a pessoa: antes do PR, e sem ninguém mexendo no código. */
+  private openReview(n: number) {
+    const r = this.state.reviews[n];
+    if (!r) throw new NotFound('Sem revisão.');
+    if (this.state.runs[n]?.phase !== 'preview') throw new Conflict('Esta revisão não está esperando você.');
+    return r;
+  }
+
+  /** Manda de volta para o Dev as sugestões aceitas, os comentários nas linhas e o que a pessoa escreveu. */
   sendAdjustments(n: number, feedback?: string) {
-    if (!this.state.reviews[n]) throw new NotFound('Sem revisão.');
+    const { comments = [] } = this.openReview(n);
     this.store.update(s => { s.reviews[n]!.feedback = feedback; });
     const items = this.adjustments(n);
-    if (!items) throw new Conflict('Nada para ajustar: aceite uma sugestão ou escreva o que mudar.');
+    if (!items) throw new Conflict('Nada para ajustar: aceite uma sugestão, comente uma linha ou escreva o que mudar.');
     if (feedback) this.decide({ issue: n, door: 3, title: 'Construção', choice: 'pediu ajuste', outcome: 'adjusted', reason: feedback });
+    for (const c of comments) this.decide({ issue: n, door: 3, title: `Comentário em ${c.path}, linha ${c.line}`, choice: 'pediu ajuste', outcome: 'adjusted', reason: c.text });
     this.build(n, items);
   }
 
@@ -437,6 +467,7 @@ export class Company {
     if (!r) return undefined;
     return [
       ...(r.feedback ? [`- Ela pediu: ${r.feedback}`] : []),
+      ...(r.comments ?? []).map(c => `- Ela comentou em ${c.path}, ${c.side === 'old' ? 'na linha removida' : 'linha'} ${c.line}${c.code.trim() ? ` (\`${c.code.trim()}\`)` : ''}: ${c.text}`),
       ...r.suggestions.filter(x => x.decision === 'accepted').map(x => `- Sugestão aceita: ${x.text}`),
     ].join('\n') || undefined;
   }

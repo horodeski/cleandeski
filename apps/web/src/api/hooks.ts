@@ -6,6 +6,8 @@ export const keys = { overview: ['overview'] as const, state: ['state'] as const
 
 export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: api.overview });
 export const useAppState = () => useQuery({ queryKey: keys.state, queryFn: api.state });
+/** O que o Dev mudou nesta issue. */
+export const useChanges = (n: number) => useQuery({ queryKey: ['changes', n], queryFn: () => api.changes(n) });
 
 /** Qualquer ação: chama a API e atualiza a tela. Os erros aparecem num aviso, não somem. */
 export function useAction<A extends unknown[], R>(fn: (...args: A) => Promise<R>) {

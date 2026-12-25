@@ -6,7 +6,7 @@ Uma mini empresa de agentes para quem trabalha sozinha. Quatro papéis trabalham
 |---|---|---|
 | 1 · Backlog | PO | A ordem de prioridade que ele montou, o que entra na fila e a proposta para cada issue rasa (aceitar, editar ou devolver) |
 | 2 · Aprovar o plano | Tech Lead | O plano em passos, antes de qualquer código |
-| 3 · Construção | Dev e QA | As sugestões da revisão, os ajustes para o Dev e o PR em rascunho |
+| 3 · Construção | Dev e QA | As sugestões da revisão, o código que mudou (com comentário por linha), os ajustes para o Dev e o PR em rascunho |
 
 O fluxo é de Kanban, com vagas limitadas na fila. Uma **tarefa nova** só precisa de um título e entra no fim do backlog. O PO trabalha em dois momentos: primeiro compara o backlog por cima, com o modelo rápido, e monta uma ordem de prioridade para você; depois aprofunda apenas as issues rasas que entram na fila; as que já têm critérios ou uma boa descrição vão direto para o Tech Lead. Se o PO descobrir que uma issue é maior do que valia, você a devolve ao backlog e a vaga fica livre.
 

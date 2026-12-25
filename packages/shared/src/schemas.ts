@@ -163,12 +163,59 @@ export const ReviewDraft = z.object({
 });
 export type ReviewDraft = z.infer<typeof ReviewDraft>;
 
+/** Uma linha do que mudou. `old` e `new` são os números da linha antes e depois. */
+export const DiffLine = z.object({
+  kind: z.enum(['hunk', 'add', 'del', 'ctx']),
+  text: z.string(),
+  old: z.number().int().optional(),
+  new: z.number().int().optional(),
+});
+export type DiffLine = z.infer<typeof DiffLine>;
+
+export const FileChange = z.object({
+  path: z.string(),
+  /** O nome anterior, se o arquivo foi renomeado. */
+  from: z.string().optional(),
+  status: z.enum(['added', 'deleted', 'renamed', 'modified']),
+  additions: z.number().int(),
+  deletions: z.number().int(),
+  binary: z.boolean(),
+  /** A quebra de linha do arquivo inteiro mudou (CRLF ou LF). As linhas mostram só o resto, mas o PR mostra tudo. */
+  eol: z.boolean(),
+  /** O arquivo mudou demais: só o começo veio. */
+  truncated: z.boolean(),
+  lines: z.array(DiffLine),
+});
+export type FileChange = z.infer<typeof FileChange>;
+
+/** O que o Dev mudou numa issue, em relação ao código de onde ele partiu. */
+export const Changes = z.object({
+  files: z.array(FileChange),
+  /** O Dev deixou algo sem commit: não aparece aqui e não entra no PR. */
+  uncommitted: z.boolean(),
+});
+export type Changes = z.infer<typeof Changes>;
+
+/** O comentário da pessoa numa linha do código. O trecho vai junto: o número da linha pode mudar. */
+export const ReviewComment = z.object({
+  id: z.string(),
+  path: z.string(),
+  line: z.number().int(),
+  /** new: a linha como ficou. old: uma linha que o Dev tirou. */
+  side: z.enum(['new', 'old']),
+  code: z.string(),
+  text: z.string(),
+});
+export type ReviewComment = z.infer<typeof ReviewComment>;
+
 export const Review = z.object({
   issue: z.number().int(),
   summary: z.string(),
   suggestions: z.array(z.object({ text: z.string(), severity: z.enum(['baixa', 'media', 'alta']), decision: z.enum(['accepted', 'rejected']).optional() })),
   /** O ajuste que a pessoa pediu ao Dev, com as palavras dela. */
   feedback: z.string().optional(),
+  /** Comentários nas linhas, que ainda não foram para o Dev. */
+  comments: z.array(ReviewComment).optional(),
   /** O checklist manual saiu da tela. Continua aqui para não apagar o que já foi marcado num state.json antigo. */
   checklist: z.array(z.object({ id: z.string(), text: z.string(), result: z.enum(['pass', 'fail']).optional(), note: z.string().optional() })).optional(),
   prUrl: z.string().optional(),

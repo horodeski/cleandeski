@@ -41,6 +41,35 @@ describe('LocalGit, com git de verdade', () => {
     expect(await git.diff(again.dir, again.base)).toContain('b.txt');
   });
 
+  it('mostra o que mudou por arquivo, também depois que a pasta saiu, e avisa do que ficou sem commit', async () => {
+    writeFileSync(join(clone, 'velho nome.txt'), 'linha\n'.repeat(5)); writeFileSync(join(clone, 'sai.txt'), 'x\n');
+    sh(clone, 'add', '.'); sh(clone, 'commit', '-qm', 'mais'); sh(clone, 'config', 'diff.noprefix', 'true');
+    const { dir } = await git.openWorktree('cleandeski/1-x');
+    writeFileSync(join(dir, 'a.txt'), 'dois\n'); writeFileSync(join(dir, 'ação.bin'), Buffer.from([0, 1, 2]));
+    sh(dir, 'mv', 'velho nome.txt', 'novo nome.txt'); sh(dir, 'rm', '-q', 'sai.txt');
+    sh(dir, 'add', '.'); sh(dir, 'commit', '-qm', 'dev');
+    writeFileSync(join(dir, 'esqueci.txt'), 'x');
+    const { files, uncommitted } = await git.changes('cleandeski/1-x');
+    expect(uncommitted).toBe(true);
+    expect(files.map(f => [f.path, f.status, f.binary]).sort()).toEqual([['a.txt', 'modified', false], ['ação.bin', 'added', true], ['novo nome.txt', 'renamed', false], ['sai.txt', 'deleted', false]]);
+    expect(files.find(f => f.path === 'a.txt')!.lines.slice(1)).toEqual([{ kind: 'del', text: 'um', old: 1 }, { kind: 'add', text: 'dois', new: 1 }]);
+    rmSync(join(dir, 'esqueci.txt'));
+    expect(await git.closeWorktree('cleandeski/1-x')).toBe(true);
+    expect(await git.changes('cleandeski/1-x')).toEqual({ files, uncommitted: false });
+    expect(await git.changes('nao-existe')).toEqual({ files: [], uncommitted: false });
+  });
+
+  it('quando a quebra de linha do arquivo muda, mostra só o que mudou de fato', async () => {
+    writeFileSync(join(clone, 'w.txt'), 'a\r\nb\r\nc\r\n'); writeFileSync(join(clone, 'z.txt'), 'a\r\n');
+    sh(clone, 'add', '.'); sh(clone, 'commit', '-qm', 'crlf');
+    const { dir } = await git.openWorktree('cleandeski/1-x');
+    writeFileSync(join(dir, 'w.txt'), 'a\nB\nc\n'); writeFileSync(join(dir, 'z.txt'), 'a\n');
+    sh(dir, 'add', '.'); sh(dir, 'commit', '-qm', 'dev');
+    const { files } = await git.changes('cleandeski/1-x');
+    expect(files).toMatchObject([{ path: 'w.txt', eol: true, additions: 1, deletions: 1 }, { path: 'z.txt', eol: true, additions: 0, deletions: 0, lines: [] }]);
+    expect(files[0]!.lines.find(l => l.kind === 'add')).toEqual({ kind: 'add', text: 'B', new: 2 });
+  });
+
   it('copia o .env local, mas não o de produção nem o que poderia entrar num commit', async () => {
     writeFileSync(join(clone, 'api/.env'), 'A=1'); writeFileSync(join(clone, '.env.production'), 'B=2');
     const { dir } = await git.openWorktree('cleandeski/1-x');

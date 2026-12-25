@@ -6,7 +6,7 @@ import { fakeOverview, fakeState, renderAt } from './render';
 const api = vi.hoisted(() => ({
   overview: vi.fn(), state: vi.fn(), answerProposal: vi.fn(), acceptProposal: vi.fn(), returnToBacklog: vi.fn(), createTask: vi.fn(),
   prioritize: vi.fn(), decideSuggestion: vi.fn(), reorder: vi.fn(), setWeek: vi.fn(), sync: vi.fn(), settings: vi.fn(),
-  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), adjust: vi.fn(), openPR: vi.fn(), retry: vi.fn(), createIssue: vi.fn(),
+  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), adjust: vi.fn(), changes: vi.fn(), addComment: vi.fn(), removeComment: vi.fn(), openPR: vi.fn(), retry: vi.fn(), createIssue: vi.fn(),
 }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
@@ -23,6 +23,7 @@ beforeEach(() => {
   api.overview.mockResolvedValue(fakeOverview());
   api.state.mockResolvedValue(fakeState());
   Object.entries(api).forEach(([k, f]) => { if (k !== 'overview' && k !== 'state') f.mockResolvedValue({ ok: true }); });
+  api.changes.mockResolvedValue({ files: [], uncommitted: false });
 });
 
 describe('Mesa · as 3 portas', () => {
@@ -641,6 +642,51 @@ describe('Portas 2 e 3 · issue', () => {
     await userEvent.type(screen.getByLabelText('O que o Dev deve mudar'), 'mensagem genérica');
     await userEvent.click(screen.getByRole('button', { name: 'Mandar para o Dev' }));
     expect(api.adjust).toHaveBeenLastCalledWith(22, 'mensagem genérica');
+  });
+
+  const changed = { uncommitted: false, files: [
+    { path: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, binary: false, eol: false, truncated: false, lines: [{ kind: 'hunk', text: 'load' }, { kind: 'del', text: 'velho()', old: 3 }, { kind: 'add', text: 'novo()', new: 3 }] },
+    { path: 'logo.png', status: 'added', additions: 0, deletions: 0, binary: true, eol: false, truncated: false, lines: [] },
+  ] };
+
+  it('mostra os arquivos que o Dev mudou e deixa comentar uma linha', async () => {
+    api.state.mockResolvedValue(reviewed()); api.changes.mockResolvedValue(changed);
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    const file = await screen.findByRole('button', { name: /src\/a\.ts/ });
+    expect(screen.queryByText('novo()')).not.toBeInTheDocument();
+    await userEvent.click(file);
+    expect(screen.getByText('velho()')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Comentar a linha 3' }));
+    await userEvent.type(screen.getByLabelText('O que ajustar na linha 3'), 'troque o nome');
+    await userEvent.click(screen.getByRole('button', { name: 'Comentar' }));
+    expect(api.addComment).toHaveBeenCalledWith(22, { path: 'src/a.ts', line: 3, side: 'new', code: 'novo()', text: 'troque o nome' });
+    await waitFor(() => expect(screen.queryByLabelText('O que ajustar na linha 3')).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir todos' }));
+    expect(screen.getByText(/Arquivo binário/)).toBeInTheDocument();
+  });
+
+  it('os comentários vão para o Dev junto com as sugestões, e dá para excluir', async () => {
+    const s = reviewed();
+    s.reviews[22]!.comments = [{ id: 'c1', path: 'src/a.ts', line: 3, side: 'new', code: 'novo()', text: 'troque o nome' }];
+    api.state.mockResolvedValue(s); api.changes.mockResolvedValue(changed);
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('O Dev ainda não viu o seu comentário.')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: /src\/a\.ts/ }));
+    expect(screen.getByText('troque o nome')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Excluir' }));
+    expect(api.removeComment).toHaveBeenCalledWith(22, 'c1');
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar 2 ajustes para o Dev' }));
+    expect(api.adjust).toHaveBeenCalledWith(22, undefined);
+  });
+
+  it('com o PR aberto, dá para ler as mudanças, mas não comentar', async () => {
+    const s = reviewed();
+    s.runs[22]!.phase = 'done'; s.reviews[22]!.prUrl = 'https://x/pull/1';
+    api.state.mockResolvedValue(s); api.changes.mockResolvedValue(changed);
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    await userEvent.click(await screen.findByRole('button', { name: /src\/a\.ts/ }));
+    expect(screen.getByText('novo()')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Comentar/ })).not.toBeInTheDocument();
   });
 
   it('enquanto o Dev ajusta, a revisão antiga não aparece', async () => {

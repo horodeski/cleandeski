@@ -6,6 +6,7 @@ import { useAction, useAppState } from '../../api/hooks';
 import { DoorTabs, Shell, stageCrumb, type Stage } from '../../app/Shell';
 import { Avatar, Button, Code, Empty, Rich, ErrorNote, Hero, KVs, Panel, Pill, SecLabel, Well } from '../../ui/kit';
 import { IssueUsage } from '../consumo/IssueUsage';
+import { Arquivos } from './Arquivos';
 import { Handoff, handoffMs } from './Handoff';
 import { Question } from '../perguntas/Question';
 import { Icon } from '../../ui/icons';
@@ -165,6 +166,8 @@ function ReviewView({ n, review, run }: { n: number; review: Review; run: RunSta
   const [asking, setAsking] = useState(false);
   const [fb, setFb] = useState('');
   const accepted = review.suggestions.filter(x => x.decision === 'accepted').length;
+  const comments = review.comments ?? [];
+  const items = accepted + comments.length;
   const busy = adjust.isPending || pr.isPending;
   const open = !review.prUrl;
   return (
@@ -179,20 +182,21 @@ function ReviewView({ n, review, run }: { n: number; review: Review; run: RunSta
             : open && <><Button className="sm" onClick={() => sugg.mutate([n, i, 'accepted'])}>Aceitar</Button><Button className="sm" onClick={() => sugg.mutate([n, i, 'rejected'])}>Recusar</Button></>}
         </div>
       ))}</Well>}
+      <Arquivos n={n} comments={comments} canComment={open} />
       {!open ? <div className="actions"><Pill tone="g">PR em rascunho aberto</Pill><a href={review.prUrl} target="_blank" rel="noreferrer">{review.prUrl}</a></div> : <>
         <p className="faint" style={{ fontSize: 13 }}>Quer testar antes? Rode o app {run.worktree ? <>na pasta <Code>{run.worktree}</Code></> : <>na branch <Code>{run.branch}</Code></>}.</p>
         {asking ? (
           <Well className="pad">
             <label className="seclab" htmlFor="adj">O que o Dev deve mudar</label>
             <textarea id="adj" value={fb} onChange={e => setFb(e.target.value)} style={{ marginTop: 6 }} />
-            <div className="actions" style={{ marginTop: 8 }}><span className="grow">{accepted > 0 && `Vai junto com ${accepted === 1 ? 'a sugestão aceita' : `as ${accepted} sugestões aceitas`}.`}</span><Button onClick={() => setAsking(false)}>Cancelar</Button><Button primary disabled={fb.trim().length < 3 || busy} onClick={() => adjust.mutate([n, fb.trim()])}>Mandar para o Dev</Button></div>
+            <div className="actions" style={{ marginTop: 8 }}><span className="grow">{items > 0 && `Vai junto com ${[accepted > 0 && (accepted === 1 ? 'a sugestão aceita' : `as ${accepted} sugestões aceitas`), comments.length > 0 && (comments.length === 1 ? 'o seu comentário' : `os seus ${comments.length} comentários`)].filter(Boolean).join(' e ')}.`}</span><Button onClick={() => setAsking(false)}>Cancelar</Button><Button primary disabled={fb.trim().length < 3 || busy} onClick={() => adjust.mutate([n, fb.trim()])}>Mandar para o Dev</Button></div>
           </Well>
         ) : (
           <div className="actions" data-tour="issue-pr">
-            <span className="grow">Nada é mesclado sem você. O PR abre em rascunho.</span>
+            <span className="grow">{comments.length > 0 ? `O Dev ainda não viu ${comments.length === 1 ? 'o seu comentário' : `os seus ${comments.length} comentários`}.` : 'Nada é mesclado sem você. O PR abre em rascunho.'}</span>
             <Button disabled={busy} onClick={() => setAsking(true)}>Pedir ajuste</Button>
-            {accepted > 0 && <Button disabled={busy} onClick={() => adjust.mutate([n, undefined])}>Mandar {accepted} {accepted === 1 ? 'ajuste' : 'ajustes'} para o Dev</Button>}
-            <Button primary icon="pr" disabled={busy} onClick={() => pr.mutate([n])}>Abrir PR em rascunho</Button>
+            {items > 0 && <Button primary={comments.length > 0} disabled={busy} onClick={() => adjust.mutate([n, undefined])}>Mandar {items} {items === 1 ? 'ajuste' : 'ajustes'} para o Dev</Button>}
+            <Button primary={!comments.length} icon="pr" disabled={busy} onClick={() => pr.mutate([n])}>Abrir PR em rascunho</Button>
           </div>
         )}
       </>}

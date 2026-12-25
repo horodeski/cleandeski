@@ -266,3 +266,25 @@ button.usage-row:hover { background: #1a1a1c; }
 @keyframes handoff-line { from { transform: scaleX(0); } }
 @keyframes handoff-dev { from { opacity: .35; } 45% { transform: scale(1.14); box-shadow: 0 0 0 7px #4ade8026; } to { opacity: 1; box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { .handoff, .handoff *, .arrive { animation: none; } }
+
+/* O que mudou: os arquivos, as linhas e os comentários */
+.files { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fhead { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; background: none; color: var(--t1); font-size: 12.5px; text-align: left; }
+.fhead:hover { background: #1a1a1c; }
+.fhead svg { flex: none; color: var(--t3); transition: transform .15s; }
+.fhead[aria-expanded=true] svg { transform: rotate(90deg); }
+.fname { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.plus { color: #4ade80; } .minus { color: #f87171; }
+.diff { border-top: 1px solid var(--wb); padding-bottom: 6px; font-size: 12px; }
+.dl { display: grid; grid-template-columns: 48px 18px minmax(0, 1fr); line-height: 1.65; color: var(--t2); }
+.dl > span { text-align: center; }
+.dl code { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; padding-right: 12px; }
+.dl.add { background: #4ade8014; color: var(--t1); } .dl.del { background: #f8717114; color: var(--t1); }
+.dl.hunk { color: var(--t3); background: #131315; }
+.dl .ln { border: 0; padding: 0 8px 0 0; background: none; color: var(--t3); font: inherit; font-family: var(--mono); text-align: right; }
+.dl button.ln:hover, .dl button.ln:focus-visible { background: #60a5fa; color: #0a0a0b; }
+.dnote { padding: 9px 12px; font-size: 12.5px; color: #fbbf24; }
+.dcomment { display: flex; align-items: flex-start; gap: 10px; margin: 6px 12px 6px 48px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--pb); background: var(--panel); font-size: 13px; }
+.dcomment .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; white-space: pre-line; overflow-wrap: anywhere; }
+.dcomment b { font-weight: 500; font-size: 12px; color: var(--t2); }
+.dcomment.form { flex-direction: column; align-items: stretch; }

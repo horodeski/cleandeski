@@ -291,6 +291,32 @@ describe('portas 2 e 3 · do plano ao PR', () => {
     expect(company.state.decisions.some(d => d.reason === 'voltou 2 min atrasado')).toBe(true);
   });
 
+  it('comentário numa linha vai para o Dev e o QA com o arquivo e o trecho, e entra no diário', async () => {
+    const { company, runner } = await setup();
+    await toPlan(company, 22);
+    const c = { path: 'src/a.ts', line: 12, side: 'new' as const, code: '  const t = 25;', text: 'use a constante' };
+    expect(() => company.addComment(22, c)).toThrow(/Sem revisão/);
+    answerAll(company, 'plan', 22); company.approvePlan(22); await company.idle();
+    expect((await company.changes(22)).files.length).toBeGreaterThan(0);
+    const extra = company.addComment(22, { ...c, text: 'mudei de ideia' });
+    company.removeComment(22, extra.id);
+    company.addComment(22, c);
+    company.addComment(22, { ...c, line: 9, side: 'old', text: 'volte esta' });
+    const sent: Record<string, string> = {};
+    const original = runner.run.bind(runner);
+    runner.run = async req => { sent[req.role] = req.prompt; return original(req); };
+    company.sendAdjustments(22);
+    expect(() => company.addComment(22, c)).toThrow(/não está esperando/);
+    await company.idle();
+    for (const role of ['dv', 'qa']) {
+      expect(sent[role]).toContain('Ela comentou em src/a.ts, linha 12 (`const t = 25;`): use a constante');
+      expect(sent[role]).toContain('na linha removida 9');
+      expect(sent[role]).not.toContain('mudei de ideia');
+    }
+    expect(company.state.reviews[22]!.comments).toBeUndefined();
+    expect(company.state.decisions.find(d => d.reason === 'use a constante')).toMatchObject({ issue: 22, door: 3, title: 'Comentário em src/a.ts, linha 12', outcome: 'adjusted' });
+  });
+
   it('pedir ajuste no plano manda o Tech Lead replanejar com o seu comentário', async () => {
     const { company } = await setup();
     await toPlan(company, 26);

@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply } from 'fastify';
 import cors from '@fastify/cors';
 import { z } from 'zod';
-import { Settings } from '@cleandeski/shared';
+import { ReviewComment, Settings } from '@cleandeski/shared';
 import { Company, Conflict, NotFound } from '../services/company';
 import { buildOverview } from '../services/overview';
 import type { EventBus } from '../events';
@@ -75,6 +75,12 @@ export function buildApp(company: Company, bus: EventBus) {
     const b = z.object({ decision: z.enum(['accepted', 'rejected']), reason: z.string().optional() }).parse(req.body);
     company.decideReviewSuggestion(n, i, b.decision, b.reason); return ok(reply);
   });
+  app.get('/api/changes/:n', async req => company.changes(N.parse(req.params).n));
+  app.post('/api/reviews/:n/comments', async (req, reply) => {
+    const b = ReviewComment.omit({ id: true }).extend({ code: z.string().transform(c => c.slice(0, 200)), text: z.string().trim().min(3, 'Escreva o que o Dev deve ajustar.').max(2000) }).parse(req.body);
+    return ok(reply, company.addComment(N.parse(req.params).n, b), 201);
+  });
+  app.delete('/api/reviews/:n/comments/:id', async (req, reply) => { const p = N.extend({ id: z.string() }).parse(req.params); company.removeComment(p.n, p.id); return ok(reply); });
   app.post('/api/reviews/:n/adjust', async (req, reply) => { company.sendAdjustments(N.parse(req.params).n, z.object({ feedback: z.string().trim().min(3).optional() }).parse(req.body ?? {}).feedback); return ok(reply, { ok: true }, 202); });
   app.post('/api/reviews/:n/pr', async req => ({ url: await company.openPR(N.parse(req.params).n) }));
 

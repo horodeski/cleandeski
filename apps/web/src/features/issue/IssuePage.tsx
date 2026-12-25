@@ -73,7 +73,7 @@ function PlanView({ n, plan }: { n: number; plan?: Plan }) {
   const changes = useAction(api.planChanges);
   const [fb, setFb] = useState('');
   const [asking, setAsking] = useState(false);
-  if (!plan) return <Panel title="Plano" icon="list"><Empty>Sem plano ainda. Mande a issue para a semana na <Link to="/priorizar">porta 2</Link>.</Empty></Panel>;
+  if (!plan) return <Panel title="Plano" icon="list"><Empty>Sem plano ainda. Mande a issue para a fila na <Link to="/priorizar">porta 2</Link>.</Empty></Panel>;
   if (plan.status === 'planning' || plan.status === 'error') return <Panel title="Plano" icon="list"><Empty>O plano ainda não está pronto.</Empty></Panel>;
   const open = plan.questions.filter(q => !isResolved(q, plan));
   return (

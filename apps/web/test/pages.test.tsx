@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeOverview, fakeState, renderAt } from './render';
 
@@ -13,6 +13,7 @@ vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 import { usageSince } from '../src/lib/usage';
 import { PortasPage } from '../src/features/portas/PortasPage';
 import { RefinarPage } from '../src/features/refinar/RefinarPage';
+import { Route, Routes } from 'react-router-dom';
 import { PriorizarPage } from '../src/features/priorizar/PriorizarPage';
 import { ListaPage } from '../src/features/lista/ListaPage';
 import { IssuePage } from '../src/features/issue/IssuePage';
@@ -189,6 +190,74 @@ describe('Porta 2 · Priorizar', () => {
     expect(api.decideSuggestion).toHaveBeenCalledWith(true, undefined);
   });
 
+  it('quem vem da porta 1 encontra a issue selecionada e marcada como refinada', async () => {
+    const s = fakeState();
+    s.proposals[40]!.status = 'accepted';
+    api.state.mockResolvedValue(s);
+    renderAt('/priorizar?issue=40', '/priorizar', <PriorizarPage />);
+    const row = await screen.findByTestId('linha-40');
+    expect(row).toHaveClass('sel');
+    expect(row).toHaveTextContent('refinada');
+  });
+
+  it('a tag refinada continua na issue que já está na Mesa, e só nas refinadas', async () => {
+    const s = fakeState();
+    s.proposals[40]!.status = 'accepted';
+    s.backlog.week = [40];
+    api.state.mockResolvedValue(s);
+    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    const row = await screen.findByTestId('linha-40');
+    expect(within(row).getByText('refinada')).toBeInTheDocument();
+    expect(within(row).getByText('na Mesa')).toBeInTheDocument();
+    expect(screen.getAllByText('refinada')).toHaveLength(1);
+  });
+
+  it('arrasta para dentro da fila, mesmo com uma sugestão do Scrum esperando', async () => {
+    // Cada linha mede 40px, na ordem em que aparece.
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const i = [...document.querySelectorAll('[data-sort]')].indexOf(this);
+      return { top: Math.max(0, i) * 40, height: 40, bottom: 1000 } as DOMRect;
+    });
+    const base = fakeState();
+    api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 1 }, backlog: { ...base.backlog, suggestion: { order: [22, 23, 40], highlight: null, weekNote: 'Cabe.', status: 'pending' } } }));
+    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    // 22 · linha da fila · 23 · 40
+    fireEvent.pointerDown(await screen.findByTestId('linha-40'), { button: 0, pointerId: 1, clientX: 0, clientY: 300 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 180 });
+    expect(screen.getByTestId('linha-40')).toHaveClass('lifted', 'in');
+    expect(screen.getByTestId('linha-22')).toHaveStyle({ transform: 'translateY(80px)' });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 0, clientY: 180 });
+    expect(await screen.findByText(/Entram na fila: #40\./)).toBeInTheDocument();
+    expect(screen.getByTestId('linha-40')).not.toHaveClass('lifted');
+    expect(screen.getByRole('button', { name: 'Aceitar a ordem' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar a ordem' }));
+    expect(api.reorder).toHaveBeenCalledWith([40, 22, 23]);
+    rect.mockRestore();
+  });
+
+  it('perto da borda a lista rola sozinha', async () => {
+    const { container } = renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    const row = await screen.findByTestId('linha-22');
+    const content = container.querySelector<HTMLElement>('.content')!;
+    vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 500 } as DOMRect);
+    fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 0, clientY: 250 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 490 });
+    await waitFor(() => expect(content.scrollTop).toBeGreaterThan(0));
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 0, clientY: 490 });
+    await waitFor(() => expect(row).not.toHaveClass('lifted'));
+  });
+
+  it('Esc cancela o arrasto', async () => {
+    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    const row = await screen.findByTestId('linha-22');
+    fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 50 });
+    expect(row).toHaveClass('lifted');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(row).not.toHaveClass('lifted'));
+    expect(screen.queryByText(/Você mudou a ordem/)).not.toBeInTheDocument();
+  });
+
   it('↓ move a linha selecionada e salvar manda a nova ordem', async () => {
     renderAt('/priorizar', '/priorizar', <PriorizarPage />);
     await userEvent.click(await screen.findByTestId('linha-22'));
@@ -197,10 +266,37 @@ describe('Porta 2 · Priorizar', () => {
     expect(api.reorder).toHaveBeenCalledWith([40, 22, 23]);
   });
 
+  it('dá para deixar só uma vaga e mandar uma issue', async () => {
+    const base = fakeState();
+    api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 2 } }));
+    api.settings.mockImplementation(async () => { api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 1 } })); });
+    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    await screen.findByTestId('linha-22');
+    await userEvent.click(screen.getByRole('button', { name: 'Menos uma vaga' }));
+    expect(api.settings).toHaveBeenCalledWith({ capacity: 1 });
+    expect(await screen.findByText('cabe 1 na fila')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Menos uma vaga' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar a fila para a Mesa' }));
+    expect(api.setWeek).toHaveBeenCalledWith([22]);
+  });
+
   it('mandar a semana leva as primeiras issues até a capacidade', async () => {
     renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a semana para a Mesa' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
     expect(api.setWeek).toHaveBeenCalledWith([22, 40, 23]);
+  });
+
+  it('depois de mandar, segue para a lista de planos', async () => {
+    renderAt('/priorizar', '*', <Routes><Route path="/priorizar" element={<PriorizarPage />} /><Route path="/planos" element={<ListaPage door={3} />} /></Routes>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
+    expect(await screen.findByText('Nenhum plano espera você')).toBeInTheDocument();
+  });
+
+  it('se o envio falha, fica na tela e mostra o erro', async () => {
+    api.setWeek.mockRejectedValue(new Error('A fila tem 1 vaga.'));
+    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A fila tem 1 vaga.');
   });
 });
 

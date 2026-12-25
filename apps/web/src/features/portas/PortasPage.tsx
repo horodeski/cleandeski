@@ -77,8 +77,8 @@ export function PortasPage() {
         </Panel>
       </div>
       <aside className="side">
-        <Panel tour="semana" title={`Semana de ${dayMonth(monday)}`} icon="clock">
-          <KVs rows={[['Feitas', <Chip key="f">{done.length}</Chip>], ['Na Mesa', onDesk.length ? <Chip key="m">{onDesk.map(n => `#${n}`).join(' ')}</Chip> : <span className="faint">nenhuma</span>]]} />
+        <Panel tour="semana" title="Fila" icon="clock">
+          <KVs rows={[[`Feitas desde ${dayMonth(monday)}`, <Chip key="f">{done.length}</Chip>], ['Na Mesa', onDesk.length ? <Chip key="m">{onDesk.map(n => `#${n}`).join(' ')}</Chip> : <span className="faint">nenhuma</span>]]} />
           <div className="weekbar" role="img" aria-label={`${plural(done.length, 'feita', 'feitas')}, ${onDesk.length} na Mesa, ${plural(free, 'vaga livre', 'vagas livres')}`}>
             {done.map(r => <i key={r.issue} className="done" />)}{onDesk.map(n => <i key={n} className="desk" />)}{Array.from({ length: free }, (_, i) => <i key={`v${i}`} />)}
           </div>

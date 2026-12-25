@@ -31,7 +31,7 @@ const outOfScope = (list?: FollowUp[]) => list?.length ? `\n\nFora desta issue, 
 export const PROMPT = {
   refine: (i: Issue, s: Settings) => `Aprofunde esta issue.\n\n${issueText(i)}\n\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.`,
   prioritize: (issues: Array<Issue & { size?: string }>, s: Settings, week: number[]) =>
-    `Ordene estas ${issues.length} issues. Capacidade da semana: ${s.capacity}. Já na Mesa: ${week.map(n => `#${n}`).join(', ') || 'nenhuma'}.\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.\n\n` +
+    `Ordene estas ${issues.length} issues. Vagas na fila: ${s.capacity}. Já na Mesa: ${week.map(n => `#${n}`).join(', ') || 'nenhuma'}.\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.\n\n` +
     issues.map(i => `- #${i.number} ${i.title}${i.size ? ` [${i.size}]` : ''}${i.labels.length ? ` (${i.labels.join(', ')})` : ''}`).join('\n') +
     `\n\nDevolva a ordem completa. Em highlight, aponte a issue que mais mudou de lugar por causa das metas dela, se houver.`,
   plan: (i: Issue, p: Proposal | undefined, feedback?: string) =>

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft, isResolved,
+  BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft, isResolved, suggestedOrder,
   type Decision, type FollowUp, type Issue, type Phase, type RoleId, type RunState, type Settings, type State,
 } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner } from '../agents/runner';
@@ -263,7 +263,7 @@ export class Company {
     const sug = this.state.backlog.suggestion;
     if (!sug || sug.status !== 'pending') throw new Conflict('Nenhuma sugestão esperando você.');
     this.store.update(s => {
-      if (accept) s.backlog.order = sug.order;
+      if (accept) s.backlog.order = suggestedOrder(sug.order, s.backlog.order);
       s.backlog.suggestion = { ...sug, status: accept ? 'accepted' : 'rejected' };
     });
     this.decide({ issue: sug.highlight?.issue ?? null, door: 2, title: sug.highlight ? `#${sug.highlight.issue} subir de ${sug.highlight.from}º para ${sug.highlight.to}º` : 'Nova ordem do backlog', choice: accept ? 'aceitou a ordem do Scrum' : 'manteve a ordem anterior', outcome: accept ? 'accepted' : 'rejected', reason });
@@ -273,20 +273,28 @@ export class Company {
   reorder(order: number[]) {
     const current = this.state.backlog.order;
     if (order.length !== current.length || order.some(n => !current.includes(n))) throw new Conflict('A nova ordem precisa ter as mesmas issues.');
+    const sug = this.state.backlog.suggestion;
+    if (sug?.status === 'pending') {
+      // A pessoa mexeu na sugestão do Scrum: vale a ordem dela, e a sugestão está respondida.
+      this.store.update(s => { s.backlog.order = order; s.backlog.suggestion = { ...sug, status: 'accepted' }; });
+      this.decide({ issue: sug.highlight?.issue ?? null, door: 2, title: 'Nova ordem do backlog', choice: 'ajustou a ordem do Scrum', outcome: 'adjusted' });
+      this.change('backlog');
+      return;
+    }
     const moved = order.find((n, i) => current.indexOf(n) !== i && Math.abs(current.indexOf(n) - i) > 0);
     this.store.update(s => { s.backlog.order = order; });
     if (moved !== undefined) this.decide({ issue: moved, door: 2, title: `Você moveu a #${moved}`, choice: `de ${current.indexOf(moved) + 1}º para ${order.indexOf(moved) + 1}º`, outcome: 'adjusted' });
     this.change('backlog');
   }
 
-  /** Manda as issues da semana para a Mesa: o Tech Lead começa a planejar cada uma. */
+  /** Manda as issues da fila para a Mesa: o Tech Lead começa a planejar cada uma. */
   setWeek(issues: number[]) {
     const cap = this.state.settings.capacity;
-    if (issues.length > cap) throw new Conflict(`A semana tem ${cap} vagas.`);
+    if (issues.length > cap) throw new Conflict(`A fila tem ${cap} vagas.`);
     issues.forEach(n => this.issue(n));
     const fresh = issues.filter(n => !this.state.backlog.week.includes(n));
     this.store.update(s => { s.backlog.week = issues; });
-    this.decide({ issue: null, door: 2, title: 'Semana', choice: issues.map(n => `#${n}`).join(' '), outcome: 'accepted' });
+    this.decide({ issue: null, door: 2, title: 'Fila', choice: issues.map(n => `#${n}`).join(' '), outcome: 'accepted' });
     for (const n of fresh) if (!this.state.plans[n]) this.plan(n);
     this.change('week');
   }

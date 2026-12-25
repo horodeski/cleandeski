@@ -69,7 +69,7 @@ export const RankDraft = z.object({
     issue: z.number().int(),
     reason: z.string().describe('Por que esta issue mudou de posição, em 1 ou 2 frases'),
   }).nullable(),
-  weekNote: z.string().describe('Uma frase sobre o que cabe na semana e o que fica de fora'),
+  weekNote: z.string().describe('Uma frase sobre o que cabe na fila e o que fica de fora, sem falar em semana ou prazo'),
 });
 export type RankDraft = z.infer<typeof RankDraft>;
 
@@ -86,6 +86,10 @@ export const Backlog = z.object({
   week: z.array(z.number().int()).default([]),
 });
 export type Backlog = z.infer<typeof Backlog>;
+
+/** A ordem sugerida, só com o que ainda está no backlog. O que chegou depois da sugestão vai para o fim. */
+export const suggestedOrder = (suggested: number[], current: number[]) =>
+  [...suggested.filter(n => current.includes(n)), ...current.filter(n => !suggested.includes(n))];
 
 /* ---------- Porta 3 · Aprovar o plano (Tech Lead) ---------- */
 export const PlanDraft = z.object({
@@ -229,7 +233,7 @@ export type Overview = z.infer<typeof Overview>;
 
 export const ROLE_INFO: Record<RoleId, { name: string; door: number | null; does: string; short: string }> = {
   po: { name: 'PO', door: 1, does: 'Aprofunda as issues rasas: problema, critérios de aceite e perguntas.', short: 'Deixa cada issue clara: o que é pronto, os arquivos e o tamanho' },
-  sm: { name: 'Scrum', door: 2, does: 'Ordena o backlog pelos seus critérios e monta a semana.', short: 'Ordena o backlog e monta a semana' },
+  sm: { name: 'Scrum', door: 2, does: 'Ordena o backlog pelos seus critérios e monta a fila.', short: 'Ordena o backlog e monta a fila' },
   tl: { name: 'Tech Lead', door: 3, does: 'Lê o código e escreve o plano em passos.', short: 'Planeja como fazer, antes do código' },
   dv: { name: 'Dev', door: null, does: 'Implementa o plano em passos pequenos, com testes.', short: 'Escreve o código e os testes' },
   qa: { name: 'QA', door: 4, does: 'Revisa o diff, roda os testes e monta o checklist da prévia.', short: 'Revisa e prepara a prévia para você testar' },

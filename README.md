@@ -5,7 +5,7 @@ Uma mini empresa de agentes para quem trabalha sozinha. Cinco papéis trabalham:
 | Porta | Com quem | O que você decide |
 |---|---|---|
 | 1 · Refinar | PO | Aceitar, editar ou descartar a issue aprofundada (critérios, arquivos, tamanho, perguntas) |
-| 2 · Priorizar | Scrum | A ordem do backlog e o que entra na semana |
+| 2 · Priorizar | Scrum | A ordem do backlog e o que entra na fila |
 | 3 · Aprovar o plano | Tech Lead | O plano em passos, antes de qualquer código |
 | 4 · Testar a prévia | QA | O checklist na branch, as sugestões da revisão e o PR em rascunho |
 
@@ -102,7 +102,7 @@ O valor é a estimativa do Claude pelo preço da API, em dólar. Na assinatura, 
 
 ## Tour guiado
 
-Na primeira visita, a Mesa abre um tour de 12 passos explicando as portas, a ronda, a semana e o cleandeski. As telas Refinar, Priorizar e Issue têm os próprios tours, que abrem na primeira vez que você entra nelas. Para rever, clique em **Tour** no topo ou aperte `?`. Dentro do tour: `→` ou `Enter` avança, `←` volta, `Esc` fecha.
+Na primeira visita, a Mesa abre um tour explicando as portas, a ronda, a fila, o consumo e o cleandeski. As telas Refinar, Priorizar e Issue têm os próprios tours, que abrem na primeira vez que você entra nelas. Para rever, clique em **Tour** no topo ou aperte `?`. Dentro do tour: `→` ou `Enter` avança, `←` volta, `Esc` fecha.
 
 Os passos ficam em `apps/web/src/features/tour/tours.ts`, e cada passo aponta para um elemento com `data-tour="…"`. Um teste garante que todo alvo existe em alguma tela. Para recomeçar os tours, apague as chaves `cleandeski.tour.*` do localStorage.
 

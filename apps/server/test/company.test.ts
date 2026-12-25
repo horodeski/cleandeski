@@ -106,6 +106,16 @@ describe('porta 2 · priorizar', () => {
     expect(b.company.state.decisions[0]!.reason).toBe('prefiro bugs primeiro');
   });
 
+  it('mexer na ordem sugerida vale como resposta ao Scrum', async () => {
+    const { company } = await setup();
+    company.prioritize(); await company.idle();
+    const mine = [...company.state.backlog.suggestion!.order].reverse();
+    company.reorder(mine);
+    expect(company.state.backlog.order).toEqual(mine);
+    expect(buildDoors(company.state)[1]!.count).toBe(0);
+    expect(company.state.decisions[0]).toMatchObject({ door: 2, outcome: 'adjusted', choice: 'ajustou a ordem do Scrum' });
+  });
+
   it('reordenar à mão registra o que você moveu', async () => {
     const { company } = await setup();
     const o = [...company.state.backlog.order];

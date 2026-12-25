@@ -50,7 +50,7 @@ export class MockRunner implements AgentRunner {
         return {
           order: order.map(i => ({ issue: i.number, reason: week.includes(i.number) ? 'já na Mesa' : i.labels.includes('bug') ? 'bug: atrapalha o uso' : 'melhoria', goal: up?.number === i.number ? 'Praticar testes E2E' : null })),
           highlight: up ? { issue: up.number, reason: 'Treina testes E2E, uma das suas metas, e protege as próximas mudanças no board.' } : null,
-          weekNote: `Cabem ${c.capacity ?? 4} issues. As maiores ficam para a próxima semana.`,
+          weekNote: `Cabem ${c.capacity ?? 4} issues. As maiores ficam para depois.`,
         } satisfies RankDraft;
       }
       case 'tl': return {

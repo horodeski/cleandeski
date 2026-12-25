@@ -14,7 +14,8 @@ export const TOURS: Tour[] = [
       { target: 'doors', title: 'As 4 portas', body: 'Cada porta é um tipo de decisão, e o número grande é quanto espera você. Dentro de qualquer porta, o jeito é o mesmo: ler, decidir, seguir.' },
       { target: 'porta-1', title: 'Porta 1 · Refinar', body: 'O PO aprofunda as issues rasas: o problema, os critérios de “pronto quando”, os arquivos e o tamanho. Você aceita, edita ou descarta.' },
       { target: 'porta-2', title: 'Porta 2 · Priorizar', body: 'O Scrum sugere a ordem do backlog e o que cabe na semana, levando em conta as suas metas. Você aceita ou mantém a sua ordem.' },
-      { target: 'porta-3', title: 'Porta 3 · Aprovar o plano', body: 'O Tech Lead lê o código e propõe um plano em passos. Nenhuma linha é escrita antes do seu ok. Depois, o Dev trabalha sozinho e só chama você se der erro.' },
+      { target: 'porta-3', title: 'Porta 3 · Aprovar o plano', body: 'O Tech Lead lê o código e propõe um plano em passos. Nenhuma linha é escrita antes do seu ok.' },
+      { target: 'dev', title: 'O Dev', body: 'Com o plano aprovado, a issue vem para cá. O Dev trabalha sozinho, e você acompanha quando quiser. Ele só chama se der erro.' },
       { target: 'porta-4', title: 'Porta 4 · Testar a prévia', body: 'O QA revisa e roda os testes, e monta um checklist para você testar na branch. O PR só abre depois que tudo passar, e sempre em rascunho.' },
       { target: 'ronda', title: 'A ronda', body: 'Passa pelas portas em ordem, começando pela que tem algo esperando. Atalho: R. As teclas 1 a 4 abrem cada porta.' },
       { target: 'running', title: 'Andando sozinho', body: 'O que os agentes estão fazendo agora, sem precisar de você. Se algo der erro, aparece aqui em vermelho.' },
@@ -52,12 +53,11 @@ export const TOURS: Tour[] = [
   {
     id: 'issue', route: '/', match: p => p.startsWith('/issue/'),
     steps: [
-      { target: 'issue-abas', title: 'Uma issue, três abas', body: 'Plano (porta 3), Andamento (o que os agentes fizeram, passo a passo) e Prévia (porta 4).' },
       { target: 'issue-plano', title: 'O plano', body: 'Os passos do Tech Lead e as perguntas técnicas. O botão “Aprovar” só libera quando todas estiverem respondidas. Em “Pedir ajuste”, você explica o que mudar.' },
       { target: 'issue-andamento', title: 'O andamento', body: 'Cada arquivo lido, cada edição e cada teste rodado, com quem fez e quando.' },
       { target: 'issue-qa', title: 'O que o QA achou', body: 'O resumo da revisão e as sugestões, com a gravidade. Aceite ou recuse cada uma: as aceitas vão para o Dev.' },
       { target: 'issue-checklist', title: 'O checklist', body: 'Rode o app na branch e marque cada item. O que não passou volta para o Dev com o seu comentário. Com tudo passando, abra o PR em rascunho.' },
-      { target: 'issue-linha', title: 'A linha do tempo', body: 'Onde a issue está: plano, construção, revisão e prévia. A branch e o link da issue ficam aqui.' },
+      { target: 'issue-linha', title: 'A linha do tempo', body: 'Onde a issue está: plano, construção, revisão e prévia. Clique num passo já feito para rever. A branch e o link da issue ficam aqui.' },
       { target: 'issue-consumo', title: 'O consumo desta issue', body: 'Só o que esta issue gastou, somado e por papel. O total de todas as tarefas fica no topo da tela.' },
     ],
   },

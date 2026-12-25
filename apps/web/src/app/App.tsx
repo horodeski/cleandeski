@@ -4,6 +4,7 @@ import { useLiveUpdates } from '../api/hooks';
 import { PortasPage } from '../features/portas/PortasPage';
 import { RefinarPage } from '../features/refinar/RefinarPage';
 import { PriorizarPage } from '../features/priorizar/PriorizarPage';
+import { ListaPage } from '../features/lista/ListaPage';
 import { IssuePage } from '../features/issue/IssuePage';
 import { TimePage } from '../features/time/TimePage';
 import { DiarioPage } from '../features/diario/DiarioPage';
@@ -19,6 +20,9 @@ export function AppRoutes() {
       <Route path="/conectar" element={<ConectarPage />} />
       <Route path="/refinar/:n?" element={<RefinarPage />} />
       <Route path="/priorizar" element={<PriorizarPage />} />
+      <Route path="/planos" element={<ListaPage door={3} />} />
+      <Route path="/construcao" element={<ListaPage door="dv" />} />
+      <Route path="/previas" element={<ListaPage door={4} />} />
       <Route path="/issue/:n" element={<IssuePage />} />
       <Route path="/time" element={<TimePage />} />
       <Route path="/diario" element={<DiarioPage />} />

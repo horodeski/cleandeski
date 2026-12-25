@@ -9,7 +9,7 @@ Uma mini empresa de agentes para quem trabalha sozinha. Cinco papéis trabalham:
 | 3 · Aprovar o plano | Tech Lead | O plano em passos, antes de qualquer código |
 | 4 · Testar a prévia | QA | O checklist na branch, as sugestões da revisão e o PR em rascunho |
 
-O Dev não tem porta: ele só chama você se der erro. Tudo que você decide vai para o **Diário de decisões** e entra na descrição do PR.
+O Dev não tem porta: ele só chama você se der erro. Na Mesa, ele aparece entre o Tech Lead e o QA, com o caminho para o andamento. Tudo que você decide vai para o **Diário de decisões** e entra na descrição do PR.
 
 ## Rodar em 1 minuto (modo de exemplo)
 

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useAppState, useOverview } from '../../api/hooks';
@@ -7,6 +8,7 @@ import { Avatar, Button, Chip, Empty, Hero, Kbd, KVs, Panel, Pill, Well } from '
 import { useHotkeys } from '../../lib/useHotkeys';
 import { useFocus } from '../../lib/focus';
 import { dayMonth, needsRefining, mondayOf, plural } from '../../lib/format';
+import { DevCard } from './DevCard';
 import { roleNow, runLabel } from './now';
 
 /** A Mesa: tudo que espera você, em 4 portas iguais. */
@@ -47,14 +49,17 @@ export function PortasPage() {
         />
         <div className="doors" data-tour="doors">
           {doors.map((d, i) => (
-            <div className={`door door-${d.role}`} key={d.n} data-testid={`porta-${d.n}`} data-tour={`porta-${d.n}`}>
+            <Fragment key={d.n}>
+            {d.role === 'qa' && <DevCard running={o?.running ?? []} title={title} />}
+            <div className={`door door-${d.role}`} data-testid={`porta-${d.n}`} data-tour={`porta-${d.n}`}>
               <header className="door-h"><Avatar role={d.role} size={29} /><h2>{ROLE_INFO[d.role].name}</h2><Kbd>{d.n}</Kbd></header>
               <div className="door-b">
                 <span className="count"><b style={{ color: d.count ? '#fbbf24' : 'var(--t3)' }}>{d.count}</b><span>{d.title}</span></span>
                 <Well>{d.items[0] ? <div className="item"><span>{d.n === 2 ? '' : `#${d.items[0].issue} · `}{d.items[0].title}</span><span>{d.items[0].sub}</span></div> : start[d.n] ? <div className="item"><span>{start[d.n]!.title}</span><span>{start[d.n]!.sub}</span></div> : <div className="empty">Nada esperando.</div>}</Well>
-                <Button primary={d.count > 0} disabled={!d.count && !start[d.n] && d.n !== 2} onClick={() => open(i)}>{['Refinar', 'Ver o backlog', 'Abrir o plano', 'Abrir a prévia'][i]}</Button>
+                <Button primary={d.count > 0} disabled={!d.count && !start[d.n] && d.n !== 2} onClick={() => open(i)}>{['Refinar', 'Ver o backlog', 'Ver os planos', 'Ver as prévias'][i]}</Button>
               </div>
             </div>
+            </Fragment>
           ))}
         </div>
         <div className="hint" data-tour="atalhos"><span><Kbd>1</Kbd>–<Kbd>4</Kbd> abre cada porta</span><span><Kbd>R</Kbd> faz a ronda pelas 4</span><span><Kbd>F</Kbd> liga o foco</span><span className="right">Só erro interrompe o foco. O resto espera nas portas.</span></div>

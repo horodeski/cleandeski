@@ -14,6 +14,7 @@ import { usageSince } from '../src/lib/usage';
 import { PortasPage } from '../src/features/portas/PortasPage';
 import { RefinarPage } from '../src/features/refinar/RefinarPage';
 import { PriorizarPage } from '../src/features/priorizar/PriorizarPage';
+import { ListaPage } from '../src/features/lista/ListaPage';
 import { IssuePage } from '../src/features/issue/IssuePage';
 import { DiarioPage } from '../src/features/diario/DiarioPage';
 
@@ -43,6 +44,32 @@ describe('Mesa · as 4 portas', () => {
     expect(within(screen.getByTestId('porta-2')).getByText('3 issues no backlog')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Refinar' }));
     expect(await screen.findByText('outra tela')).toBeInTheDocument();
+  });
+
+  it('o Dev aparece na Mesa e leva ao andamento da issue', async () => {
+    renderAt('/', '/', <PortasPage />);
+    const dev = within(await screen.findByTestId('dev'));
+    expect(await dev.findByText('#22 · PUT de anexos')).toBeInTheDocument();
+    expect(dev.getByText('em construção')).toBeInTheDocument();
+    await userEvent.click(dev.getByRole('button', { name: 'Ver o andamento' }));
+    expect(await screen.findByText('outra tela')).toBeInTheDocument();
+  });
+
+  it('com várias issues, o Dev põe a que deu erro na frente', async () => {
+    const run = { phase: 'build' as const, role: 'dv' as const, note: '', log: [], updatedAt: '' };
+    api.overview.mockResolvedValue(fakeOverview({ running: [{ ...run, issue: 22, status: 'working' }, { ...run, issue: 23, status: 'error' }, { ...run, issue: 40, role: 'tl', phase: 'plan', status: 'working' }] }));
+    renderAt('/', '/', <PortasPage />);
+    const dev = within(await screen.findByTestId('dev'));
+    expect(dev.getByText('com o Dev, 1 com erro')).toBeInTheDocument();
+    expect(dev.getAllByRole('button').map(b => b.textContent)).toEqual([expect.stringContaining('#23'), expect.stringContaining('#22'), 'Ver a #23']);
+  });
+
+  it('sem nada com o Dev, o cartão continua na Mesa e diz isso', async () => {
+    api.overview.mockResolvedValue(fakeOverview({ running: [] }));
+    renderAt('/', '/', <PortasPage />);
+    const dev = within(await screen.findByTestId('dev'));
+    expect(dev.getByText('Nada em construção.')).toBeInTheDocument();
+    expect(dev.getByRole('button', { name: 'Ver o andamento' })).toBeDisabled();
   });
 
   it('a semana e o time mostram o que está acontecendo', async () => {
@@ -177,6 +204,42 @@ describe('Porta 2 · Priorizar', () => {
   });
 });
 
+describe('Portas 3 e 4 · a lista vem primeiro', () => {
+  const plan = (issue: number, status: 'pending' | 'planning' | 'error' | 'approved') => ({ issue, status, summary: '', steps: [{ title: 'a', detail: '' }], questions: [{ id: 't1', text: 'Paginar?', options: ['Não', 'Sim'] }], filesRead: 1, answers: {}, updatedAt: '' });
+  const run = (issue: number, phase: 'plan' | 'build' | 'preview' | 'done', status: 'working' | 'waiting' | 'error' | 'idle', role: 'tl' | 'dv' | 'qa') => ({ issue, phase, status, role, note: 'nota', log: [], updatedAt: '' });
+  const row = (n: number) => screen.getByRole('link', { name: new RegExp(`#${n} ·`) });
+
+  it('Planos separa o que espera você do que está a caminho, e cada um abre o seu', async () => {
+    api.state.mockResolvedValue(fakeState({
+      plans: { 22: plan(22, 'pending'), 40: plan(40, 'planning'), 23: plan(23, 'error') },
+      runs: { 22: run(22, 'plan', 'waiting', 'tl'), 40: run(40, 'plan', 'working', 'tl'), 23: run(23, 'plan', 'error', 'tl') },
+    }));
+    renderAt('/planos', '/planos', <ListaPage door={3} />);
+    expect(await screen.findByText('1 plano espera você')).toBeInTheDocument();
+    expect(row(22)).toHaveAttribute('href', '/issue/22?aba=plano');
+    expect(row(22)).toHaveTextContent('1 passo · 1 pergunta para você');
+    expect(row(40)).toHaveTextContent('planejando');
+    expect(row(23)).toHaveAttribute('href', '/issue/23?aba=andamento');
+  });
+
+  it('Prévias mostra o que testar, o que está sendo feito e o que já tem PR', async () => {
+    const review = { issue: 22, summary: '', suggestions: [], checklist: [{ id: 'c1', text: 'a', result: 'pass' as const }, { id: 'c2', text: 'b' }], updatedAt: '' };
+    api.state.mockResolvedValue(fakeState({ reviews: { 22: review }, runs: { 22: run(22, 'preview', 'waiting', 'qa'), 40: run(40, 'build', 'working', 'dv'), 23: run(23, 'done', 'idle', 'qa') } }));
+    renderAt('/previas', '/previas', <ListaPage door={4} />);
+    expect(await screen.findByText('1 prévia espera você')).toBeInTheDocument();
+    expect(row(22)).toHaveTextContent('1 de 2 itens testados');
+    expect(row(40)).toHaveTextContent('construindo');
+    expect(row(23)).toHaveTextContent('PR aberto');
+  });
+
+  it('as abas levam para a lista, mesmo com nada esperando', async () => {
+    renderAt('/previas', '/previas', <ListaPage door={4} />);
+    expect(await screen.findByRole('link', { name: 'Planos · 0 Tech Lead' })).toHaveAttribute('href', '/planos');
+    expect(screen.getByRole('link', { name: /Prévias/ })).toHaveAttribute('href', '/previas');
+    expect(await screen.findByRole('button', { name: 'Ver os planos' })).toBeInTheDocument();
+  });
+});
+
 describe('Portas 3 e 4 · issue', () => {
   const withPlan = () => fakeState({
     plans: { 22: { issue: 22, status: 'pending', summary: 'Buscar sem as conclusões.', steps: [{ title: 'Repository', detail: 'select menor' }], questions: [{ id: 't1', text: 'Paginar?', options: ['Não', 'Sim'], recommended: 0 }], filesRead: 9, answers: {}, updatedAt: '' } },
@@ -211,6 +274,73 @@ describe('Portas 3 e 4 · issue', () => {
     await userEvent.type(screen.getByLabelText('O que aconteceu'), 'mensagem genérica');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(api.check).toHaveBeenCalledWith(22, 'c2', 'fail', 'mensagem genérica');
+  });
+});
+
+describe('As 4 portas dentro de uma issue', () => {
+  it.each([['plano', 'Planos'], ['andamento', 'Construção'], ['previa', 'Prévias']])('em %s, as portas continuam no topo e dá para voltar', async (aba, marcada) => {
+    api.overview.mockResolvedValue(fakeOverview({ running: [{ issue: 22, phase: 'plan', status: 'working', role: 'tl', note: '', log: [], updatedAt: '' }] }));
+    api.state.mockResolvedValue(fakeState({ runs: { 22: { issue: 22, phase: 'build', status: 'working', role: 'dv', note: '', log: [], updatedAt: '' } } }));
+    renderAt(`/issue/22?aba=${aba}`, '/issue/:n', <IssuePage />);
+    const doors = within(await screen.findByRole('navigation', { name: 'Etapas' }));
+    expect(await doors.findByRole('link', { name: 'Refinar · 1 PO' })).toHaveAttribute('href', '/refinar/40');
+    expect(doors.getByRole('link', { name: 'Priorizar · 0 Scrum' })).toHaveAttribute('href', '/priorizar');
+    await waitFor(() => expect(doors.getByRole('link', { name: new RegExp(marcada) })).toHaveClass('active'));
+    expect(screen.queryByRole('navigation', { name: 'Partes desta issue' })).not.toBeInTheDocument();
+  });
+
+  it('com o PR aberto, a linha do tempo ainda abre o plano e a construção', async () => {
+    api.state.mockResolvedValue(fakeState({
+      plans: { 22: { issue: 22, status: 'approved', summary: 'Buscar menos dados.', steps: [{ title: 'a', detail: '' }], questions: [], filesRead: 1, answers: {}, updatedAt: '' } },
+      runs: { 22: { issue: 22, phase: 'done', status: 'idle', role: 'qa', note: '', log: [{ at: '2026-12-24T10:00:00Z', role: 'dv', text: 'Editou a.ts' }], updatedAt: '' } },
+    }));
+    renderAt('/issue/22?aba=previa', '/issue/:n', <IssuePage />);
+    await userEvent.click(await screen.findByRole('link', { name: '1. Plano' }));
+    expect(screen.getByText('Buscar menos dados.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: '2. Construção' }));
+    expect(screen.getByText('Editou a.ts')).toBeInTheDocument();
+  });
+
+  it('enquanto o Tech Lead planeja, mostra os passos dele; o que ainda não chegou não abre', async () => {
+    api.state.mockResolvedValue(fakeState({
+      plans: { 22: { issue: 22, status: 'planning', summary: '', steps: [{ title: 'a', detail: '' }], questions: [], filesRead: 0, answers: {}, updatedAt: '' } },
+      runs: { 22: { issue: 22, phase: 'plan', status: 'working', role: 'tl', note: 'Lendo', log: [{ at: '2026-12-24T10:00:00Z', role: 'tl', text: 'Leu a.ts' }], updatedAt: '' } },
+    }));
+    renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('Leu a.ts')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '2. Construção' })).not.toBeInTheDocument();
+  });
+
+  it('o link do andamento abre a spec quando o plano fica pronto', async () => {
+    api.state.mockResolvedValue(fakeState({
+      plans: { 22: { issue: 22, status: 'pending', summary: 'Buscar menos dados.', steps: [{ title: 'a', detail: '' }], questions: [], filesRead: 1, answers: {}, updatedAt: '' } },
+      runs: { 22: { issue: 22, phase: 'plan', status: 'waiting', role: 'tl', note: '', log: [], updatedAt: '' } },
+    }));
+    renderAt('/issue/22?aba=andamento', '/issue/:n', <IssuePage />);
+    expect(await screen.findByRole('button', { name: 'Aprovar o plano' })).toBeInTheDocument();
+  });
+});
+
+describe('Construção · a etapa do Dev', () => {
+  const run = { phase: 'build' as const, role: 'dv' as const, note: 'Editou a.ts', log: [], updatedAt: '' };
+
+  it('as abas mostram as 5 etapas, com quem cuida de cada uma', async () => {
+    renderAt('/construcao', '/construcao', <ListaPage door="dv" />);
+    const tabs = within(await screen.findByRole('navigation', { name: 'Etapas' }));
+    expect(await tabs.findByRole('link', { name: 'Construção · 1 Dev' })).toHaveClass('active');
+    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Refinar · 1 PO', 'Priorizar · 0 Scrum', 'Planos · 0 Tech Lead', 'Construção · 1 Dev', 'Prévias · 2 QA']);
+  });
+
+  it('separa o que deu erro, o que está em construção e o que já foi para o QA', async () => {
+    api.state.mockResolvedValue(fakeState({ runs: {
+      22: { ...run, issue: 22, status: 'working' }, 23: { ...run, issue: 23, status: 'error' }, 40: { ...run, issue: 40, role: 'qa', phase: 'review', status: 'working' },
+    } }));
+    renderAt('/construcao', '/construcao', <ListaPage door="dv" />);
+    expect(await screen.findByText('O Dev parou em 1 issue')).toBeInTheDocument();
+    const group = (name: string) => within(screen.getByRole('heading', { name }).closest('section')!).getByRole('link');
+    expect(group('Precisam de você')).toHaveAttribute('href', '/issue/23?aba=andamento');
+    expect(group('Em construção')).toHaveAttribute('href', '/issue/22?aba=andamento');
+    expect(group('Já com o QA')).toHaveAttribute('href', '/issue/40?aba=andamento');
   });
 });
 

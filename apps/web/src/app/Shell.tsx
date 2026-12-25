@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useOverview } from '../api/hooks';
 import { Icon } from '../ui/icons';
 import { Avatar, Kbd, Pill } from '../ui/kit';
@@ -14,23 +15,31 @@ const RAIL = [
   { to: '/priorizar', icon: 'bars', label: 'Backlog' },
 ];
 
-/** Para onde cada porta leva: o primeiro item dela, ou a lista. */
+/** Para onde cada porta leva. Planos e Prévias abrem a lista; o detalhe fica a um clique dela. */
 export function doorHref(n: number, firstIssue?: number) {
   if (n === 1) return firstIssue ? `/refinar/${firstIssue}` : '/refinar';
-  if (n === 2) return '/priorizar';
-  if (n === 3) return firstIssue ? `/issue/${firstIssue}?aba=plano` : '/';
-  return firstIssue ? `/issue/${firstIssue}?aba=previa` : '/';
+  return n === 2 ? '/priorizar' : n === 3 ? '/planos' : '/previas';
 }
 
-export function DoorTabs({ active }: { active?: number }) {
+/** Uma etapa do topo: uma das 4 portas, ou o Dev, que não tem porta. */
+export type Stage = 1 | 2 | 3 | 'dv' | 4;
+export const STAGES: { id: Stage; label: string; icon: string; role: RoleId }[] = [
+  { id: 1, label: 'Refinar', icon: 'sparkle', role: 'po' },
+  { id: 2, label: 'Priorizar', icon: 'list', role: 'sm' },
+  { id: 3, label: 'Planos', icon: 'check', role: 'tl' },
+  { id: 'dv', label: 'Construção', icon: 'branch', role: 'dv' },
+  { id: 4, label: 'Prévias', icon: 'eye', role: 'qa' },
+];
+export const stageCrumb = (id: Stage) => `${id === 'dv' ? 'Dev' : `Porta ${id}`} · ${STAGES.find(x => x.id === id)!.label}`;
+
+export function DoorTabs({ active }: { active?: Stage }) {
   const { data } = useOverview();
-  const labels = ['Refinar', 'Priorizar', 'Planos', 'Prévias'];
-  const icons = ['sparkle', 'list', 'check', 'eye'];
   return (
-    <nav aria-label="Portas" data-tour="door-tabs">
-      {labels.map((l, i) => {
-        const d = data?.doors[i];
-        return <Link key={l} to={doorHref(i + 1, d?.items[0]?.issue)} className={active === i + 1 ? 'active' : ''}><Icon name={icons[i]!} size={14} />{l} · {d?.count ?? 0}</Link>;
+    <nav aria-label="Etapas" data-tour="door-tabs">
+      {STAGES.map(({ id, label, icon, role }) => {
+        const d = data?.doors.find(x => x.n === id);
+        const count = id === 'dv' ? data?.running.filter(r => r.role === 'dv').length : d?.count;
+        return <Link key={id} to={id === 'dv' ? '/construcao' : doorHref(id, d?.items[0]?.issue)} className={active === id ? 'active' : ''}><Icon name={icon} size={14} /><span>{label} · {count ?? 0}</span> <span className="faint">{ROLE_INFO[role].name}</span></Link>;
       })}
     </nav>
   );

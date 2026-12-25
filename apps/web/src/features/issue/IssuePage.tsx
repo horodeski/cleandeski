@@ -3,14 +3,15 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ROLE_INFO, isResolved, type Plan, type Review, type RoleId, type RunState } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction, useAppState } from '../../api/hooks';
-import { DoorTabs, Shell } from '../../app/Shell';
-import { Avatar, Button, Code, Empty, ErrorNote, KVs, Panel, Pill, SecLabel, Well } from '../../ui/kit';
+import { DoorTabs, Shell, stageCrumb, type Stage } from '../../app/Shell';
+import { Avatar, Button, Code, Empty, ErrorNote, Hero, KVs, Panel, Pill, SecLabel, Well } from '../../ui/kit';
 import { IssueUsage } from '../consumo/IssueUsage';
 import { Question } from '../perguntas/Question';
 import { Icon } from '../../ui/icons';
 import { time } from '../../lib/format';
 
-const PHASES = [['plan', 'Plano'], ['build', 'Construção'], ['review', 'Revisão'], ['preview', 'Prévia']] as const;
+/** Os passos da linha do tempo e a parte da issue que cada um abre. A revisão não tem tela: o resultado dela está na prévia. */
+const PHASES = [['plan', 'Plano', 'plano'], ['build', 'Construção', 'andamento'], ['review', 'Revisão', null], ['preview', 'Prévia', 'previa']] as const;
 
 /** Uma issue do plano ao PR: porta 3 (plano), o andamento e a porta 4 (prévia). */
 export function IssuePage() {
@@ -21,28 +22,35 @@ export function IssuePage() {
   const run = s?.runs[n];
   const plan = s?.plans[n];
   const review = s?.reviews[n];
-  const tab = params.get('aba') ?? (run?.phase === 'preview' ? 'previa' : plan?.status === 'pending' ? 'plano' : 'andamento');
-  const tabs = [['plano', 'Plano', 'list'], ['andamento', 'Andamento', 'clock'], ['previa', 'Prévia', 'eye']] as const;
-  const door = tab === 'plano' ? 3 : tab === 'previa' ? 4 : undefined;
+  const asked = params.get('aba') ?? (run?.phase === 'preview' ? 'previa' : 'andamento');
+  // Enquanto o Tech Lead cuida da issue, o andamento dela é o próprio plano: os passos dele e, quando fica pronto, a spec.
+  const tab = asked === 'andamento' && run?.phase === 'plan' ? 'plano' : asked;
+  const planning = run?.phase === 'plan' && (run.status === 'working' || run.status === 'error');
+
+  // As etapas nunca saem do topo. O andamento é a etapa do Dev, a não ser que a issue ainda esteja no PO.
+  const stage: Stage = tab === 'plano' ? 3 : tab === 'previa' ? 4 : run?.phase === 'refine' ? 1 : !run ? 3 : 'dv';
 
   return (
     <Shell
-      crumbs={['Issues', `#${n} ${issue?.title ?? ''}`]}
-      tabs={<nav aria-label="Abas da issue" data-tour="issue-abas">{tabs.map(([id, label, icon]) => <a key={id} href={`?aba=${id}`} className={tab === id ? 'active' : ''} onClick={e => { e.preventDefault(); setParams({ aba: id }); }}><Icon name={icon} size={14} />{label}</a>)}</nav>}
-      right={<><StatusPill run={run} />{door && <DoorTabs active={door} />}</>}
+      crumbs={['Mesa', stageCrumb(stage)]}
+      tabs={<DoorTabs active={stage} />}
     >
       <div className="col">
+        <Hero
+          title={`#${n} ${issue?.title ?? ''}`}
+          sub={<StatusPill run={run} />}
+        />
         {!issue ? <Panel title={`#${n}`}><Empty>Issue não encontrada.</Empty></Panel>
-          : tab === 'plano' ? <PlanView n={n} plan={plan} />
+          : tab === 'plano' && !planning ? <PlanView n={n} plan={plan} />
           : tab === 'previa' ? <PreviewView n={n} review={review} run={run} />
           : <RunView run={run} />}
       </div>
       <aside className="side">
         <Panel tour="issue-linha" title="Linha do tempo" icon="clock">
-          {PHASES.map(([id, label], i) => {
+          {PHASES.map(([id, label, aba], i) => {
             const idx = PHASES.findIndex(p => p[0] === run?.phase);
             const st = run?.phase === 'done' || idx > i ? 'done' : idx === i ? 'now' : 'todo';
-            return <SecLabel key={id} right={st === 'done' ? <Pill tone="g">feito</Pill> : st === 'now' ? <Pill tone={run?.status === 'error' ? 'r' : 'a'}>{run?.status === 'error' ? 'erro' : run?.status === 'waiting' ? 'com você' : 'agora'}</Pill> : <Pill dot={false}>depois</Pill>}>{i + 1}. {label}</SecLabel>;
+            return <SecLabel key={id} right={st === 'done' ? <Pill tone="g">feito</Pill> : st === 'now' ? <Pill tone={run?.status === 'error' ? 'r' : 'a'}>{run?.status === 'error' ? 'erro' : run?.status === 'waiting' ? 'com você' : 'agora'}</Pill> : <Pill dot={false}>depois</Pill>}>{aba && st !== 'todo' ? <Link to={`?aba=${aba}`} aria-current={tab === aba ? 'page' : undefined}>{i + 1}. {label}</Link> : <span>{i + 1}. {label}</span>}</SecLabel>;
           })}
           <KVs rows={[['Branch', run?.branch ? <Code key="b">{run.branch}</Code> : <span className="faint">—</span>], ...(run?.worktree ? [['Pasta', <Code key="w">{run.worktree}</Code>] as [string, ReactNode]] : []), ['Issue no GitHub', issue ? <a key="u" href={issue.url} target="_blank" rel="noreferrer">abrir ↗</a> : '—']]} />
         </Panel>
@@ -66,8 +74,7 @@ function PlanView({ n, plan }: { n: number; plan?: Plan }) {
   const [fb, setFb] = useState('');
   const [asking, setAsking] = useState(false);
   if (!plan) return <Panel title="Plano" icon="list"><Empty>Sem plano ainda. Mande a issue para a semana na <Link to="/priorizar">porta 2</Link>.</Empty></Panel>;
-  if (plan.status === 'planning') return <Panel title="Plano" icon="list"><Empty>O Tech Lead está lendo o código…</Empty></Panel>;
-  if (plan.status === 'error') return <Panel title="Plano" icon="list"><Empty>O Tech Lead parou com erro. Tente de novo em Andamento.</Empty></Panel>;
+  if (plan.status === 'planning' || plan.status === 'error') return <Panel title="Plano" icon="list"><Empty>O plano ainda não está pronto.</Empty></Panel>;
   const open = plan.questions.filter(q => !isResolved(q, plan));
   return (
     <Panel tour="issue-plano" title={`Plano para a #${n}`} icon="list" actions={<span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Avatar role="tl" size={18} /> Tech Lead · leu {plan.filesRead} arquivos</span>}>

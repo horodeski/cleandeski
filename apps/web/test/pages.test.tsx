@@ -97,6 +97,56 @@ describe('Mesa · as 4 portas', () => {
     expect(screen.getByRole('button', { name: 'Ligar o foco' })).toBeInTheDocument();
   });
 
+  describe('o sino', () => {
+    const erro = (issue: number, updatedAt = 'a') => ({ issue, phase: 'build' as const, status: 'error' as const, role: 'dv' as const, note: `falhou ${issue}`, log: [], updatedAt });
+    beforeEach(() => localStorage.clear());
+
+    it('mostra 5 avisos, e o resto em "Ver mais"', async () => {
+      // 5 erros + 2 portas com algo esperando
+      api.overview.mockResolvedValue(fakeOverview({ running: [1, 2, 3, 4, 5].map(n => erro(n)) }));
+      renderAt('/', '/', <PortasPage />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Avisos: há um erro' }));
+      expect(screen.getByRole('button', { name: /#5 · falhou 5/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /1 para refinar/ })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Ver mais 2' }));
+      expect(screen.getByRole('button', { name: /1 para refinar/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Ver mais/ })).not.toBeInTheDocument();
+    });
+
+    it('limpar apaga os avisos, continua valendo ao voltar e não mexe nas portas', async () => {
+      api.overview.mockResolvedValue(fakeOverview({ running: [erro(22)] }));
+      const first = renderAt('/', '/', <PortasPage />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Avisos: há um erro' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Limpar' }));
+      expect(screen.getByText('Nenhum aviso agora.')).toBeInTheDocument();
+      expect(screen.getByText('3 coisas esperam você, em 2 portas')).toBeInTheDocument();
+      first.unmount();
+
+      const second = renderAt('/', '/', <PortasPage />);
+      await screen.findByText('3 coisas esperam você, em 2 portas');
+      expect(screen.getByRole('button', { name: 'Avisos' })).toBeInTheDocument();
+      second.unmount();
+
+      // Um erro novo na mesma issue avisa de novo, sem trazer de volta o que foi limpo.
+      api.overview.mockResolvedValue(fakeOverview({ running: [erro(22, 'b')] }));
+      renderAt('/', '/', <PortasPage />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Avisos: há um erro' }));
+      expect(screen.queryByRole('button', { name: /1 para refinar/ })).not.toBeInTheDocument();
+    });
+
+    it('algo que saiu da porta e voltou avisa de novo', async () => {
+      const vazias = fakeOverview().doors.map(d => ({ ...d, count: 0, items: [] }));
+      localStorage.setItem('cleandeski.avisos', JSON.stringify(['porta:1:40', 'porta:4:33']));
+      api.overview.mockResolvedValue(fakeOverview({ doors: vazias }));
+      const first = renderAt('/', '/', <PortasPage />);
+      await waitFor(() => expect(localStorage.getItem('cleandeski.avisos')).toBe('[]'));
+      first.unmount();
+      api.overview.mockResolvedValue(fakeOverview());
+      renderAt('/', '/', <PortasPage />);
+      expect(await screen.findByRole('button', { name: 'Avisos: algo espera você' })).toBeInTheDocument();
+    });
+  });
+
   it('a tecla 1 abre a porta 1', async () => {
     renderAt('/', '/', <PortasPage />);
     await screen.findByTestId('porta-1');

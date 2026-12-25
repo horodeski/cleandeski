@@ -187,6 +187,9 @@ table.t tr:last-child td { border-bottom: 0; }
 .menu { display: flex; flex-direction: column; gap: 2px; }
 .menu button { width: 100%; height: auto; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--t1); text-align: left; }
 .menu button:hover { background: #26262a; }
+.menu-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 4px 8px; }
+.menu .menu-h button { width: auto; padding: 4px 8px; color: var(--t2); }
+.menu-scroll { max-height: 50vh; overflow-y: auto; }
 .menu .right { margin-left: auto; }
 .menu-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; }
 

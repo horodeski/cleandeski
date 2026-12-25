@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useOverview } from '../api/hooks';
 import { Icon } from '../ui/icons';
-import { Avatar, Kbd, Pill } from '../ui/kit';
+import { Avatar, Button, Kbd, Pill } from '../ui/kit';
 import { Popover } from '../ui/Popover';
 import { clock, useFocus } from '../lib/focus';
+import { useAvisos, type Aviso } from '../lib/avisos';
 import { UsageMenu } from '../features/consumo/UsageMenu';
 import { useTour } from '../features/tour/TourProvider';
 
@@ -45,22 +46,39 @@ export function DoorTabs({ active }: { active?: Stage }) {
   );
 }
 
+const AVISOS = 5;
+
 /** O sino: o que deu erro e o que espera você. No foco, só um erro acende. */
 function Bell() {
   const { data } = useOverview();
   const { focusing } = useFocus();
-  const nav = useNavigate();
-  const errors = data?.running.filter(r => r.status === 'error') ?? [];
-  const doors = data?.doors.filter(d => d.count > 0) ?? [];
-  const lit = errors.length > 0 || (!focusing && doors.length > 0);
+  const { avisos, clear } = useAvisos(data);
+  const error = avisos.some(a => a.kind === 'error');
+  const lit = error || (!focusing && avisos.length > 0);
   return (
-    <Popover label={errors.length ? 'Avisos: há um erro' : lit ? 'Avisos: algo espera você' : 'Avisos'} className="btn icon-btn" trigger={<><Icon name="bell" size={16} />{lit && <i className="bell-dot" style={{ background: errors.length ? '#f87171' : '#fbbf24' }} />}</>}>
-      {close => <div className="menu">
-        {!errors.length && !doors.length && <p className="faint">Nenhum aviso agora.</p>}
-        {errors.map(r => <button type="button" key={r.issue} onClick={() => { close(); nav(`/issue/${r.issue}?aba=andamento`); }}><Pill tone="r">erro</Pill><span>#{r.issue} · {r.note}</span></button>)}
-        {doors.map(d => <button type="button" key={d.n} onClick={() => { close(); nav(doorHref(d.n, d.items[0]?.issue)); }}><Avatar role={d.role} size={22} /><span>{d.count} {d.title}</span></button>)}
-      </div>}
+    <Popover label={error ? 'Avisos: há um erro' : lit ? 'Avisos: algo espera você' : 'Avisos'} className="btn icon-btn" trigger={<><Icon name="bell" size={16} />{lit && <i className="bell-dot" style={{ background: error ? '#f87171' : '#fbbf24' }} />}</>}>
+      {close => <BellMenu avisos={avisos} clear={clear} close={close} />}
     </Popover>
+  );
+}
+
+/** Mostra os primeiros avisos; o resto fica em "Ver mais", que recolhe ao fechar o sino. */
+function BellMenu({ avisos, clear, close }: { avisos: Aviso[]; clear: () => void; close: () => void }) {
+  const nav = useNavigate();
+  const [all, setAll] = useState(false);
+  const go = (to: string) => { close(); nav(to); };
+  if (!avisos.length) return <div className="menu"><p className="faint">Nenhum aviso agora.</p></div>;
+  const hidden = all ? 0 : Math.max(0, avisos.length - AVISOS);
+  return (
+    <div className="menu">
+      <div className="menu-h"><span className="faint">Avisos</span><Button onClick={clear}>Limpar</Button></div>
+      <div className="menu menu-scroll">
+        {(all ? avisos : avisos.slice(0, AVISOS)).map(a => a.kind === 'error'
+          ? <button type="button" key={`e${a.run.issue}`} onClick={() => go(`/issue/${a.run.issue}?aba=andamento`)}><Pill tone="r">erro</Pill><span>#{a.run.issue} · {a.run.note}</span></button>
+          : <button type="button" key={`p${a.door.n}`} onClick={() => go(doorHref(a.door.n, a.door.items[0]?.issue))}><Avatar role={a.door.role} size={22} /><span>{a.door.count} {a.door.title}</span></button>)}
+      </div>
+      {hidden > 0 && <button type="button" className="faint" onClick={() => setAll(true)}>Ver mais {hidden}</button>}
+    </div>
   );
 }
 

@@ -15,7 +15,9 @@ Issues que treinam uma meta dela sobem um pouco, mas não passam na frente de bu
 Você é o Tech Lead. Leia o código (só leitura) e escreva um plano em passos pequenos que siga os padrões que o projeto já usa.
 Não escreva código. Faça perguntas só sobre escolhas técnicas que mudam o resultado.`,
   dv: `${BASE}
-Você é o Dev. Implemente o plano aprovado, passo a passo, com testes em cada passo, seguindo os padrões do projeto.
+Você é o Dev. Você trabalha numa pasta só desta issue, com as dependências já instaladas. Não edite nada fora dela.
+Se já houver mudanças na pasta, são de uma tentativa anterior: continue a partir delas.
+Implemente o plano aprovado, passo a passo, com testes em cada passo, seguindo os padrões do projeto.
 Rode os testes do projeto. Ao terminar, faça commit na branch atual com uma mensagem clara (git add e git commit). Não faça push.`,
   qa: `${BASE}
 Você é o QA. Revise o diff, rode os testes (só testes) e sugira no máximo 5 mudanças, com gravidade.

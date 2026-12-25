@@ -6,7 +6,7 @@ import {
 import type { AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM } from '../agents/prompts';
 import type { GitHub } from '../github/github';
-import type { Git } from '../git/git';
+import type { Git, Worktree } from '../git/git';
 import type { StateStore } from '../store/stateStore';
 import type { EventBus } from '../events';
 
@@ -22,8 +22,8 @@ export class Conflict extends Error {}
  */
 export class Company {
   private jobs = new Set<Promise<unknown>>();
-  /** O Dev e o QA usam o mesmo clone: uma issue por vez, para as branches não se misturarem. */
-  private workbench: Promise<unknown> = Promise.resolve();
+  /** Cada issue tem a sua pasta, e várias andam ao mesmo tempo. Dentro de uma issue, é um trabalho por vez. */
+  private desks = new Map<number, Promise<unknown>>();
 
   constructor(
     private store: StateStore,
@@ -80,10 +80,18 @@ export class Company {
     else throw new Conflict('Não há o que repetir nesta fase.');
   }
 
-  /** Entra na fila do clone local. Quem espera aparece como "na fila" na Mesa. */
-  private onWorkbench(fn: () => Promise<void>) {
-    const turn = this.workbench.then(fn, fn);
-    this.workbench = turn.catch(() => undefined);
+  /** Abre a pasta da issue (git worktree) e trabalha nela. O Tech Lead, o Dev e o QA veem o mesmo código. */
+  private atDesk(n: number, fn: (desk: Worktree) => Promise<void>) {
+    const work = async () => {
+      const branch = this.state.runs[n]?.branch ?? `cleandeski/${n}-${slug(this.issue(n).title)}`;
+      const desk = await this.git.openWorktree(branch);
+      const isNew = this.state.runs[n]?.worktree !== desk.dir;
+      this.setRun(n, { branch, worktree: desk.dir });
+      if (isNew && desk.cloneDirty) this.setRun(n, {}, { role: this.state.runs[n]!.role, text: 'O seu clone tem mudanças sem commit. Elas não entram nesta issue' });
+      await fn(desk);
+    };
+    const turn = (this.desks.get(n) ?? Promise.resolve()).then(work, work);
+    this.desks.set(n, turn.catch(() => undefined));
     return turn;
   }
 
@@ -250,11 +258,11 @@ export class Company {
     if (!this.enabled('tl')) { this.store.update(s => { s.plans[n] = { issue: n, status: 'approved', summary: 'Sem Tech Lead: o Dev segue a issue.', steps: [{ title: 'Implementar', detail: i.title }], questions: [], filesRead: 0, answers: {}, updatedAt: now() }; }); return this.build(n); }
     this.store.update(s => { s.plans[n] = { issue: n, status: 'planning', summary: '', steps: [{ title: '…', detail: '' }], questions: [], filesRead: 0, answers: {}, feedback, updatedAt: now() }; });
     this.setRun(n, { phase: 'plan', status: 'working', role: 'tl', note: 'O Tech Lead está lendo o código' });
-    this.background(n, async () => {
-      const draft = await this.agents.run({ role: 'tl', mode: 'read', model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, this.state.proposals[n], feedback), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
+    this.background(n, () => this.atDesk(n, async desk => {
+      const draft = await this.agents.run({ role: 'tl', mode: 'read', cwd: desk.dir, model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, this.state.proposals[n], feedback), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
       this.store.update(s => { s.plans[n] = { ...draft, issue: n, status: 'pending', answers: {}, updatedAt: now() }; });
       this.setRun(n, { status: 'waiting', note: 'Plano pronto: espera você na porta 3' });
-    });
+    }));
   }
 
   answerPlan(n: number, qid: string, answer: string) {
@@ -289,23 +297,23 @@ export class Company {
   private build(n: number, adjustments?: string) {
     const i = this.issue(n);
     const plan = this.state.plans[n]!;
-    const branch = this.state.runs[n]?.branch ?? `cleandeski/${n}-${slug(i.title)}`;
-    this.setRun(n, { phase: 'build', status: 'working', role: 'dv', note: 'Na fila do Dev: uma issue por vez no clone', branch });
-    this.background(n, () => this.onWorkbench(async () => {
+    this.setRun(n, { phase: 'build', status: 'working', role: 'dv', note: 'Abrindo a pasta desta issue' });
+    this.background(n, () => this.atDesk(n, async desk => {
+      this.setRun(n, { note: 'Preparando a pasta e as dependências' });
+      await this.git.prepare(desk.dir);
       this.setRun(n, { note: adjustments ? 'O Dev está fazendo os ajustes' : 'O Dev está implementando' });
-      const base = await this.git.startBranch(branch);
-      const out = await this.agents.run({ role: 'dv', mode: 'write', model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, plan, adjustments), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
+      const out = await this.agents.run({ role: 'dv', mode: 'write', cwd: desk.dir, model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, plan, adjustments), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
       this.setRun(n, { note: out.summary }, { role: 'dv', text: `${out.summary} · ${out.testsRun}` });
-      await this.review(n, base);
+      await this.review(n, desk);
     }));
   }
 
-  private async review(n: number, base: string) {
+  private async review(n: number, desk: Worktree) {
     const i = this.issue(n);
     this.setRun(n, { phase: 'review', status: 'working', role: 'qa', note: 'O QA está revisando o diff e rodando os testes' });
     const criteria = this.state.proposals[n]?.status === 'accepted' ? this.state.proposals[n]!.criteria : [];
-    const diff = await this.git.diff(base);
-    const r = await this.agents.run({ role: 'qa', mode: 'test', model: this.model('qa'), system: SYSTEM.qa, prompt: PROMPT.review(i, diff, criteria), schema: ReviewDraft, context: { issue: i, criteria }, onProgress: this.progress(n, 'qa') });
+    const diff = await this.git.diff(desk.dir, desk.base);
+    const r = await this.agents.run({ role: 'qa', mode: 'test', cwd: desk.dir, model: this.model('qa'), system: SYSTEM.qa, prompt: PROMPT.review(i, diff, criteria), schema: ReviewDraft, context: { issue: i, criteria }, onProgress: this.progress(n, 'qa') });
     this.store.update(s => {
       s.reviews[n] = { issue: n, summary: r.summary, suggestions: r.suggestions, checklist: r.checklist.map((text, k) => ({ id: `c${k + 1}`, text })), updatedAt: now(), prUrl: s.reviews[n]?.prUrl };
     });
@@ -360,7 +368,8 @@ export class Company {
     const url = await this.github.createDraftPR({ head: run.branch, title: `#${n} ${i.title}`, body: prMarkdown(this.state, n) });
     this.store.update(s => { s.reviews[n]!.prUrl = url; s.backlog.week = s.backlog.week.filter(x => x !== n); });
     this.decide({ issue: n, door: 4, title: 'Prévia', choice: 'abriu o PR em rascunho', outcome: 'accepted' });
-    this.setRun(n, { phase: 'done', status: 'idle', note: `PR em rascunho: ${url}` });
+    const closed = await this.git.closeWorktree(run.branch); // a branch continua, no computador e no GitHub
+    this.setRun(n, { phase: 'done', status: 'idle', note: `PR em rascunho: ${url}`, ...(closed && { worktree: undefined }) });
     return url;
   }
 }

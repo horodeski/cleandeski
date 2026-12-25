@@ -25,7 +25,7 @@ Abra http://localhost:5317.
 ## Ligar o seu Claude e o seu repositório
 
 1. **Claude.** O cleandeski usa o [Claude Agent SDK](https://docs.claude.com/en/docs/agent-sdk/overview), com o mesmo login do Claude Code. Rode `claude` no terminal e faça `/login`. Se preferir uma chave de API, defina `ANTHROPIC_API_KEY`.
-2. **Um clone só para o cleandeski.** O Dev cria uma branch `cleandeski/<issue>-<titulo>` e faz commit nela. Use um clone dedicado, para não misturar com o seu trabalho:
+2. **Um clone do repositório.** Pode ser o que você já usa: o Dev não mexe nele. Se ainda não tiver um:
    ```bash
    git clone https://github.com/horodeski/workspace ~/cleandeski/workspace
    ```
@@ -77,7 +77,11 @@ Algumas decisões:
 
 - **Respostas em JSON com schema.** Cada papel devolve um objeto validado pelo mesmo schema zod que a tela usa. Se o Claude sair do formato, a issue mostra o erro em vez de quebrar a tela.
 - **Trabalho em segundo plano.** As ações respondem `202` na hora. Os agentes trabalham e avisam por SSE, e a Mesa mostra "Andando sozinho".
-- **Uma issue por vez no clone.** O Dev e o QA entram numa fila, para duas branches não se misturarem. O PO, o Scrum e o Tech Lead podem trabalhar em paralelo, porque só leem.
+- **Uma pasta por issue.** Cada issue da fila ganha um `git worktree` em `<clone>-worktrees/<issue>-<titulo>`, com a branch `cleandeski/<issue>-<titulo>`. O Tech Lead, o Dev e o QA trabalham nela, e várias issues andam ao mesmo tempo. O PO e o Scrum leem o clone.
+  - A pasta sai do **último commit** da branch aberta no clone. O que está sem commit não entra, e o Andamento avisa.
+  - Antes de o Dev começar, o servidor copia os `.env` locais (menos o de produção) e roda `npm ci`. Na primeira vez, isso demora um pouco.
+  - Quando o PR abre, a pasta é apagada e a branch fica. Se houver algo sem commit, a pasta também fica.
+  - As pastas são separadas, mas o banco de dados e as portas do `.env` são os mesmos.
 - **Trocar de modelo por papel.** Em **cleandeski**, cada papel usa o "Modelo grande" ou o "Modelo rápido" (`MODEL_BIG` e `MODEL_FAST` no `.env`).
 
 ## Testes
@@ -87,7 +91,7 @@ npm test          # shared, servidor e web (Vitest + Testing Library)
 npm run typecheck
 ```
 
-O servidor testa o fluxo inteiro com o MockRunner e o GitHub e o git em memória: refinar, priorizar, a semana, o plano, o Dev, o QA, o checklist e o PR. Também testa a fila do clone, os erros e as permissões de cada papel. A web testa as telas com a API simulada: as portas, os atalhos (1–4, A/E/D, ↑↓), editar e aceitar, a ordem, o checklist, o diário e o tour (abrir na primeira visita, navegar, fechar e bloquear os atalhos da tela enquanto está aberto).
+O servidor testa o fluxo inteiro com o MockRunner e o GitHub e o git em memória: refinar, priorizar, a fila, o plano, o Dev, o QA, o checklist e o PR. Também testa os worktrees com git de verdade, as issues em paralelo, os erros e as permissões de cada papel. A web testa as telas com a API simulada: as portas, os atalhos (1–4, A/E/D, ↑↓), editar e aceitar, a ordem, o checklist, o diário e o tour (abrir na primeira visita, navegar, fechar e bloquear os atalhos da tela enquanto está aberto).
 
 ## Tour guiado
 

@@ -14,7 +14,7 @@ Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do 
 
 - `packages/shared/src/schemas.ts`: todos os tipos em zod. O mesmo schema valida o JSON que o Claude devolve (`ProposalDraft`, `RankDraft`, `PlanDraft`, `BuildDraft`, `ReviewDraft`) e o estado que a tela usa. Para mudar um formato, comece aqui.
 - `apps/server` (Fastify):
-  - `services/company.ts`: os casos de uso. Cada ação da pessoa chama `decide()` (diário). Cada trabalho de agente roda em `background()`, e o Dev e o QA passam por `onWorkbench()` (uma issue por vez no clone).
+  - `services/company.ts`: os casos de uso. Cada ação da pessoa chama `decide()` (diário). Cada trabalho de agente roda em `background()`, e o Tech Lead, o Dev e o QA passam por `atDesk()`: cada issue tem a sua pasta (`git worktree`), e várias andam em paralelo.
   - `services/overview.ts`: calcula as 4 portas a partir do estado. É uma função pura.
   - `agents/`: `AgentRunner` com `ClaudeRunner` (Claude Agent SDK, `outputFormat: json_schema`) e `MockRunner`. Os prompts de cada papel ficam em `prompts.ts`. O que cada papel pode rodar está em `bashPolicy`.
   - `github/` e `git/`: implementações reais e em memória (`MemoryGitHub`, `MemoryGit`) para testes.
@@ -29,6 +29,7 @@ Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do 
 ## Regras do projeto
 
 - **A decisão é sempre da pessoa.** Nenhum fluxo novo pode fazer push, mesclar ou fechar issue sem uma ação dela numa porta. PRs são sempre em rascunho.
+- **Ninguém mexe no clone da pessoa.** Os agentes que trabalham numa issue recebem `cwd` com a pasta dela, e `toolPolicy` recusa edição fora dali.
 - **Nada de rede ou push nos agentes.** Se mudar `bashPolicy`, atualize `test/policy.test.ts`.
 - **Toda escolha da pessoa vai para o diário.** Use `decide()` com `outcome` (`followed`, `different`, `accepted`, `rejected`, `adjusted`) e, se houver, o motivo.
 - **Textos curtos, em pt-BR, no tom das telas:** "É com você", "ler, decidir, seguir". Evite jargão de agente na interface.

@@ -1,3 +1,4 @@
+import { isAbsolute, relative, resolve } from 'node:path';
 import { query, type CanUseTool, type HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import type { AgentMode, AgentRequest, AgentRunner } from './runner';
@@ -22,10 +23,14 @@ export function bashPolicy(mode: AgentMode, command: string): { ok: true } | { o
 /** A ferramenta que o Claude Code usa para devolver a resposta no formato pedido. */
 const ANSWER = 'StructuredOutput';
 
+const inside = (dir: string, file: string) => { const r = relative(dir, resolve(dir, file)); return r !== '' && !/^\.\.(\/|$)/.test(r) && !isAbsolute(r); };
+
 /** O que cada papel pode usar. Vale para qualquer ferramenta, inclusive as de conectores. */
-export function toolPolicy(mode: AgentMode, tool: string, input: Record<string, unknown>): { ok: true } | { ok: false; why: string } {
+export function toolPolicy(mode: AgentMode, tool: string, input: Record<string, unknown>, cwd = process.cwd()): { ok: true } | { ok: false; why: string } {
   if (tool === ANSWER) return { ok: true };
   if (tool === 'Bash') return bashPolicy(mode, String(input.command ?? ''));
+  // Cada issue tem a sua pasta: ninguém edita o seu clone nem a pasta de outra issue.
+  if ((tool === 'Edit' || tool === 'Write') && !inside(cwd, String(input.file_path ?? ''))) return { ok: false, why: 'Só dá para editar dentro da pasta desta issue.' };
   return TOOLS[mode].includes(tool) ? { ok: true } : { ok: false, why: `${tool} não está liberado para este papel.` };
 }
 
@@ -45,22 +50,23 @@ export class ClaudeRunner implements AgentRunner {
   constructor(private cwd: string, private models: { big: string; fast: string }) {}
 
   async run<T>(req: AgentRequest<T>): Promise<T> {
+    const cwd = req.cwd ?? this.cwd;
     const canUseTool: CanUseTool = async (tool, input) => {
-      const verdict = toolPolicy(req.mode, tool, input);
+      const verdict = toolPolicy(req.mode, tool, input, cwd);
       return verdict.ok ? { behavior: 'allow' } : { behavior: 'deny', message: verdict.why };
     };
     // O Claude Code libera sozinho comandos de leitura e o que estiver nas suas permissões, sem chamar canUseTool.
     // O hook roda antes de toda ferramenta: é ele que garante a regra do papel.
     const guard: HookCallback = async input => {
       if (input.hook_event_name !== 'PreToolUse') return {};
-      const verdict = toolPolicy(req.mode, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
+      const verdict = toolPolicy(req.mode, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>, cwd);
       return verdict.ok ? {} : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: verdict.why } };
     };
 
     const q = query({
       prompt: req.prompt,
       options: {
-        cwd: this.cwd,
+        cwd,
         model: this.models[req.model],
         systemPrompt: { type: 'preset', preset: 'claude_code', append: req.system },
         tools: TOOLS[req.mode],

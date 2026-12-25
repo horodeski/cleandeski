@@ -47,3 +47,14 @@ it('cada papel só usa as suas ferramentas, e sempre pode responder', () => {
   expect(toolPolicy('write', 'mcp__github__create_issue', {}).ok).toBe(false);
   expect(toolPolicy('read', 'StructuredOutput', {}).ok).toBe(true);
 });
+
+describe('a pasta da issue', () => {
+  it('o Dev só edita dentro dela', () => {
+    const edit = (file_path: string) => toolPolicy('write', 'Edit', { file_path }, '/ws-worktrees/37').ok;
+    expect(edit('/ws-worktrees/37/src/a.ts')).toBe(true);
+    expect(edit('src/a.ts')).toBe(true);
+    expect(edit('/ws/src/a.ts')).toBe(false);
+    expect(edit('/ws-worktrees/370/src/a.ts')).toBe(false);
+    expect(edit('../38/src/a.ts')).toBe(false);
+  });
+});

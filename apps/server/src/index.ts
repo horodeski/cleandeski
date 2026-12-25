@@ -15,7 +15,7 @@ const mock = cfg.agents === 'mock';
 const bus = new EventBus();
 const store = new StateStore(mock ? null : cfg.dataFile, initialState(cfg.github.repo, cfg.repoPath));
 const github: GitHub = mock ? new MemoryGitHub(SAMPLE_ISSUES) : new RestGitHub(cfg.github.repo, cfg.github.token);
-const git: Git = mock ? new MemoryGit() : new LocalGit(cfg.repoPath);
+const git: Git = mock ? new MemoryGit() : new LocalGit(cfg.repoPath, cfg.worktreesPath);
 const runner = mock ? new MockRunner() : new ClaudeRunner(cfg.repoPath, cfg.models);
 const company = new Company(store, github, git, runner, bus);
 

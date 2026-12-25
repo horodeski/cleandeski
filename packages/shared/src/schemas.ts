@@ -108,6 +108,8 @@ export const RunState = z.object({
   role: RoleId,
   note: z.string(),
   branch: z.string().optional(),
+  /** A pasta da issue no computador, enquanto ela existe. */
+  worktree: z.string().optional(),
   log: z.array(z.object({ at: z.string(), role: RoleId, text: z.string() })).default([]),
   updatedAt: z.string(),
 });

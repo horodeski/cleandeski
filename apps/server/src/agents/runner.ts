@@ -11,6 +11,8 @@ export type AgentMode = 'read' | 'write' | 'test';
 export interface AgentRequest<T> {
   role: RoleId;
   mode: AgentMode;
+  /** A pasta onde o agente trabalha. Sem ela, é o clone. */
+  cwd?: string;
   model: 'big' | 'fast';
   system: string;
   prompt: string;

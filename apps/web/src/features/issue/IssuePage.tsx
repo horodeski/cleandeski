@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ROLE_INFO, type Plan, type Review, type RoleId, type RunState } from '@cleandeski/shared';
 import { api } from '../../api/client';
@@ -42,7 +42,7 @@ export function IssuePage() {
             const st = run?.phase === 'done' || idx > i ? 'done' : idx === i ? 'now' : 'todo';
             return <SecLabel key={id} right={st === 'done' ? <Pill tone="g">feito</Pill> : st === 'now' ? <Pill tone={run?.status === 'error' ? 'r' : 'a'}>{run?.status === 'error' ? 'erro' : run?.status === 'waiting' ? 'com você' : 'agora'}</Pill> : <Pill dot={false}>depois</Pill>}>{i + 1}. {label}</SecLabel>;
           })}
-          <KVs rows={[['Branch', run?.branch ? <Code key="b">{run.branch}</Code> : <span className="faint">—</span>], ['Issue no GitHub', issue ? <a key="u" href={issue.url} target="_blank" rel="noreferrer">abrir ↗</a> : '—']]} />
+          <KVs rows={[['Branch', run?.branch ? <Code key="b">{run.branch}</Code> : <span className="faint">—</span>], ...(run?.worktree ? [['Pasta', <Code key="w">{run.worktree}</Code>] as [string, ReactNode]] : []), ['Issue no GitHub', issue ? <a key="u" href={issue.url} target="_blank" rel="noreferrer">abrir ↗</a> : '—']]} />
         </Panel>
       </aside>
     </Shell>
@@ -137,7 +137,7 @@ function PreviewView({ n, review, run }: { n: number; review?: Review; run?: Run
         ))}</Well>}
       </Panel>
       <Panel tour="issue-checklist" title="Checklist para você" icon="check" actions={`${passed} passaram · ${failed} não · ${review.checklist.length - passed - failed} faltam`}>
-        <p className="faint" style={{ fontSize: 13 }}>Rode o app na branch <Code>{run?.branch}</Code> e teste cada item.</p>
+        <p className="faint" style={{ fontSize: 13 }}>Rode o app {run?.worktree ? <>na pasta <Code>{run.worktree}</Code></> : <>na branch <Code>{run?.branch}</Code></>} e teste cada item.</p>
         <Well>
           <table className="t"><thead><tr><th>#</th><th>O que testar</th><th style={{ textAlign: 'right' }}>Resultado</th></tr></thead><tbody>
             {review.checklist.map((c, i) => (

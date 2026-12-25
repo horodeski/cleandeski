@@ -128,11 +128,11 @@ describe('portas 3 e 4 · do plano ao PR', () => {
 
   it('um erro do agente aparece no run, sem derrubar o servidor', async () => {
     const { company, git } = await setup();
-    git.startBranch = async () => { throw new Error('O repositório local tem mudanças não salvas.'); };
+    git.prepare = async () => { throw new Error('Não consegui instalar as dependências.'); };
     company.setWeek([21]); await company.idle();
     answerAll(company, 'plan', 21); company.approvePlan(21); await company.idle();
     expect(company.state.runs[21]!.status).toBe('error');
-    expect(company.state.runs[21]!.note).toMatch(/não salvas/);
+    expect(company.state.runs[21]!.note).toMatch(/instalar as dependências/);
   });
 });
 
@@ -171,19 +171,51 @@ describe('utilitários', () => {
   });
 });
 
-describe('o clone local', () => {
-  it('o Dev trabalha numa issue por vez, mesmo com duas aprovadas juntas', async () => {
-    const { company, git } = await setup();
-    const order: string[] = [];
-    const original = git.startBranch.bind(git);
-    git.startBranch = async (name: string) => { order.push(`start ${name}`); await new Promise(r => setTimeout(r, 20)); order.push(`end ${name}`); return original(name); };
+describe('uma pasta por issue', () => {
+  it('duas issues aprovadas juntas andam ao mesmo tempo, cada uma na sua pasta', async () => {
+    const { company, runner } = await setup();
     company.setWeek([33, 22]); await company.idle();
     answerAll(company, 'plan', 33); answerAll(company, 'plan', 22);
+    const original = runner.run.bind(runner);
+    const dirs = new Set<string>();
+    let now = 0, most = 0;
+    runner.run = async req => {
+      if (req.role === 'dv') { dirs.add(req.cwd!); most = Math.max(most, ++now); await new Promise(r => setTimeout(r, 20)); now--; }
+      return original(req);
+    };
     company.approvePlan(33); company.approvePlan(22);
-    expect(company.state.runs[22]!.note).toMatch(/fila/);
     await company.idle();
-    expect(order[1]!.startsWith('end')).toBe(true);
+    expect(most).toBe(2);
+    expect(dirs.size).toBe(2);
     expect(company.state.runs[33]!.phase).toBe('preview');
     expect(company.state.runs[22]!.phase).toBe('preview');
+  });
+  it('o Tech Lead, o Dev e o QA trabalham na mesma pasta, e só o Dev precisa das dependências', async () => {
+    const { company, git, runner } = await setup();
+    const seen: Array<[string, string | undefined]> = [];
+    const original = runner.run.bind(runner);
+    runner.run = async req => { seen.push([req.role, req.cwd]); return original(req); };
+    company.setWeek([33]); await company.idle();
+    expect(git.prepared).toEqual([]);
+    answerAll(company, 'plan', 33); company.approvePlan(33); await company.idle();
+    const dir = company.state.runs[33]!.worktree;
+    expect(seen).toEqual([['tl', dir], ['dv', dir], ['qa', dir]]);
+    expect(git.prepared).toEqual([dir]);
+  });
+  it('avisa uma vez que o que está sem commit no clone não entra', async () => {
+    const { company, git } = await setup();
+    git.cloneDirty = true;
+    company.setWeek([33]); await company.idle();
+    answerAll(company, 'plan', 33); company.approvePlan(33); await company.idle();
+    expect(company.state.runs[33]!.log.filter(l => /sem commit/.test(l.text))).toHaveLength(1);
+  });
+  it('com o PR aberto, a pasta sai', async () => {
+    const { company, git } = await setup();
+    company.setWeek([33]); await company.idle();
+    answerAll(company, 'plan', 33); company.approvePlan(33); await company.idle();
+    for (const c of company.state.reviews[33]!.checklist) company.setCheck(33, c.id, 'pass');
+    await company.openPR(33);
+    expect(git.closed).toEqual([company.state.runs[33]!.branch]);
+    expect(company.state.runs[33]!.worktree).toBeUndefined();
   });
 });

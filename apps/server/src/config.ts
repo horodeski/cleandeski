@@ -6,6 +6,8 @@ export interface Config {
   models: { big: string; fast: string };
   github: { token: string; repo: string };
   repoPath: string;
+  /** Onde ficam as pastas das issues. Sem valor, ao lado do clone: <clone>-worktrees. */
+  worktreesPath?: string;
   dataFile: string;
 }
 
@@ -17,6 +19,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     models: { big: env.MODEL_BIG ?? 'claude-opus-5-5', fast: env.MODEL_FAST ?? 'claude-sonnet-5-5' },
     github: { token: env.GITHUB_TOKEN ?? '', repo: env.GITHUB_REPO ?? 'horodeski/workspace' },
     repoPath: env.REPO_PATH ?? process.cwd(),
+    worktreesPath: env.WORKTREES_PATH || undefined,
     dataFile: env.DATA_FILE ?? new URL('../data/state.json', import.meta.url).pathname,
   };
 }

@@ -310,6 +310,101 @@ describe('portas 2 e 3 · do plano ao PR', () => {
   });
 });
 
+describe('o que passa de um agente para o outro', () => {
+  /** Guarda o último pedido que cada papel recebeu. */
+  async function listening() {
+    const all = await setup();
+    const sent: Record<string, string> = {};
+    const run = all.runner.run.bind(all.runner);
+    all.runner.run = async req => { sent[req.role] = req.prompt; return run(req); };
+    return { ...all, sent };
+  }
+
+  it('critérios e respostas dela ao PO chegam ao Tech Lead, ao Dev e ao QA', async () => {
+    const { company, sent } = await listening();
+    company.setWeek([33]); await company.idle();
+    const q = company.state.proposals[33]!.questions[0]!;
+    company.answerProposal(33, q.id, q.options[1]!);
+    await company.acceptProposal(33, { criteria: ['O timer toca ao zerar'] }); await company.idle();
+    const t = company.state.plans[33]!.questions[0]!;
+    company.answerPlan(33, t.id, t.options[1]!);
+    company.approvePlan(33); await company.idle();
+    for (const role of ['tl', 'dv', 'qa']) {
+      expect(sent[role]).toContain('- O timer toca ao zerar');
+      expect(sent[role]).toContain(`${q.text} → ${q.options[1]}`);
+    }
+    for (const role of ['dv', 'qa']) {
+      expect(sent[role]).toContain(`${t.text} → ${t.options[1]}`);
+      expect(sent[role]).toContain('1. Modelo e dados: O que muda no banco ou nos tipos');
+    }
+    expect(sent.qa).toContain('Relato do Dev: Implementei os passos do plano da #33.');
+    expect(sent.qa).toContain('npm test · 23 passaram');
+  });
+
+  it('pergunta do PO sem resposta chega ao Tech Lead como em aberto', async () => {
+    const { company, sent } = await listening();
+    await toPlan(company, 33);
+    expect(sent.tl).toContain('que ela não respondeu');
+    expect(sent.tl).toContain(company.state.proposals[33]!.questions[0]!.text);
+    expect(sent.tl).not.toContain('Decisões dela');
+  });
+
+  it('issue que pulou o PO leva a descrição até o Dev e o QA', async () => {
+    const { company, sent } = await listening();
+    const { number } = await company.createTask('Exportar o diário', 'Pronto quando: o botão baixa um arquivo .md');
+    company.setWeek([number]); await company.idle();
+    answerAll(company, 'plan', number); company.approvePlan(number); await company.idle();
+    for (const role of ['tl', 'dv', 'qa']) expect(sent[role]).toContain('o botão baixa um arquivo .md');
+  });
+
+  it('no ajuste, o Tech Lead vê o plano anterior, e o que ela decidiu segue até o Dev, mesmo depois de um erro', async () => {
+    const { company, runner, sent } = await listening();
+    await toPlan(company, 26);
+    const q = company.state.plans[26]!.questions[0]!;
+    const moved = await company.createFollowUp(2, 26, q.id, q.options[0]!, 'Fazer depois');
+    company.answerPlan(26, q.id, q.options[1]!);
+    const ok = runner.run;
+    runner.run = async () => { throw new Error('caiu'); };
+    company.requestPlanChanges(26, 'use o store que já existe'); await company.idle();
+    expect(company.state.plans[26]!.status).toBe('error');
+    // O plano novo não repete a pergunta: a resposta antiga precisa chegar ao Dev mesmo assim.
+    runner.run = async req => { const out = await ok(req); return req.role === 'tl' ? { ...out, questions: [] } : out; };
+    company.retry(26); await company.idle();
+    expect(sent.tl).toContain('O seu plano anterior:');
+    expect(sent.tl).toContain('1. Modelo e dados');
+    expect(sent.tl).toContain('Ajuste que ela pediu nesse plano: use o store que já existe');
+    company.approvePlan(26); await company.idle();
+    for (const role of ['tl', 'dv', 'qa']) {
+      expect(sent[role]).toContain(`${q.text} → ${q.options[1]}`);
+      expect(sent[role]).toContain(`ficou para a #${moved.number}`);
+    }
+    expect(sent.dv).toContain('Ajuste pedido no plano → use o store que já existe');
+  });
+
+  it('se a mesma pergunta volta no plano novo, vale a resposta nova', async () => {
+    const { company, sent } = await listening();
+    await toPlan(company, 26);
+    const q = company.state.plans[26]!.questions[0]!;
+    company.answerPlan(26, q.id, q.options[0]!);
+    company.requestPlanChanges(26, 'mais simples'); await company.idle();
+    company.answerPlan(26, q.id, q.options[1]!);
+    company.approvePlan(26); await company.idle();
+    expect(sent.dv).toContain(`${q.text} → ${q.options[1]}`);
+    expect(sent.dv).not.toContain(`${q.text} → ${q.options[0]}`);
+  });
+
+  it('o ajuste da revisão chega ao Dev com os critérios, e o QA sabe o que conferir', async () => {
+    const { company, sent } = await listening();
+    await toPlan(company, 22);
+    answerAll(company, 'plan', 22); company.approvePlan(22); await company.idle();
+    company.sendAdjustments(22, 'voltou 2 min atrasado'); await company.idle();
+    for (const role of ['dv', 'qa']) {
+      expect(sent[role]).toContain('voltou 2 min atrasado');
+      expect(sent[role]).toContain(`- ${company.state.proposals[22]!.criteria[0]}`);
+    }
+  });
+});
+
 describe('quando um agente para com erro', () => {
   it('a proposta sai de “refinando”, e tentar de novo resolve', async () => {
     const { company, runner } = await setup();

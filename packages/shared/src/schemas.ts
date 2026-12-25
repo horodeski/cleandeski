@@ -120,6 +120,13 @@ export const Plan = PlanDraft.extend({
   answers: z.record(z.string(), z.string()).default({}),
   followUps: z.array(FollowUp).optional(),
   feedback: z.string().optional(),
+  /** O plano que a pessoa pediu para ajustar, enquanto o Tech Lead refaz. */
+  previous: PlanDraft.pick({ summary: true, steps: true }).optional(),
+  /** O que ela decidiu nas versões anteriores deste plano: continua valendo para o Tech Lead, o Dev e o QA. */
+  earlier: z.object({
+    decisions: z.array(z.object({ question: z.string(), answer: z.string() })),
+    followUps: z.array(FollowUp),
+  }).optional(),
   error: z.string().optional(),
   updatedAt: z.string(),
 });

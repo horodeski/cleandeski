@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft, isResolved, measuredSize, suggestedOrder,
-  type Decision, type FollowUp, type Issue, type Phase, type RoleId, type RunState, type Settings, type State,
+  type Decision, type FollowUp, type Issue, type Phase, type Plan, type RoleId, type RunState, type Settings, type State,
 } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM } from '../agents/prompts';
@@ -340,12 +340,13 @@ export class Company {
   plan(n: number, feedback?: string) {
     const i = this.issue(n);
     if (!this.enabled('tl')) { this.store.update(s => { s.plans[n] = { issue: n, status: 'approved', summary: 'Sem Tech Lead: o Dev segue a issue.', steps: [{ title: 'Implementar', detail: i.title }], questions: [], filesRead: 0, answers: {}, updatedAt: now() }; }); return this.build(n); }
-    this.store.update(s => { s.plans[n] = { issue: n, status: 'planning', summary: '', steps: [{ title: '…', detail: '' }], questions: [], filesRead: 0, answers: {}, feedback, updatedAt: now() }; });
+    const { previous, earlier } = carried(this.state.plans[n]);
+    this.store.update(s => { s.plans[n] = { issue: n, status: 'planning', previous, earlier, summary: '', steps: [{ title: '…', detail: '' }], questions: [], filesRead: 0, answers: {}, feedback, updatedAt: now() }; });
     this.setRun(n, { phase: 'plan', status: 'working', role: 'tl', note: 'O Tech Lead está lendo o código' });
-    const proposal = this.state.proposals[n]?.status === 'accepted' ? this.state.proposals[n] : undefined;
+    const proposal = this.state.proposals[n], redo = this.state.plans[n]!;
     this.background(n, () => this.atDesk(n, async desk => {
-      const draft = await this.ask(n, { role: 'tl', mode: 'read', cwd: desk.dir, model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, proposal, feedback), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
-      this.store.update(s => { s.plans[n] = { ...draft, issue: n, status: 'pending', answers: {}, updatedAt: now() }; });
+      const draft = await this.ask(n, { role: 'tl', mode: 'read', cwd: desk.dir, model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, proposal, redo), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
+      this.store.update(s => { s.plans[n] = { ...draft, issue: n, status: 'pending', answers: {}, earlier: withFeedback(earlier, feedback), updatedAt: now() }; });
       this.setRun(n, { status: 'waiting', note: 'Plano pronto: espera você na porta 2' });
     }));
   }
@@ -392,18 +393,18 @@ export class Company {
       this.setRun(n, { note: 'Preparando a pasta e as dependências' });
       await this.git.prepare(desk.dir);
       this.setRun(n, { note: adjustments ? 'O Dev está fazendo os ajustes' : 'O Dev está implementando' });
-      const out = await this.ask(n, { role: 'dv', mode: 'write', cwd: desk.dir, model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, plan, adjustments, this.state.proposals[n]?.followUps), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
+      const out = await this.ask(n, { role: 'dv', mode: 'write', cwd: desk.dir, model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, this.state.proposals[n], plan, adjustments), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
       this.setRun(n, { note: out.summary }, { role: 'dv', text: `${out.summary} · ${out.testsRun}` });
-      await this.review(n, desk);
+      await this.review(n, desk, plan, out, adjustments);
     }));
   }
 
-  private async review(n: number, desk: Worktree) {
+  private async review(n: number, desk: Worktree, plan: Plan, built: BuildDraft, adjustments?: string) {
     const i = this.issue(n);
     this.setRun(n, { phase: 'review', status: 'working', role: 'qa', note: 'O QA está revisando o diff e rodando os testes' });
     const criteria = this.state.proposals[n]?.status === 'accepted' ? this.state.proposals[n]!.criteria : [];
     const diff = await this.git.diff(desk.dir, desk.base);
-    const r = await this.ask(n, { role: 'qa', mode: 'test', cwd: desk.dir, model: this.model('qa'), system: SYSTEM.qa, prompt: PROMPT.review(i, diff, criteria), schema: ReviewDraft, context: { issue: i, criteria }, onProgress: this.progress(n, 'qa') });
+    const r = await this.ask(n, { role: 'qa', mode: 'test', cwd: desk.dir, model: this.model('qa'), system: SYSTEM.qa, prompt: PROMPT.review(i, this.state.proposals[n], plan, built, diff, adjustments), schema: ReviewDraft, context: { issue: i, criteria }, onProgress: this.progress(n, 'qa') });
     this.store.update(s => {
       s.reviews[n] = { issue: n, summary: r.summary, suggestions: r.suggestions, updatedAt: now(), prUrl: s.reviews[n]?.prUrl };
     });
@@ -454,6 +455,26 @@ export class Company {
     this.setRun(n, { phase: 'done', status: 'idle', note: `PR em rascunho: ${url}`, ...(closed && { worktree: undefined }) });
     return url;
   }
+}
+
+/** O que passa de uma versão do plano para a próxima. Se a tentativa parou com erro, vale o que ela já tinha recebido. */
+function carried(old?: Plan): Pick<Plan, 'previous' | 'earlier'> {
+  if (!old) return {};
+  if (old.status !== 'pending') return { previous: old.previous, earlier: old.earlier };
+  const answers = old.questions.filter(q => old.answers[q.id]).map(q => ({ question: q.text, answer: old.answers[q.id]! }));
+  return {
+    previous: { summary: old.summary, steps: old.steps },
+    earlier: {
+      decisions: [...(old.earlier?.decisions ?? []).filter(d => !answers.some(a => a.question === d.question)), ...answers],
+      followUps: [...(old.earlier?.followUps ?? []), ...(old.followUps ?? [])],
+    },
+  };
+}
+
+/** O ajuste já entrou no plano novo, e fica guardado como decisão dela para o Dev e o QA. */
+function withFeedback(earlier: Plan['earlier'], feedback?: string): Plan['earlier'] {
+  if (!feedback) return earlier;
+  return { decisions: [...(earlier?.decisions ?? []), { question: 'Ajuste pedido no plano', answer: feedback }], followUps: earlier?.followUps ?? [] };
 }
 
 export function isShallow(i: Issue) {

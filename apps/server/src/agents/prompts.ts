@@ -1,4 +1,4 @@
-import type { FollowUp, Issue, Plan, Proposal, Settings } from '@cleandeski/shared';
+import { isResolved, type BuildDraft, type Issue, type Plan, type Proposal, type Settings } from '@cleandeski/shared';
 
 const BASE = `Você faz parte de uma mini empresa de agentes que ajuda uma desenvolvedora que trabalha sozinha.
 Escreva em português do Brasil, frases curtas e claras. A decisão é sempre dela: proponha e explique o porquê.
@@ -8,7 +8,8 @@ export const SYSTEM = {
   po: `${BASE}
 Você é o PO. Ela já escolheu fazer esta issue agora. Leia a issue e o código relacionado (só leitura) e aprofunde a issue: o problema, critérios de aceite verificáveis, arquivos prováveis e tamanho (P até ~1 h de agente, M até meio dia, G mais que isso).
 Se a issue só tem o título, proponha o menor recorte que já seja útil e deixe o resto de fora.
-Faça no máximo 3 perguntas, só sobre o que muda o resultado e que só ela pode decidir. Recomende uma opção em cada.`,
+Faça no máximo 3 perguntas, só sobre o que muda o resultado e que só ela pode decidir. Recomende uma opção em cada.
+Depois dela, quem lê é o Tech Lead, que planeja a partir do seu texto, e o QA, que testa cada critério. Escreva para que ninguém precise adivinhar: no problema, o que acontece hoje e o que deve passar a acontecer; em cada critério, um só comportamento que dê para ver ou testar, sem palavras vagas como “funciona bem”.`,
   poOrder: `${BASE}
 Você é o PO. Agora é a hora de ordenar o backlog, não de refinar. Ordene o backlog, comparando as issues entre si. Critérios: impacto para quem usa, esforço (tamanho), dependências e conflitos de arquivo, e as metas de aprendizado dela.
 Issues que treinam uma meta dela sobem um pouco, mas não passam na frente de bugs que travam o uso. Escreva uma linha de motivo para cada posição.
@@ -18,14 +19,19 @@ Se faltar informação para comparar, diga isso no motivo, sem inventar detalhes
 Você é o Tech Lead. Leia o código (só leitura) e escreva um plano em passos pequenos que siga os padrões que o projeto já usa.
 Não escreva código. Prefira 3 a 5 passos.
 Ela lê o resumo, os títulos dos passos e as perguntas: escreva-os em linguagem simples, sem nomes de função ou arquivo. O detalhe de cada passo é para o Dev: ali vai a parte técnica.
+O Dev não conversou com você: em cada detalhe, diga quais arquivos mudar, o que muda, qual padrão do projeto seguir e o que testar. Os passos, juntos, precisam cumprir todos os critérios de aceite.
+As decisões dela já estão tomadas: siga-as e não pergunte de novo.
 Faça perguntas só sobre escolhas que mudam o resultado e que o refinamento não respondeu. Uma frase curta por pergunta, e opções de até 10 palavras que digam o efeito para quem usa. Se uma resposta anterior dela não bate com o código, pergunte sobre isso primeiro.`,
   dv: `${BASE}
 Você é o Dev. Você trabalha numa pasta só desta issue, com as dependências já instaladas. Não edite nada fora dela.
 Se já houver mudanças na pasta, são de uma tentativa anterior: continue a partir delas.
 Implemente o plano aprovado, passo a passo, com testes em cada passo, seguindo os padrões do projeto.
+A issue só está pronta quando todos os critérios de aceite são cumpridos. As decisões dela valem mais que o plano. Se algo do plano não bater com o código, siga os critérios e conte no resumo o que mudou ou ficou faltando.
 Rode os testes do projeto. Ao terminar, faça commit na branch atual com uma mensagem clara (git add e git commit). Não faça push.`,
   qa: `${BASE}
 Você é o QA. Revise o diff, rode os testes (só testes) e sugira no máximo 5 mudanças, com gravidade.
+Confira se o diff cumpre cada critério de aceite, as decisões dela e o plano, e se não fez nada que ficou de fora. O que faltar vira sugestão de gravidade alta. O relato do Dev é só um ponto de partida: confirme no código e nos testes.
+Se a issue não tem critérios separados, tire-os da descrição.
 No resumo, diga o que você conferiu e quais critérios de aceite não conseguiu confirmar.`,
 };
 
@@ -34,7 +40,36 @@ const issueText = (i: Issue) => `#${i.number} · ${i.title}\n\n${i.body || '(sem
 /** O começo da descrição, numa linha: basta para comparar issues sem pagar pela leitura inteira. */
 const excerpt = (body: string) => { const t = body.replace(/\s+/g, ' ').trim(); return t.length > 300 ? `${t.slice(0, 299)}…` : t; };
 
-const outOfScope = (list?: FollowUp[]) => list?.length ? `\n\nFora desta issue, não implemente aqui:\n${list.map(f => `- ${f.option} (ficou para a #${f.number})`).join('\n')}` : '';
+const answered = (p?: Pick<Plan, 'questions' | 'answers'>) =>
+  (p?.questions ?? []).filter(q => p!.answers[q.id]).map(q => ({ question: q.text, answer: p!.answers[q.id]! }));
+
+/**
+ * O resumo da issue, igual para o Tech Lead, o Dev e o QA. Cada agente começa do zero:
+ * o que não estiver aqui, ou no que é só do papel dele, ele não sabe.
+ */
+export function brief(i: Issue, p?: Proposal, plan?: Plan): string {
+  const accepted = p?.status === 'accepted' ? p : undefined;
+  const now = answered(plan);
+  // Se a mesma pergunta voltou no plano novo, vale a resposta nova.
+  const before = [...answered(accepted), ...(plan?.earlier?.decisions ?? [])].filter(d => !now.some(x => x.question === d.question));
+  const decisions = [...before, ...now];
+  const moved = [...(p?.followUps ?? []), ...(plan?.earlier?.followUps ?? []), ...(plan?.followUps ?? [])];
+  return [
+    issueText(i),
+    accepted && `Refinamento aceito por ela:\nProblema: ${accepted.problem}\nO que o PO viu no código: ${accepted.observation}\nArquivos prováveis: ${accepted.files.join(', ') || 'nenhum'}`,
+    accepted ? `Critérios de aceite (pronto quando):\n${accepted.criteria.map(c => `- ${c}`).join('\n')}` : 'Critérios de aceite: esta issue não passou pelo PO. Use o que está na descrição.',
+    decisions.length > 0 && `Decisões dela (se duas não combinarem, vale a última):\n${decisions.map(d => `- ${d.question} → ${d.answer}`).join('\n')}`,
+    moved.length > 0 && `Fora desta issue, não implemente aqui:\n${moved.map(f => `- ${f.option} (ficou para a #${f.number})`).join('\n')}`,
+  ].filter(Boolean).join('\n\n');
+}
+
+/** Ela pode aceitar o refinamento sem responder tudo: o Tech Lead precisa saber o que ficou em aberto. */
+const unanswered = (p?: Proposal) => {
+  const open = p?.status === 'accepted' ? p.questions.filter(q => !isResolved(q, p)) : [];
+  return open.length ? `\n\nPerguntas do PO que ela não respondeu (pergunte de novo só se mudar o plano):\n${open.map(q => `- ${q.text} Opções: ${q.options.join(' / ')}${q.recommended !== undefined && q.options[q.recommended] ? `. O PO recomendou: ${q.options[q.recommended]}` : ''}`).join('\n')}` : '';
+};
+
+const planText = (plan: Pick<Plan, 'summary' | 'steps'>) => `${plan.summary}\n${plan.steps.map((s, k) => `${k + 1}. ${s.title}: ${s.detail}`).join('\n')}`;
 
 export const PROMPT = {
   refine: (i: Issue, s: Settings) => `Aprofunde esta issue.\n\n${issueText(i)}\n\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.`,
@@ -42,14 +77,15 @@ export const PROMPT = {
     `Ordene estas ${issues.length} issues. Vagas na fila: ${s.capacity}. Já na Mesa: ${week.map(n => `#${n}`).join(', ') || 'nenhuma'}.\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.\n\n` +
     issues.map(i => `- #${i.number} ${i.title}${i.size ? ` [${i.size}, medido no refinamento]` : ''}${i.labels.length ? ` (${i.labels.join(', ')})` : ''}${i.body.trim() ? `\n  ${excerpt(i.body)}` : ''}`).join('\n') +
     `\n\nDevolva a ordem completa. Em highlight, aponte a issue que mais mudou de lugar por causa das metas dela, se houver.`,
-  plan: (i: Issue, p: Proposal | undefined, feedback?: string) =>
-    `Planeje esta issue.\n\n${issueText(i)}` +
-    (p ? `\n\nRefinamento aceito:\nProblema: ${p.problem}\nPronto quando:\n${p.criteria.map(c => `- ${c}`).join('\n')}\nArquivos prováveis: ${p.files.join(', ')}` : '') + outOfScope(p?.followUps) +
-    (feedback ? `\n\nAjuste pedido no plano anterior: ${feedback}` : ''),
-  build: (i: Issue, plan: Plan, extra?: string, moved?: FollowUp[]) =>
-    `Implemente a issue #${i.number} · ${i.title}.\n\nPlano aprovado: ${plan.summary}\n${plan.steps.map((s, k) => `${k + 1}. ${s.title}: ${s.detail}`).join('\n')}` +
-    (Object.keys(plan.answers).length ? `\n\nRespostas dela: ${JSON.stringify(plan.answers)}` : '') + outOfScope([...(moved ?? []), ...(plan.followUps ?? [])]) +
-    (extra ? `\n\nAjustes pedidos depois da revisão:\n${extra}` : ''),
-  review: (i: Issue, diff: string, criteria: string[]) =>
-    `Revise a issue #${i.number} · ${i.title}.\n\nCritérios de aceite:\n${criteria.map(c => `- ${c}`).join('\n') || '(sem critérios)'}\n\nDiff:\n${diff}`,
+  plan: (i: Issue, p?: Proposal, plan?: Plan) =>
+    `Planeje esta issue.\n\n${brief(i, p, plan)}${unanswered(p)}` +
+    (plan?.previous ? `\n\nO seu plano anterior:\n${planText(plan.previous)}` : '') +
+    (plan?.feedback ? `\n\nAjuste que ela pediu nesse plano: ${plan.feedback}\nMude o que ela pediu e mantenha o resto. Devolva o plano completo.` : ''),
+  build: (i: Issue, p: Proposal | undefined, plan: Plan, extra?: string) =>
+    `Implemente esta issue.\n\n${brief(i, p, plan)}\n\nPlano aprovado: ${planText(plan)}` +
+    (extra ? `\n\nAjustes que ela pediu depois da revisão:\n${extra}` : ''),
+  review: (i: Issue, p: Proposal | undefined, plan: Plan, built: BuildDraft, diff: string, extra?: string) =>
+    `Revise esta issue.\n\n${brief(i, p, plan)}\n\nPlano aprovado: ${planText(plan)}` +
+    (extra ? `\n\nAjustes que ela pediu na revisão anterior (confira um por um):\n${extra}` : '') +
+    `\n\nRelato do Dev: ${built.summary}\nTestes que ele rodou: ${built.testsRun}\n\nDiff:\n${diff}`,
 };

@@ -34,7 +34,12 @@ export function buildApp(company: Company, bus: EventBus) {
   });
 
   app.post('/api/sync', async () => company.sync());
-  app.put('/api/settings', async req => company.updateSettings(Settings.partial().parse(req.body)));
+  app.put('/api/settings', async req => {
+    const patch = Settings.partial().parse(req.body);
+    // O zod preenche os padrões do que não veio. Só o que foi enviado pode mudar.
+    const sent = Object.keys(req.body as object);
+    return company.updateSettings(Object.fromEntries(Object.entries(patch).filter(([k]) => sent.includes(k))));
+  });
 
   app.post('/api/runs/:n/retry', async (req, reply) => { company.retry(N.parse(req.params).n); return ok(reply, { ok: true }, 202); });
 

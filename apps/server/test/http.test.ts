@@ -12,6 +12,14 @@ describe('API', () => {
     expect(res.json().agents).toBe('mock');
   });
 
+  it('mudar só as vagas não mexe nos outros ajustes', async () => {
+    const { company, bus } = await setup();
+    company.updateSettings({ goals: ['Performance'], maxSuggestionsPerWeek: 7 });
+    const res = await buildApp(company, bus).inject({ method: 'PUT', url: '/api/settings', payload: { capacity: 1 } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ capacity: 1, goals: ['Performance'], maxSuggestionsPerWeek: 7 });
+  });
+
   it('refinar responde 202 e o trabalho segue em segundo plano', async () => {
     const { company, bus } = await setup();
     const app = buildApp(company, bus);

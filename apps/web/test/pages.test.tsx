@@ -65,6 +65,18 @@ describe('Mesa · as 4 portas', () => {
     expect(dev.getAllByRole('button').map(b => b.textContent)).toEqual([expect.stringContaining('#23'), expect.stringContaining('#22'), 'Ver a #23']);
   });
 
+  it('tenta de novo a issue com erro sem sair da Mesa, e só nela há o botão', async () => {
+    const run = { phase: 'build' as const, role: 'dv' as const, note: '', log: [], updatedAt: '' };
+    api.overview.mockResolvedValue(fakeOverview({ running: [{ ...run, issue: 22, status: 'working' }, { ...run, issue: 23, status: 'error' }] }));
+    api.retry.mockRejectedValue(new Error('Esta issue não parou com erro.'));
+    renderAt('/', '/', <PortasPage />);
+    const button = await screen.findByRole('button', { name: /Tentar de novo/ });
+    await userEvent.click(button);
+    expect(api.retry).toHaveBeenCalledExactlyOnceWith(23);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta issue não parou com erro.');
+    expect(screen.queryByText('outra tela')).not.toBeInTheDocument();
+  });
+
   it('sem nada com o Dev, o cartão continua na Mesa e diz isso', async () => {
     api.overview.mockResolvedValue(fakeOverview({ running: [] }));
     renderAt('/', '/', <PortasPage />);

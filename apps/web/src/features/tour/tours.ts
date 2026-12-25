@@ -18,7 +18,7 @@ export const TOURS: Tour[] = [
       { target: 'dev', title: 'O Dev', body: 'Com o plano aprovado, a issue vem para cá. O Dev trabalha sozinho, e você acompanha quando quiser. Ele só chama se der erro.' },
       { target: 'porta-4', title: 'Porta 4 · Testar a prévia', body: 'O QA revisa e roda os testes, e monta um checklist para você testar na branch. O PR só abre depois que tudo passar, e sempre em rascunho.' },
       { target: 'ronda', title: 'A ronda', body: 'Passa pelas portas em ordem, começando pela que tem algo esperando. Atalho: R. As teclas 1 a 4 abrem cada porta.' },
-      { target: 'running', title: 'Andando sozinho', body: 'O que os agentes estão fazendo agora, sem precisar de você. Se algo der erro, aparece aqui em vermelho.' },
+      { target: 'running', title: 'Andando sozinho', body: 'O que os agentes estão fazendo agora, sem precisar de você. Se algo der erro, aparece aqui em vermelho, e dá para tentar de novo.' },
       { target: 'semana', title: 'A fila', body: 'O que já foi feito, o que está na Mesa e quantas vagas sobram. Você monta a fila na porta 2.' },
       { target: 'empresa', title: 'Seu time', body: 'Quem está livre e quem está trabalhando. Em “Ajustar”, você liga ou desliga papéis, escolhe o modelo de cada um e define as suas metas.' },
       { target: 'consumo', title: 'O consumo', body: 'Quanto todas as tarefas gastaram hoje, somadas. Clique para ver a semana e quanto foi de cada tarefa. O detalhe de uma issue fica dentro dela.' },

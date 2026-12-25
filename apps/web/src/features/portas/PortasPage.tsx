@@ -1,10 +1,11 @@
 import { Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
-import { useAppState, useOverview } from '../../api/hooks';
+import { ROLE_INFO, type RoleId, type RunState } from '@cleandeski/shared';
+import { api } from '../../api/client';
+import { useAction, useAppState, useOverview } from '../../api/hooks';
 import { Shell, doorHref } from '../../app/Shell';
 import { FocusPill } from '../../app/FocusPill';
-import { Avatar, Button, Chip, Empty, Hero, Kbd, KVs, Panel, Pill, Well } from '../../ui/kit';
+import { Avatar, Button, Chip, Empty, ErrorNote, Hero, Kbd, KVs, Panel, Pill, Well } from '../../ui/kit';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { useFocus } from '../../lib/focus';
 import { dayMonth, needsRefining, mondayOf, plural } from '../../lib/format';
@@ -66,13 +67,7 @@ export function PortasPage() {
         <Panel tour="running" title="Andando sozinho" icon="flow" actions={o ? plural(o.running.length, 'issue', 'issues') : ''}>
           <Well>
             {!o?.running.length && <Empty>Nenhum agente trabalhando agora.</Empty>}
-            {o?.running.map(r => (
-              <div className="row" key={r.issue} style={{ cursor: 'pointer' }} onClick={() => nav(`/issue/${r.issue}?aba=andamento`)}>
-                <Avatar role={r.role as RoleId} />
-                <span className="grow"><span>#{r.issue} · {title(r.issue)}</span><span className="sub">{ROLE_INFO[r.role as RoleId].name} · {r.note}{r.status === 'error' && ' · avisa mesmo no foco'}</span></span>
-                <Pill tone={r.status === 'error' ? 'r' : 'g'}>{runLabel(r)}</Pill>
-              </div>
-            ))}
+            {o?.running.map(r => <RunningRow key={r.issue} run={r} title={title(r.issue)} />)}
           </Well>
         </Panel>
       </div>
@@ -93,5 +88,24 @@ export function PortasPage() {
         {!o?.syncedAt && <Panel title="Primeiro passo" icon="branch"><p className="faint">Conecte o repositório para o time ler as suas issues.</p><Button primary onClick={() => nav('/conectar')}>Conectar</Button></Panel>}
       </aside>
     </Shell>
+  );
+}
+
+/** Uma issue com um agente. Se parou com erro, dá para tentar de novo daqui mesmo. */
+function RunningRow({ run, title }: { run: RunState; title: string }) {
+  const nav = useNavigate();
+  const retry = useAction(api.retry);
+  const failed = run.status === 'error';
+  return (
+    <div className="row" style={{ cursor: 'pointer' }} onClick={() => nav(`/issue/${run.issue}?aba=andamento`)}>
+      <Avatar role={run.role} />
+      <span className="grow">
+        <span>#{run.issue} · {title}</span>
+        <span className="sub">{ROLE_INFO[run.role].name} · {run.note}{failed && ' · avisa mesmo no foco'}</span>
+        <ErrorNote error={retry.error} />
+      </span>
+      <Pill tone={failed ? 'r' : 'g'}>{runLabel(run)}</Pill>
+      {failed && <Button className="sm" icon="refresh" aria-label={`Tentar de novo a #${run.issue}`} disabled={retry.isPending} onClick={e => { e.stopPropagation(); retry.mutate([run.issue]); }}>Tentar de novo</Button>}
+    </div>
   );
 }

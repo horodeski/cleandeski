@@ -103,6 +103,7 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
             <Popover label="Configurações" side="right" tour="tour-button" trigger={<Icon name="gear" size={17} />}>
               {close => <div className="menu">
                 {data && <span className="menu-status" data-tour="status"><i className="dot" style={{ background: data.agents === 'claude' ? '#4ade80' : '#fbbf24' }} />{data.agents === 'claude' ? 'Claude conectado' : 'Modo de exemplo'}<span className="faint mono">{data.repo}</span></span>}
+                <button type="button" onClick={() => { close(); nav('/padroes'); }}><Icon name="edit" />Padrões do projeto</button>
                 <button type="button" onClick={() => { close(); nav('/conectar'); }}><Icon name="branch" />Conectar</button>
                 <button type="button" onClick={() => { close(); tour.startForPage(); }}><Icon name="sparkle" />Tour desta tela<span className="right"><Kbd>?</Kbd></span></button>
               </div>}

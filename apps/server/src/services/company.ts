@@ -4,7 +4,7 @@ import {
   type Decision, type FollowUp, type Issue, type Phase, type Plan, type ReviewComment, type RoleId, type RunState, type Settings, type State,
 } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner } from '../agents/runner';
-import { PROMPT, SYSTEM } from '../agents/prompts';
+import { PROMPT, SYSTEM, standardsText } from '../agents/prompts';
 import type { GitHub } from '../github/github';
 import type { Git, Worktree } from '../git/git';
 import type { StateStore } from '../store/stateStore';
@@ -122,7 +122,9 @@ export class Company {
   private enabled(role: RoleId) { return this.state.settings.roles[role]?.enabled !== false; }
   /** Todo trabalho de agente passa por aqui: o que ele gastou fica guardado na issue, ou no backlog (null). */
   private ask<T>(issue: number | null, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
-    return this.agents.run({ ...req, onUsage: spent => {
+    // Ordenar o backlog compara títulos: os padrões do projeto só importam dentro de uma issue.
+    const system = issue === null ? req.system : req.system + standardsText(this.state.settings.standards);
+    return this.agents.run({ ...req, system, onUsage: spent => {
       if (!spent.costUsd && !spent.inputTokens && !spent.outputTokens) return; // caiu antes de chamar o modelo
       this.store.update(s => { s.usage.push({ ...spent, id: randomUUID(), at: now(), issue, role: req.role }); });
       this.change('usage', issue ?? undefined);

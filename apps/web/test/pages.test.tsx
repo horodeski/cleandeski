@@ -16,6 +16,7 @@ import { Route, Routes } from 'react-router-dom';
 import { BacklogPage } from '../src/features/backlog/BacklogPage';
 import { ListaPage } from '../src/features/lista/ListaPage';
 import { IssuePage } from '../src/features/issue/IssuePage';
+import { PadroesPage } from '../src/features/padroes/PadroesPage';
 import { DiarioPage } from '../src/features/diario/DiarioPage';
 
 beforeEach(() => {
@@ -828,5 +829,28 @@ describe('a semana do consumo', () => {
     const now = new Date('2026-12-24T12:00:00');
     expect(usageSince(list, 'week', now)).toHaveLength(3);
     expect(usageSince(list, 'day', now)).toHaveLength(1);
+  });
+});
+
+describe('Padrões do projeto', () => {
+  it('mostra o que está salvo e salva tudo junto, sem perder os outros campos', async () => {
+    const s = fakeState();
+    s.settings.standards = { architecture: 'em camadas', design: '', code: '', tests: '', avoid: '' };
+    api.state.mockResolvedValue(s);
+    renderAt('/padroes', '/padroes', <PadroesPage />);
+    expect(await screen.findByLabelText('Arquitetura')).toHaveValue('em camadas');
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Testes'), 'Vitest');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.settings).toHaveBeenCalledWith({ standards: { architecture: 'em camadas', design: '', code: '', tests: 'Vitest', avoid: '' } });
+    expect(await screen.findByText(/^Salvo/)).toBeInTheDocument();
+  });
+  it('se não salvar, mostra o erro e mantém o que você escreveu', async () => {
+    api.settings.mockRejectedValue(new Error('Sem conexão'));
+    renderAt('/padroes', '/padroes', <PadroesPage />);
+    await userEvent.type(await screen.findByLabelText('Arquitetura'), 'módulos');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão');
+    expect(screen.getByLabelText('Arquitetura')).toHaveValue('módulos');
   });
 });

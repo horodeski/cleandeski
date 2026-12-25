@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { answerAll, setup, toPlan } from './helpers';
 import { buildDoors } from '../src/services/overview';
-import { PROMPT } from '../src/agents/prompts';
+import { PROMPT, standardsText } from '../src/agents/prompts';
 import { isShallow, proposalMarkdown } from '../src/services/company';
 
 describe('porta 1 · refinar', () => {
@@ -429,6 +429,22 @@ describe('o que passa de um agente para o outro', () => {
       expect(sent[role]).toContain(`- ${company.state.proposals[22]!.criteria[0]}`);
     }
   });
+});
+
+describe('padrões do projeto', () => {
+  const standards = { architecture: 'controller, service e repository', design: '', code: '', tests: '', avoid: 'não instalar bibliotecas' };
+  it('os quatro agentes recebem os padrões em toda issue, e a ordem do backlog não', async () => {
+    const { company, runner } = await setup();
+    company.updateSettings({ standards });
+    const seen: Array<[string, boolean]> = [];
+    const run = runner.run.bind(runner);
+    runner.run = async req => { seen.push([req.role, req.system.includes('Arquitetura:\ncontroller, service e repository') && req.system.includes('O que não fazer:\nnão instalar')]); expect(req.system).not.toContain('Design e interface'); return run(req); };
+    company.prioritize(); await company.idle();
+    await toPlan(company, 33);
+    answerAll(company, 'plan', 33); company.approvePlan(33); await company.idle();
+    expect(seen).toEqual([['po', false], ['po', true], ['tl', true], ['dv', true], ['qa', true]]);
+  });
+  it('sem nada escrito, o pedido não muda', () => { expect(standardsText({ ...standards, architecture: '', avoid: '' })).toBe(''); expect(standardsText()).toBe(''); });
 });
 
 describe('quando um agente para com erro', () => {

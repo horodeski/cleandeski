@@ -32,6 +32,7 @@ Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do
 - **A decisão é sempre da pessoa.** Nenhum fluxo novo pode fazer push, mesclar ou fechar issue sem uma ação dela numa porta. PRs são sempre em rascunho.
 - **Todo trabalho de agente passa por `ask()`** em `company.ts`: é ele que guarda o consumo em `state.usage`, na issue ou no backlog (`null`). O topo da tela soma todas as tarefas; o painel da issue mostra só ela.
 - **O código que mudou aparece na porta 3** (`Arquivos.tsx`, lido por `git.changes()` e `git/patch.ts`). O comentário numa linha fica em `review.comments` e só vai para o Dev quando a pessoa manda os ajustes.
+- **Os padrões do projeto** (`settings.standards`, tela `/padroes`) entram no `system` de todo agente que trabalha numa issue, dentro de `ask()`.
 - **Nada se perde entre os agentes.** Cada um começa do zero. O `brief()` em `prompts.ts` é o resumo único da issue (descrição, critérios, decisões dela, o que ficou de fora) e vai para o Tech Lead, o Dev e o QA. O que um papel novo precisar saber entra ali. Num ajuste de plano, `previous` e `earlier` guardam o plano anterior e o que ela já decidiu.
 - **Ninguém mexe no clone da pessoa.** Os agentes que trabalham numa issue recebem `cwd` com a pasta dela, e `toolPolicy` recusa edição fora dali.
 - **Nada de rede ou push nos agentes.** Se mudar `bashPolicy`, atualize `test/policy.test.ts`.

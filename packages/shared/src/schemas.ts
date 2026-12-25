@@ -253,12 +253,27 @@ export type Usage = z.infer<typeof Usage>;
 
 /* ---------- Configurações ---------- */
 export const RoleSettings = z.object({ enabled: z.boolean(), model: z.enum(['big', 'fast']) });
+const Standard = z.string().trim().max(4000, 'Cada campo aceita até 4.000 letras.').default('');
+/** Os padrões do projeto, com as palavras da pessoa. O que fica vazio, os agentes tiram do código. */
+export const Standards = z.object({ architecture: Standard, design: Standard, code: Standard, tests: Standard, avoid: Standard });
+export type Standards = z.infer<typeof Standards>;
+
+/** O nome de cada padrão, na tela e no pedido aos agentes. */
+export const STANDARD_LABEL: Record<keyof Standards, string> = {
+  architecture: 'Arquitetura',
+  design: 'Design e interface',
+  code: 'Jeito de escrever o código',
+  tests: 'Testes',
+  avoid: 'O que não fazer',
+};
+
 export const Settings = z.object({
   repo: z.string(),
   repoPath: z.string(),
   goals: z.array(z.string()).default([]),
   capacity: z.number().int().min(1).max(10).default(4),
   roles: z.record(RoleId, RoleSettings),
+  standards: Standards.optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 

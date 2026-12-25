@@ -47,6 +47,10 @@ Abra http://localhost:5317.
 
 No Windows, rode o servidor e a web em dois terminais: `npm run dev -w @cleandeski/server` e `npm run dev -w @cleandeski/web`.
 
+## Os padrões do seu projeto
+
+Na engrenagem, em **Padrões do projeto**, você escreve a arquitetura, o design, o jeito de escrever o código, os testes e o que não fazer. Os quatro agentes seguem em toda issue. O que ficar vazio, eles tiram do código.
+
 ## O que cada papel pode fazer
 
 O servidor decide o que cada agente pode usar. Não é o agente que decide.

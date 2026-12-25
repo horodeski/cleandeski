@@ -1,4 +1,4 @@
-import { isResolved, type BuildDraft, type Issue, type Plan, type Proposal, type Settings } from '@cleandeski/shared';
+import { STANDARD_LABEL, isResolved, type BuildDraft, type Issue, type Plan, type Proposal, type Settings, type Standards } from '@cleandeski/shared';
 
 const BASE = `Você faz parte de uma mini empresa de agentes que ajuda uma desenvolvedora que trabalha sozinha.
 Escreva em português do Brasil, frases curtas e claras. A decisão é sempre dela: proponha e explique o porquê.
@@ -34,6 +34,14 @@ Confira se o diff cumpre cada critério de aceite, as decisões dela e o plano, 
 Se a issue não tem critérios separados, tire-os da descrição.
 No resumo, diga o que você conferiu e quais critérios de aceite não conseguiu confirmar.`,
 };
+
+/** Os padrões que ela escreveu para o projeto. Vão para todo agente que trabalha numa issue. */
+export function standardsText(s?: Standards): string {
+  const filled = (Object.keys(STANDARD_LABEL) as Array<keyof Standards>).filter(k => s?.[k]);
+  if (!filled.length) return '';
+  return `\n\nPadrões deste projeto, escritos por ela. Siga-os ao propor, planejar, escrever e revisar. Eles valem mais que o costume que você vir no código; só uma decisão dela na própria issue vale mais que eles.\n\n` +
+    filled.map(k => `${STANDARD_LABEL[k]}:\n${s![k]}`).join('\n\n');
+}
 
 const issueText = (i: Issue) => `#${i.number} · ${i.title}\n\n${i.body || '(sem descrição)'}\n\nLabels: ${i.labels.join(', ') || 'nenhuma'}`;
 

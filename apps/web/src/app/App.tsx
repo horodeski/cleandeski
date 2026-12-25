@@ -8,6 +8,7 @@ import { IssuePage } from '../features/issue/IssuePage';
 import { TimePage } from '../features/time/TimePage';
 import { DiarioPage } from '../features/diario/DiarioPage';
 import { ConectarPage } from '../features/conectar/ConectarPage';
+import { PadroesPage } from '../features/padroes/PadroesPage';
 import { TourProvider } from '../features/tour/TourProvider';
 
 function Live() { useLiveUpdates(); return null; }
@@ -17,6 +18,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<PortasPage />} />
       <Route path="/conectar" element={<ConectarPage />} />
+      <Route path="/padroes" element={<PadroesPage />} />
       <Route path="/backlog/:n?" element={<BacklogPage />} />
       {/* Endereços de quando eram duas telas. */}
       <Route path="/refinar/:n?" element={<Navigate to="/backlog" replace />} />

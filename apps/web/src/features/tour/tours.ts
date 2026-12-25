@@ -23,7 +23,7 @@ export const TOURS: Tour[] = [
       { target: 'consumo', title: 'O consumo', body: 'Quanto todas as tarefas gastaram hoje, somadas. Clique para ver a semana e quanto foi de cada tarefa. O detalhe de uma issue fica dentro dela.' },
       { target: 'foco', title: 'O foco', body: '4 ciclos de 25 minutos, com pausas de 5. No foco, só um erro acende o sino. Atalho: F.' },
       { target: 'rail', title: 'Navegação', body: 'Mesa, Diário de decisões, Backlog, Seu time e o foco. O Diário guarda o porquê de cada escolha sua e vai junto no PR.' },
-      { target: 'tour-button', title: 'Um tour em cada tela', body: 'As outras telas também têm tour, e ele abre sozinho na primeira visita. Para rever, abra a engrenagem ou aperte ?. Conectar também fica aqui.' },
+      { target: 'tour-button', title: 'Um tour em cada tela', body: 'As outras telas também têm tour, e ele abre sozinho na primeira visita. Para rever, abra a engrenagem ou aperte ?. Conectar e os padrões do projeto também ficam aqui.' },
     ],
   },
   {

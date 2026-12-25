@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { answerAll, setup } from './helpers';
 import { buildDoors } from '../src/services/overview';
+import { PROMPT } from '../src/agents/prompts';
 import { isShallow, proposalMarkdown } from '../src/services/company';
 
 describe('porta 1 · refinar', () => {
@@ -39,6 +40,46 @@ describe('porta 1 · refinar', () => {
     company.refine(40); await company.idle();
     await company.acceptProposal(40);
     await expect(company.acceptProposal(40)).rejects.toThrow(/não está esperando/);
+  });
+});
+
+describe('opção que vira uma issue separada', () => {
+  it('vai para o GitHub, o backlog e o diário, e não pode mais ser escolhida', async () => {
+    const { company, github } = await setup();
+    company.refine(40); await company.idle();
+    const q = company.state.proposals[40]!.questions[0]!;
+    const option = q.options[0]!;
+    company.answerProposal(40, q.id, option);
+    const created = await company.createFollowUp(1, 40, q.id, option, 'Implementar testes E2E');
+    expect(github.issues.at(-1)).toMatchObject({ number: created.number, title: 'Implementar testes E2E', body: expect.stringContaining('#40') });
+    expect(company.state.backlog.order.at(-1)).toBe(created.number);
+    expect(isShallow(created)).toBe(true);
+    expect(company.state.proposals[40]!.answers[q.id]).toBeUndefined();
+    expect(company.state.decisions[0]).toMatchObject({ issue: 40, door: 1, outcome: 'adjusted' });
+    expect(() => company.answerProposal(40, q.id, option)).toThrow(/já virou/);
+    await expect(company.createFollowUp(1, 40, q.id, option, 'De novo')).rejects.toThrow(/já virou/);
+    company.answerProposal(40, q.id, q.options[1]!);
+    await company.acceptProposal(40);
+    expect(github.updates.at(-1)!.body).toContain(`ficou para a #${created.number}`);
+    expect(PROMPT.plan(company.state.issues[0]!, company.state.proposals[40])).toContain(`ficou para a #${created.number}`);
+  });
+
+  it('com todas as opções em issues, a pergunta não trava a aprovação do plano', async () => {
+    const { company } = await setup();
+    company.setWeek([21]); await company.idle();
+    const plan = company.state.plans[21]!;
+    expect(plan.questions.length).toBeGreaterThan(0);
+    for (const q of plan.questions) for (const o of q.options) await company.createFollowUp(3, 21, q.id, o, `Fazer ${o}`);
+    company.approvePlan(21); await company.idle();
+    expect(company.state.plans[21]!.status).toBe('approved');
+  });
+
+  it('sem token, explica o que falta', async () => {
+    const { company, github } = await setup();
+    company.refine(40); await company.idle();
+    github.canWrite = false;
+    const q = company.state.proposals[40]!.questions[0]!;
+    await expect(company.createFollowUp(1, 40, q.id, q.options[0]!, 'Testes')).rejects.toThrow(/GITHUB_TOKEN/);
   });
 });
 
@@ -102,6 +143,18 @@ describe('portas 3 e 4 · do plano ao PR', () => {
     expect(github.prs[0]!.title).toContain('#33');
     expect(company.state.runs[33]!.phase).toBe('done');
     expect(company.state.backlog.week).not.toContain(33);
+  });
+
+  it('depois de aprovar, a resposta do plano não muda mais', async () => {
+    const { company } = await setup();
+    company.setWeek([33]); await company.idle();
+    answerAll(company, 'plan', 33);
+    const q = company.state.plans[33]!.questions[0]!;
+    const chosen = company.state.plans[33]!.answers[q.id];
+    company.approvePlan(33);
+    expect(() => company.answerPlan(33, q.id, q.options.find(o => o !== chosen)!)).toThrow(/não está esperando/);
+    expect(company.state.plans[33]!.answers[q.id]).toBe(chosen);
+    await company.idle();
   });
 
   it('item que não passou volta para o Dev com o seu comentário', async () => {

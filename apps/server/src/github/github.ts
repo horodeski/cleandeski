@@ -2,12 +2,18 @@ import type { Issue } from '@cleandeski/shared';
 
 export interface GitHub {
   listIssues(): Promise<Issue[]>;
+  createIssue(p: { title: string; body: string }): Promise<Issue>;
   updateIssue(n: number, patch: { title?: string; body?: string }): Promise<void>;
   createDraftPR(p: { head: string; title: string; body: string }): Promise<string>;
   readonly canWrite: boolean;
 }
 
 type RawIssue = { number: number; title: string; body: string | null; labels: Array<{ name?: string } | string>; state: string; html_url: string; created_at: string; pull_request?: unknown };
+
+const toIssue = (i: RawIssue): Issue => ({
+  number: i.number, title: i.title, body: i.body ?? '', state: 'open', url: i.html_url, createdAt: i.created_at,
+  labels: i.labels.map(l => (typeof l === 'string' ? l : l.name ?? '')).filter(Boolean),
+});
 
 export class RestGitHub implements GitHub {
   constructor(private repo: string, private token: string, private fetchImpl: typeof fetch = fetch) {}
@@ -39,14 +45,15 @@ export class RestGitHub implements GitHub {
       const raw = await this.call<RawIssue[]>(`/issues?state=open&per_page=100&page=${page}`);
       for (const i of raw) {
         if (i.pull_request) continue;
-        out.push({
-          number: i.number, title: i.title, body: i.body ?? '', state: 'open', url: i.html_url, createdAt: i.created_at,
-          labels: i.labels.map(l => (typeof l === 'string' ? l : l.name ?? '')).filter(Boolean),
-        });
+        out.push(toIssue(i));
       }
       if (raw.length < 100) break;
     }
     return out;
+  }
+
+  async createIssue(p: { title: string; body: string }) {
+    return toIssue(await this.call<RawIssue>('/issues', { method: 'POST', body: JSON.stringify(p) }));
   }
 
   async updateIssue(n: number, patch: { title?: string; body?: string }) {
@@ -67,6 +74,12 @@ export class MemoryGitHub implements GitHub {
   prs: Array<{ head: string; title: string }> = [];
   constructor(public issues: Issue[]) {}
   async listIssues() { return structuredClone(this.issues); }
+  async createIssue(p: { title: string; body: string }) {
+    const number = Math.max(0, ...this.issues.map(i => i.number)) + 1;
+    const issue: Issue = { number, ...p, labels: [], state: 'open', url: `https://github.com/exemplo/issues/${number}`, createdAt: new Date().toISOString() };
+    this.issues.push(issue);
+    return structuredClone(issue);
+  }
   async updateIssue(n: number, patch: { title?: string; body?: string }) {
     this.updates.push({ n, ...patch });
     const i = this.issues.find(x => x.number === n);

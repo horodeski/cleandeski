@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ROLE_INFO, type Plan, type Review, type RoleId, type RunState } from '@cleandeski/shared';
+import { ROLE_INFO, isResolved, type Plan, type Review, type RoleId, type RunState } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction, useAppState } from '../../api/hooks';
 import { DoorTabs, Shell } from '../../app/Shell';
 import { Avatar, Button, Code, Empty, ErrorNote, KVs, Panel, Pill, SecLabel, Well } from '../../ui/kit';
 import { IssueUsage } from '../consumo/IssueUsage';
+import { Question } from '../perguntas/Question';
 import { Icon } from '../../ui/icons';
 import { time } from '../../lib/format';
 
@@ -67,7 +68,7 @@ function PlanView({ n, plan }: { n: number; plan?: Plan }) {
   if (!plan) return <Panel title="Plano" icon="list"><Empty>Sem plano ainda. Mande a issue para a semana na <Link to="/priorizar">porta 2</Link>.</Empty></Panel>;
   if (plan.status === 'planning') return <Panel title="Plano" icon="list"><Empty>O Tech Lead está lendo o código…</Empty></Panel>;
   if (plan.status === 'error') return <Panel title="Plano" icon="list"><Empty>O Tech Lead parou com erro. Tente de novo em Andamento.</Empty></Panel>;
-  const open = plan.questions.filter(q => !plan.answers[q.id]);
+  const open = plan.questions.filter(q => !isResolved(q, plan));
   return (
     <Panel tour="issue-plano" title={`Plano para a #${n}`} icon="list" actions={<span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Avatar role="tl" size={18} /> Tech Lead · leu {plan.filesRead} arquivos</span>}>
       <ErrorNote error={answer.error ?? approve.error ?? changes.error} />
@@ -77,7 +78,7 @@ function PlanView({ n, plan }: { n: number; plan?: Plan }) {
       {plan.questions.length > 0 && <>
         <SecLabel right={<span>{plan.questions.length - open.length} / {plan.questions.length}</span>}>Perguntas</SecLabel>
         <Well>{plan.questions.map(q => (
-          <div className="q" key={q.id}><span>{q.text}</span>{q.options.map((o, i) => <Button key={o} className={`sm ${plan.answers[q.id] === o ? 'on' : ''}`} aria-pressed={plan.answers[q.id] === o} onClick={() => answer.mutate([n, q.id, o])}>{o}{q.recommended === i ? ' · recomendada' : ''}</Button>)}</div>
+          <Question key={`${plan.issue}-${q.id}`} door={3} source={plan} q={q} locked={plan.status !== 'pending' || approve.isPending} onAnswer={o => answer.mutate([n, q.id, o])} />
         ))}</Well>
       </>}
       {plan.status === 'approved' ? <Pill tone="g">Aprovado · o Dev já recebeu</Pill> : asking ? (

@@ -6,7 +6,7 @@ import { fakeOverview, fakeState, renderAt } from './render';
 const api = vi.hoisted(() => ({
   overview: vi.fn(), state: vi.fn(), refine: vi.fn(), answerProposal: vi.fn(), acceptProposal: vi.fn(), discardProposal: vi.fn(),
   prioritize: vi.fn(), decideSuggestion: vi.fn(), reorder: vi.fn(), setWeek: vi.fn(), sync: vi.fn(), settings: vi.fn(),
-  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), check: vi.fn(), adjust: vi.fn(), openPR: vi.fn(), retry: vi.fn(),
+  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), check: vi.fn(), adjust: vi.fn(), openPR: vi.fn(), retry: vi.fn(), createIssue: vi.fn(),
 }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
@@ -82,8 +82,31 @@ describe('Porta 1 · Refinar', () => {
     renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
     expect(await screen.findByText('Campo de hora que só aceita horário válido')).toBeInTheDocument();
     expect(screen.getByText('ruim de usar')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Sim · recomendada' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sim recomendada' }));
     expect(api.answerProposal).toHaveBeenCalledWith(40, 'q1', 'Sim');
+  });
+
+  it('leva uma opção para uma issue separada; enquanto isso ela não pode ser escolhida', async () => {
+    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Criar uma issue para “Sim”' }));
+    expect(screen.queryByRole('button', { name: 'Sim recomendada' })).not.toBeInTheDocument();
+    const title = screen.getByLabelText('Título da nova issue');
+    expect(title).toHaveValue('Sim');
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Implementar testes E2E');
+    expect(api.createIssue).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Criar no GitHub' }));
+    expect(api.createIssue).toHaveBeenCalledWith({ door: 1, from: 40, qid: 'q1', option: 'Sim', title: 'Implementar testes E2E' });
+  });
+
+  it('a opção que virou issue fica travada, com o link', async () => {
+    const s = fakeState();
+    s.proposals[40]!.followUps = [{ qid: 'q1', option: 'Sim', number: 41, title: 'Testes', url: 'https://x/41' }];
+    api.state.mockResolvedValue(s);
+    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    expect(await screen.findByRole('link', { name: /virou a #41/ })).toHaveAttribute('href', 'https://x/41');
+    expect(screen.getByRole('button', { name: 'Sim' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Seguir o sistema' })).toBeEnabled();
   });
 
   it('a tecla A aceita a proposta', async () => {

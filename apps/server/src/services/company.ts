@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft,
-  type Decision, type Issue, type Phase, type RoleId, type RunState, type Settings, type State,
+  BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft, isResolved,
+  type Decision, type FollowUp, type Issue, type Phase, type RoleId, type RunState, type Settings, type State,
 } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM } from '../agents/prompts';
@@ -151,6 +151,36 @@ export class Company {
     return this.state.settings;
   }
 
+  /** Leva uma opção de uma pergunta para uma issue nova, no fim do backlog. A opção deixa de poder ser escolhida. */
+  async createFollowUp(door: 1 | 3, from: number, qid: string, option: string, title: string) {
+    const list = door === 1 ? 'proposals' : 'plans';
+    const source = this.state[list][from];
+    const q = source?.questions.find(x => x.id === qid);
+    if (!source || !q?.options.includes(option)) throw new NotFound('Opção não encontrada.');
+    if (source.status !== 'pending') throw new Conflict('Esta pergunta não está esperando você.');
+    this.notMoved(source, qid, option);
+    if (!this.github.canWrite) throw new Conflict('Para criar issues, ponha um GITHUB_TOKEN no .env.');
+    // Descrição curta de propósito: a issue nasce rasa, e o PO pode refinar depois.
+    const text = option.length > 100 ? `${option.slice(0, 99)}…` : option;
+    const created = await this.github.createIssue({ title, body: `Separada da #${from}, a partir de: “${text}”` });
+    this.store.update(s => {
+      if (!s.issues.some(i => i.number === created.number)) s.issues.push(created);
+      if (!s.backlog.order.includes(created.number)) s.backlog.order.push(created.number);
+      const target = s[list][from];
+      if (!target) return;
+      target.followUps = [...(target.followUps ?? []), { qid, option, number: created.number, title: created.title, url: created.url }];
+      if (target.answers[qid] === option) delete target.answers[qid];
+    });
+    this.decide({ issue: from, door, title: q.text, choice: `levou “${option}” para a #${created.number}`, outcome: 'adjusted' });
+    this.change('issue', created.number);
+    return created;
+  }
+
+  private notMoved(source: { followUps?: FollowUp[] }, qid: string, option: string) {
+    const moved = source.followUps?.find(f => f.qid === qid && f.option === option);
+    if (moved) throw new Conflict(`Esta opção já virou a #${moved.number}.`);
+  }
+
   /* ---------------- porta 1 · refinar (PO) ---------------- */
   /** Refina uma issue, ou as próximas rasas até o limite semanal. */
   refine(n?: number) {
@@ -173,6 +203,7 @@ export class Company {
     const p = this.state.proposals[n];
     if (!p) throw new NotFound('Sem proposta para esta issue.');
     if (!p.questions.some(q => q.id === qid)) throw new NotFound('Pergunta não encontrada.');
+    this.notMoved(p, qid, answer);
     this.store.update(s => { s.proposals[n]!.answers[qid] = answer; });
     this.change('proposal', n);
   }
@@ -276,6 +307,9 @@ export class Company {
   answerPlan(n: number, qid: string, answer: string) {
     const p = this.state.plans[n];
     if (!p?.questions.some(q => q.id === qid)) throw new NotFound('Pergunta não encontrada.');
+    // Depois do ok, o Dev já trabalha com estas respostas.
+    if (p.status !== 'pending') throw new Conflict('Este plano não está esperando você.');
+    this.notMoved(p, qid, answer);
     this.store.update(s => { s.plans[n]!.answers[qid] = answer; });
     this.change('plan', n);
   }
@@ -283,12 +317,14 @@ export class Company {
   approvePlan(n: number) {
     const p = this.state.plans[n];
     if (!p || p.status !== 'pending') throw new Conflict('Este plano não está esperando você.');
-    const open = p.questions.filter(q => !p.answers[q.id]);
+    const open = p.questions.filter(q => !isResolved(q, p));
     if (open.length) throw new Conflict(`Falta responder: ${open.map(q => q.text).join('; ')}`);
     this.store.update(s => { s.plans[n] = { ...p, status: 'approved', updatedAt: now() }; });
     for (const q of p.questions) {
+      const a = p.answers[q.id];
+      if (!a) continue;
       const rec = q.recommended !== undefined ? q.options[q.recommended] : undefined;
-      this.decide({ issue: n, door: 3, title: q.text, choice: p.answers[q.id]!, outcome: rec === undefined || rec === p.answers[q.id] ? 'followed' : 'different' });
+      this.decide({ issue: n, door: 3, title: q.text, choice: a, outcome: rec === undefined || rec === a ? 'followed' : 'different' });
     }
     this.decide({ issue: n, door: 3, title: 'Plano do Tech Lead', choice: 'aprovou', outcome: 'accepted' });
     this.build(n);
@@ -310,7 +346,7 @@ export class Company {
       this.setRun(n, { note: 'Preparando a pasta e as dependências' });
       await this.git.prepare(desk.dir);
       this.setRun(n, { note: adjustments ? 'O Dev está fazendo os ajustes' : 'O Dev está implementando' });
-      const out = await this.ask(n, { role: 'dv', mode: 'write', cwd: desk.dir, model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, plan, adjustments), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
+      const out = await this.ask(n, { role: 'dv', mode: 'write', cwd: desk.dir, model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, plan, adjustments, this.state.proposals[n]?.followUps), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
       this.setRun(n, { note: out.summary }, { role: 'dv', text: `${out.summary} · ${out.testsRun}` });
       await this.review(n, desk);
     }));
@@ -386,8 +422,11 @@ export function isShallow(i: Issue) {
   return i.body.trim().length < 160 && !/pronto quando|crit[eé]rios? de aceite/i.test(i.body);
 }
 
-export function proposalMarkdown(i: Issue, p: { problem: string; criteria: string[]; files: string[]; size: string; goal: string | null; answers: Record<string, string>; questions: Array<{ id: string; text: string }> }) {
-  const answered = p.questions.filter(q => p.answers[q.id]).map(q => `- ${q.text} **${p.answers[q.id]}**`);
+export function proposalMarkdown(i: Issue, p: { problem: string; criteria: string[]; files: string[]; size: string; goal: string | null; answers: Record<string, string>; followUps?: FollowUp[]; questions: Array<{ id: string; text: string }> }) {
+  const answered = [
+    ...p.questions.filter(q => p.answers[q.id]).map(q => `- ${q.text} **${p.answers[q.id]}**`),
+    ...(p.followUps ?? []).map(f => `- “${f.option}” ficou para a #${f.number}`),
+  ];
   return [
     p.problem,
     '', '### Pronto quando', ...p.criteria.map(c => `- [ ] ${c}`),

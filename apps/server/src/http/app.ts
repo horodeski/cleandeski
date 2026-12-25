@@ -43,6 +43,11 @@ export function buildApp(company: Company, bus: EventBus) {
 
   app.post('/api/runs/:n/retry', async (req, reply) => { company.retry(N.parse(req.params).n); return ok(reply, { ok: true }, 202); });
 
+  app.post('/api/issues', async (req, reply) => {
+    const b = z.object({ door: z.union([z.literal(1), z.literal(3)]), from: z.number().int(), qid: z.string(), option: z.string(), title: z.string().trim().min(3).max(200) }).parse(req.body);
+    return ok(reply, await company.createFollowUp(b.door, b.from, b.qid, b.option, b.title), 201);
+  });
+
   // porta 1
   app.post('/api/refine', async (req, reply) => ok(reply, { started: company.refine(z.object({ issue: z.number().int().optional() }).parse(req.body ?? {}).issue) }, 202));
   app.post('/api/proposals/:n/answer', async (req, reply) => { const { qid, answer } = Answer.parse(req.body); company.answerProposal(N.parse(req.params).n, qid, answer); return ok(reply); });

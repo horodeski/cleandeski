@@ -26,6 +26,14 @@ export const Question = z.object({
 });
 export type Question = z.infer<typeof Question>;
 
+/** Opção de uma pergunta que a pessoa levou para uma issue separada. */
+export const FollowUp = z.object({ qid: z.string(), option: z.string(), number: z.number().int(), title: z.string(), url: z.string() });
+export type FollowUp = z.infer<typeof FollowUp>;
+
+/** A pergunta está resolvida: tem resposta, ou todas as opções viraram issues. */
+export const isResolved = (q: Question, p: { answers: Record<string, string>; followUps?: FollowUp[] }) =>
+  Boolean(p.answers[q.id]) || q.options.every(o => p.followUps?.some(f => f.qid === q.id && f.option === o));
+
 /* ---------- Porta 1 · Refinar (PO) ---------- */
 /** O que o agente devolve: é o schema enviado ao Claude. */
 export const ProposalDraft = z.object({
@@ -44,6 +52,7 @@ export const Proposal = ProposalDraft.extend({
   issue: z.number().int(),
   status: z.enum(['refining', 'pending', 'accepted', 'discarded', 'error']),
   answers: z.record(z.string(), z.string()).default({}),
+  followUps: z.array(FollowUp).optional(),
   error: z.string().optional(),
   updatedAt: z.string(),
 });
@@ -91,6 +100,7 @@ export const Plan = PlanDraft.extend({
   issue: z.number().int(),
   status: z.enum(['planning', 'pending', 'approved', 'changes', 'error']),
   answers: z.record(z.string(), z.string()).default({}),
+  followUps: z.array(FollowUp).optional(),
   feedback: z.string().optional(),
   error: z.string().optional(),
   updatedAt: z.string(),

@@ -1,4 +1,4 @@
-import type { Overview, Settings, State } from '@cleandeski/shared';
+import type { Issue, Overview, Settings, State } from '@cleandeski/shared';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -20,6 +20,7 @@ export const api = {
   sync: () => call<{ issues: number; shallow: number }>('POST', '/sync'),
   settings: (patch: Partial<Settings>) => call<Settings>('PUT', '/settings', patch),
 
+  createIssue: (p: { door: 1 | 3; from: number; qid: string; option: string; title: string }) => call<Issue>('POST', '/issues', p),
   retry: (n: number) => call('POST', `/runs/${n}/retry`),
   refine: (issue?: number) => call<{ started: number[] }>('POST', '/refine', issue === undefined ? {} : { issue }),
   answerProposal: (n: number, qid: string, answer: string) => call('POST', `/proposals/${n}/answer`, { qid, answer }),

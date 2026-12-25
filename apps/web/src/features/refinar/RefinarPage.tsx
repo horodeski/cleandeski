@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { Proposal } from '@cleandeski/shared';
+import { isResolved } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction, useAppState } from '../../api/hooks';
 import { DoorTabs, Shell } from '../../app/Shell';
 import { Avatar, Button, Chip, Code, Empty, ErrorNote, Kbd, KVs, Panel, Pill, SecLabel, Well } from '../../ui/kit';
+import { Question } from '../perguntas/Question';
 import { Icon } from '../../ui/icons';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { needsRefining } from '../../lib/format';
@@ -96,8 +97,8 @@ export function RefinarPage() {
                       ...(current.goal ? [['Treina a sua meta', <Pill key="g" tone="p" dot={false}>{current.goal}</Pill>] as [string, ReactNode]] : []),
                     ]} />
                     {current.questions.length > 0 && <div data-tour="refinar-perguntas" style={{ display: 'contents' }}>
-                      <SecLabel right={<span>{current.questions.filter(q => current.answers[q.id]).length} / {current.questions.length}</span>}>Só você responde</SecLabel>
-                      <Well>{current.questions.map(q => <QuestionRow key={q.id} p={current} q={q} onAnswer={a => answer.mutate([current.issue, q.id, a])} />)}</Well>
+                      <SecLabel right={<span>{current.questions.filter(q => isResolved(q, current)).length} / {current.questions.length}</span>}>Só você responde</SecLabel>
+                      <Well>{current.questions.map(q => <Question key={`${current.issue}-${q.id}`} door={1} source={current} q={q} onAnswer={a => answer.mutate([current.issue, q.id, a])} />)}</Well>
                     </div>}
                   </div>
                 </div>
@@ -113,18 +114,5 @@ export function RefinarPage() {
         )}
       </div>
     </Shell>
-  );
-}
-
-function QuestionRow({ p, q, onAnswer }: { p: Proposal; q: Proposal['questions'][number]; onAnswer: (a: string) => void }) {
-  return (
-    <div className="q">
-      <span>{q.text}</span>
-      {q.options.map((o, i) => (
-        <Button key={o} className={`sm ${p.answers[q.id] === o ? 'on' : ''}`} aria-pressed={p.answers[q.id] === o} onClick={() => onAnswer(o)}>
-          {o}{q.recommended === i ? ' · recomendada' : ''}
-        </Button>
-      ))}
-    </div>
   );
 }

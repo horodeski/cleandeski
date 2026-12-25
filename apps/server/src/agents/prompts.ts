@@ -1,4 +1,4 @@
-import type { Issue, Plan, Proposal, Settings } from '@cleandeski/shared';
+import type { FollowUp, Issue, Plan, Proposal, Settings } from '@cleandeski/shared';
 
 const BASE = `Você faz parte de uma mini empresa de agentes que ajuda uma desenvolvedora que trabalha sozinha.
 Escreva em português do Brasil, frases curtas e claras. A decisão é sempre dela: proponha e explique o porquê.
@@ -26,6 +26,8 @@ Monte um checklist curto do que ela deve testar à mão, um item por critério d
 
 const issueText = (i: Issue) => `#${i.number} · ${i.title}\n\n${i.body || '(sem descrição)'}\n\nLabels: ${i.labels.join(', ') || 'nenhuma'}`;
 
+const outOfScope = (list?: FollowUp[]) => list?.length ? `\n\nFora desta issue, não implemente aqui:\n${list.map(f => `- ${f.option} (ficou para a #${f.number})`).join('\n')}` : '';
+
 export const PROMPT = {
   refine: (i: Issue, s: Settings) => `Aprofunde esta issue.\n\n${issueText(i)}\n\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.`,
   prioritize: (issues: Array<Issue & { size?: string }>, s: Settings, week: number[]) =>
@@ -34,11 +36,11 @@ export const PROMPT = {
     `\n\nDevolva a ordem completa. Em highlight, aponte a issue que mais mudou de lugar por causa das metas dela, se houver.`,
   plan: (i: Issue, p: Proposal | undefined, feedback?: string) =>
     `Planeje esta issue.\n\n${issueText(i)}` +
-    (p ? `\n\nRefinamento aceito:\nProblema: ${p.problem}\nPronto quando:\n${p.criteria.map(c => `- ${c}`).join('\n')}\nArquivos prováveis: ${p.files.join(', ')}` : '') +
+    (p ? `\n\nRefinamento aceito:\nProblema: ${p.problem}\nPronto quando:\n${p.criteria.map(c => `- ${c}`).join('\n')}\nArquivos prováveis: ${p.files.join(', ')}` : '') + outOfScope(p?.followUps) +
     (feedback ? `\n\nAjuste pedido no plano anterior: ${feedback}` : ''),
-  build: (i: Issue, plan: Plan, extra?: string) =>
+  build: (i: Issue, plan: Plan, extra?: string, moved?: FollowUp[]) =>
     `Implemente a issue #${i.number} · ${i.title}.\n\nPlano aprovado: ${plan.summary}\n${plan.steps.map((s, k) => `${k + 1}. ${s.title}: ${s.detail}`).join('\n')}` +
-    (Object.keys(plan.answers).length ? `\n\nRespostas dela: ${JSON.stringify(plan.answers)}` : '') +
+    (Object.keys(plan.answers).length ? `\n\nRespostas dela: ${JSON.stringify(plan.answers)}` : '') + outOfScope([...(moved ?? []), ...(plan.followUps ?? [])]) +
     (extra ? `\n\nAjustes pedidos depois da revisão:\n${extra}` : ''),
   review: (i: Issue, diff: string, criteria: string[]) =>
     `Revise a issue #${i.number} · ${i.title}.\n\nCritérios de aceite:\n${criteria.map(c => `- ${c}`).join('\n') || '(sem critérios)'}\n\nDiff:\n${diff}`,

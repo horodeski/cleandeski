@@ -32,7 +32,7 @@ export const TOURS: Tour[] = [
       { target: 'refinar-lista', title: 'O que o PO refinou', body: 'As propostas que esperam você. Use J e K para passar de uma para outra.' },
       { target: 'refinar-antes', title: 'Como está hoje', body: 'A issue como você escreveu, e o que o PO percebeu ao ler o código. Assim dá para ver o que ele entendeu.' },
       { target: 'refinar-proposta', title: 'A proposta do PO', body: 'Um título claro, o problema, os critérios de “pronto quando”, os arquivos prováveis, o tamanho e a meta que a issue treina.' },
-      { target: 'refinar-perguntas', title: 'Só você responde', body: 'No máximo 3 perguntas, cada uma com uma opção recomendada. Se você escolher diferente, isso fica registrado no diário.' },
+      { target: 'refinar-perguntas', title: 'Só você responde', body: 'No máximo 3 perguntas, cada uma com uma opção recomendada. Se você escolher diferente, isso fica registrado no diário. Se uma opção merecer um trabalho à parte, leve-a para uma issue separada.' },
       { target: 'refinar-acoes', title: 'Decidir', body: 'A aceita, E edita e D descarta. Aceitar atualiza a issue no GitHub e a manda para a porta 2.' },
       { target: 'refinar-rasas', title: 'Issues rasas', body: 'Issues com pouca descrição que ainda não têm proposta. Peça ao PO para refinar algumas de cada vez.' },
     ],

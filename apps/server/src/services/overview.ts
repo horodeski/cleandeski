@@ -1,4 +1,4 @@
-import type { Door, Overview, State } from '@cleandeski/shared';
+import { isResolved, type Door, type Overview, type State } from '@cleandeski/shared';
 
 const title = (s: State, n: number) => s.issues.find(i => i.number === n)?.title ?? `#${n}`;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -16,7 +16,7 @@ export function buildDoors(s: State): Door[] {
       items: sug?.highlight ? [{ issue: sug.highlight.issue, title: `Sugestão: #${sug.highlight.issue} ${title(s, sug.highlight.issue)}`, sub: `subiria para ${sug.highlight.to}º${s.backlog.goals[sug.highlight.issue] ? ' · pratica a sua meta' : ''}` }]
         : sug ? [{ issue: 0, title: 'Nova ordem do backlog', sub: sug.weekNote }] : [] },
     { n: 3, title: plans.length > 1 ? 'planos para aprovar' : 'plano para aprovar', role: 'tl', count: plans.length,
-      items: plans.map(p => ({ issue: p.issue, title: title(s, p.issue), sub: `${count(p.steps.length, 'passo', 'passos')} · ${count(p.questions.filter(q => !p.answers[q.id]).length, 'pergunta aberta', 'perguntas abertas')}` })) },
+      items: plans.map(p => ({ issue: p.issue, title: title(s, p.issue), sub: `${count(p.steps.length, 'passo', 'passos')} · ${count(p.questions.filter(q => !isResolved(q, p)).length, 'pergunta aberta', 'perguntas abertas')}` })) },
     { n: 4, title: reviews.length > 1 ? 'prévias para testar' : 'prévia para testar', role: 'qa', count: reviews.length,
       items: reviews.map(r => ({ issue: r.issue, title: title(s, r.issue), sub: `checklist ${r.checklist.filter(c => c.result).length} / ${r.checklist.length}` })) },
   ];

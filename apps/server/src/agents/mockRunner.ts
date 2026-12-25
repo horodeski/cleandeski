@@ -1,7 +1,16 @@
 import type { BuildDraft, Issue, PlanDraft, ProposalDraft, RankDraft, ReviewDraft } from '@cleandeski/shared';
-import type { AgentRequest, AgentRunner } from './runner';
+import type { AgentRequest, AgentRunner, Spent } from './runner';
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/** Consumo de exemplo: nada é gasto de verdade. */
+const EXAMPLE_SPENT: Record<AgentRequest<unknown>['role'], Spent> = {
+  po: { costUsd: 0.12, inputTokens: 90_000, outputTokens: 1_800 },
+  sm: { costUsd: 0.03, inputTokens: 30_000, outputTokens: 900 },
+  tl: { costUsd: 0.25, inputTokens: 210_000, outputTokens: 3_200 },
+  dv: { costUsd: 0.6, inputTokens: 900_000, outputTokens: 14_000 },
+  qa: { costUsd: 0.2, inputTokens: 160_000, outputTokens: 2_500 },
+};
 
 /** Respostas de exemplo, coerentes com a issue. Sem custo, para testar a interface e para os testes. */
 export class MockRunner implements AgentRunner {
@@ -11,6 +20,7 @@ export class MockRunner implements AgentRunner {
   async run<T>(req: AgentRequest<T>): Promise<T> {
     const steps = ['Leu a issue', 'Procurou arquivos parecidos', 'Leu o código relacionado'];
     for (const s of steps) { req.onProgress?.(s); await wait(this.delayMs / steps.length); }
+    req.onUsage?.(EXAMPLE_SPENT[req.role]);
     const out = this.answer(req);
     return req.schema.parse(out);
   }

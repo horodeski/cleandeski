@@ -1,5 +1,8 @@
 import type { z } from 'zod';
-import type { RoleId } from '@cleandeski/shared';
+import type { RoleId, Usage } from '@cleandeski/shared';
+
+/** O que um trabalho gastou. */
+export type Spent = Pick<Usage, 'costUsd' | 'inputTokens' | 'outputTokens'>;
 
 /**
  * read: só lê o código (PO, Scrum, Tech Lead)
@@ -20,6 +23,8 @@ export interface AgentRequest<T> {
   /** Dados de entrada, para o modo de exemplo montar uma resposta coerente. */
   context: Record<string, unknown>;
   onProgress?: (text: string) => void;
+  /** Chamado uma vez, ao terminar, mesmo quando o agente para com erro: o que ele gastou conta igual. */
+  onUsage?: (spent: Spent) => void;
 }
 
 export interface AgentRunner {

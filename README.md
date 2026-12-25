@@ -93,6 +93,13 @@ npm run typecheck
 
 O servidor testa o fluxo inteiro com o MockRunner e o GitHub e o git em memória: refinar, priorizar, a fila, o plano, o Dev, o QA, o checklist e o PR. Também testa os worktrees com git de verdade, as issues em paralelo, os erros e as permissões de cada papel. A web testa as telas com a API simulada: as portas, os atalhos (1–4, A/E/D, ↑↓), editar e aceitar, a ordem, o checklist, o diário e o tour (abrir na primeira visita, navegar, fechar e bloquear os atalhos da tela enquanto está aberto).
 
+## Consumo
+
+- **No topo de toda tela:** quanto todas as tarefas gastaram hoje. Clique para ver a semana (desde segunda) e quanto foi de cada tarefa. A ordem do Scrum aparece à parte, porque é do backlog inteiro.
+- **Dentro de cada issue:** só o que aquela issue gastou, por papel. Trabalhos que pararam com erro também contam.
+
+O valor é a estimativa do Claude pelo preço da API, em dólar. Na assinatura, ele não é cobrado à parte: conta no limite do seu plano. Um trabalho só entra na conta quando termina, e um trabalho interrompido porque o servidor parou não é contado.
+
 ## Tour guiado
 
 Na primeira visita, a Mesa abre um tour de 12 passos explicando as portas, a ronda, a semana e o cleandeski. As telas Refinar, Priorizar e Issue têm os próprios tours, que abrem na primeira vez que você entra nelas. Para rever, clique em **Tour** no topo ou aperte `?`. Dentro do tour: `→` ou `Enter` avança, `←` volta, `Esc` fecha.

@@ -20,6 +20,7 @@ export const TOURS: Tour[] = [
       { target: 'running', title: 'Andando sozinho', body: 'O que os agentes estão fazendo agora, sem precisar de você. Se algo der erro, aparece aqui em vermelho.' },
       { target: 'semana', title: 'A semana', body: 'O que já foi feito, o que está na Mesa e quantas vagas sobram. Você monta a semana na porta 2.' },
       { target: 'empresa', title: 'Seu time', body: 'Quem está livre e quem está trabalhando. Em “Ajustar”, você liga ou desliga papéis, escolhe o modelo de cada um e define as suas metas.' },
+      { target: 'consumo', title: 'O consumo', body: 'Quanto todas as tarefas gastaram hoje, somadas. Clique para ver a semana e quanto foi de cada tarefa. O detalhe de uma issue fica dentro dela.' },
       { target: 'foco', title: 'O foco', body: '4 ciclos de 25 minutos, com pausas de 5. No foco, só um erro acende o sino. Atalho: F.' },
       { target: 'rail', title: 'Navegação', body: 'Mesa, Diário de decisões, Backlog, Seu time e o foco. O Diário guarda o porquê de cada escolha sua e vai junto no PR.' },
       { target: 'tour-button', title: 'Um tour em cada tela', body: 'As outras telas também têm tour, e ele abre sozinho na primeira visita. Para rever, abra a engrenagem ou aperte ?. Conectar também fica aqui.' },
@@ -57,6 +58,7 @@ export const TOURS: Tour[] = [
       { target: 'issue-qa', title: 'O que o QA achou', body: 'O resumo da revisão e as sugestões, com a gravidade. Aceite ou recuse cada uma: as aceitas vão para o Dev.' },
       { target: 'issue-checklist', title: 'O checklist', body: 'Rode o app na branch e marque cada item. O que não passou volta para o Dev com o seu comentário. Com tudo passando, abra o PR em rascunho.' },
       { target: 'issue-linha', title: 'A linha do tempo', body: 'Onde a issue está: plano, construção, revisão e prévia. A branch e o link da issue ficam aqui.' },
+      { target: 'issue-consumo', title: 'O consumo desta issue', body: 'Só o que esta issue gastou, somado e por papel. O total de todas as tarefas fica no topo da tela.' },
     ],
   },
 ];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bashPolicy, describeTool } from '../src/agents/claudeRunner';
-import { explainFailure, outputSchema, toolPolicy } from '../src/agents/claudeRunner';
+import { explainFailure, outputSchema, spentOf, toolPolicy } from '../src/agents/claudeRunner';
 import { BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft } from '@cleandeski/shared';
 
 describe('o que cada papel pode rodar', () => {
@@ -46,6 +46,13 @@ it('cada papel só usa as suas ferramentas, e sempre pode responder', () => {
   expect(toolPolicy('write', 'Bash', { command: 'git push' }).ok).toBe(false);
   expect(toolPolicy('write', 'mcp__github__create_issue', {}).ok).toBe(false);
   expect(toolPolicy('read', 'StructuredOutput', {}).ok).toBe(true);
+});
+
+describe('consumo', () => {
+  it('soma todos os modelos, com o que veio do cache', () => {
+    const m = { inputTokens: 10, outputTokens: 5, cacheReadInputTokens: 100, cacheCreationInputTokens: 20, webSearchRequests: 0, costUSD: 0.1, contextWindow: 0, maxOutputTokens: 0 };
+    expect(spentOf({ total_cost_usd: 0.2, modelUsage: { a: m, b: m } })).toEqual({ costUsd: 0.2, inputTokens: 260, outputTokens: 10 });
+  });
 });
 
 describe('a pasta da issue', () => {

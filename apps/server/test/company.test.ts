@@ -219,3 +219,26 @@ describe('uma pasta por issue', () => {
     expect(company.state.runs[33]!.worktree).toBeUndefined();
   });
 });
+
+describe('consumo', () => {
+  it('cada trabalho conta na sua issue, com o papel que gastou', async () => {
+    const { company } = await setup();
+    company.setWeek([33]); await company.idle();
+    answerAll(company, 'plan', 33); company.approvePlan(33); await company.idle();
+    company.refine(40); await company.idle();
+    expect(company.state.usage.map(u => [u.issue, u.role])).toEqual([[33, 'tl'], [33, 'dv'], [33, 'qa'], [40, 'po']]);
+    expect(company.state.usage[0]!.costUsd).toBeGreaterThan(0);
+  });
+  it('a ordem do Scrum é do backlog, e não de uma issue', async () => {
+    const { company } = await setup();
+    company.prioritize(); await company.idle();
+    expect(company.state.usage).toMatchObject([{ issue: null, role: 'sm' }]);
+  });
+  it('um trabalho que para com erro também conta', async () => {
+    const { company, runner } = await setup();
+    runner.run = async req => { req.onUsage?.({ costUsd: 0.5, inputTokens: 10, outputTokens: 1 }); throw new Error('caiu'); };
+    company.refine(40); await company.idle();
+    expect(company.state.runs[40]!.status).toBe('error');
+    expect(company.state.usage).toMatchObject([{ issue: 40, costUsd: 0.5 }]);
+  });
+});

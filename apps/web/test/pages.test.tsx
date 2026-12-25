@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
+import { usageSince } from '../src/lib/usage';
 import { PortasPage } from '../src/features/portas/PortasPage';
 import { RefinarPage } from '../src/features/refinar/RefinarPage';
 import { PriorizarPage } from '../src/features/priorizar/PriorizarPage';
@@ -193,5 +194,48 @@ describe('Diário', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Priorizar · 1' }));
     expect(screen.queryByText('Formato de 24 h?')).not.toBeInTheDocument();
     expect(screen.getByText('Semana')).toBeInTheDocument();
+  });
+});
+
+describe('Consumo', () => {
+  const use = (id: string, at: Date, issue: number | null, role: 'po' | 'sm' | 'dv', costUsd: number) => ({ id, at: at.toISOString(), issue, role, costUsd, inputTokens: 1000, outputTokens: 100 });
+  const old = new Date(Date.now() - 30 * 86_400_000);
+  const usage = [use('0', old, 22, 'po', 4), use('1', new Date(), 22, 'dv', 1.5), use('2', new Date(), 40, 'po', 0.25), use('3', new Date(), null, 'sm', 0.05)];
+
+  it('o topo soma todas as tarefas de hoje e mostra quanto foi de cada uma', async () => {
+    api.state.mockResolvedValue(fakeState({ usage }));
+    renderAt('/', '/', <PortasPage />);
+    const top = await screen.findByRole('button', { name: 'Consumo de todas as tarefas' });
+    expect(top).toHaveTextContent('Hoje, no totalUS$ 1,80');
+    await userEvent.click(top);
+    expect(screen.getByRole('button', { name: /^#22 · PUT de anexos.*1,50$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^#40 · Melhorar o campo de hora.*0,25$/ })).toBeInTheDocument();
+    expect(screen.getByText('Ordem do backlog (Scrum)')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Semana/ }));
+    expect(screen.getByText('Na semana, por tarefa')).toBeInTheDocument();
+  });
+
+  it('dentro da issue, só conta o que é dela', async () => {
+    api.state.mockResolvedValue(fakeState({ usage }));
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    const panel = (await screen.findByRole('heading', { name: 'Consumo da #22' })).closest('section')!;
+    expect(await within(panel).findByText('US$ 5,50')).toBeInTheDocument();
+    expect(within(panel).getByText('Dev')).toBeInTheDocument();
+    expect(within(panel).queryByText('Scrum')).not.toBeInTheDocument();
+  });
+
+  it('sem nada contado, não finge que o gasto foi zero', async () => {
+    renderAt('/', '/', <PortasPage />);
+    expect(await screen.findByRole('button', { name: 'Consumo de todas as tarefas' })).toHaveTextContent('—');
+  });
+});
+
+describe('a semana do consumo', () => {
+  it('começa na segunda, e o dia à meia-noite', () => {
+    const at = (iso: string) => ({ id: iso, at: new Date(iso).toISOString(), issue: 1, role: 'po' as const, costUsd: 1, inputTokens: 1, outputTokens: 1 });
+    const list = [at('2026-12-20T23:59:00'), at('2026-12-21T00:01:00'), at('2026-12-23T23:59:00'), at('2026-12-24T00:01:00')];
+    const now = new Date('2026-12-24T12:00:00');
+    expect(usageSince(list, 'week', now)).toHaveLength(3);
+    expect(usageSince(list, 'day', now)).toHaveLength(1);
   });
 });

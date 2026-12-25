@@ -5,6 +5,7 @@ import { Icon } from '../ui/icons';
 import { Avatar, Kbd, Pill } from '../ui/kit';
 import { Popover } from '../ui/Popover';
 import { clock, useFocus } from '../lib/focus';
+import { UsageMenu } from '../features/consumo/UsageMenu';
 import { useTour } from '../features/tour/TourProvider';
 
 const RAIL = [
@@ -87,6 +88,7 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
             <button type="button" className="fwd" aria-label="Próxima tela" title="Próxima tela" onClick={() => nav(1)}><Icon name="fwd" size={14} /></button>
             <div className="crumbs">{crumbs.map((c, i) => <span key={c} style={{ display: 'contents' }}>{i > 0 && <Icon name="fwd" size={13} />}{i === crumbs.length - 1 ? <b>{c}</b> : <span>{c}</span>}</span>)}</div>
             <span className="spacer" />
+            <UsageMenu />
             <Bell />
           </header>
           {(tabs || right) && <div className="tabs">{tabs}<span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>{right}</span></div>}

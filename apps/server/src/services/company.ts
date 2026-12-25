@@ -3,7 +3,7 @@ import {
   BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft,
   type Decision, type Issue, type Phase, type RoleId, type RunState, type Settings, type State,
 } from '@cleandeski/shared';
-import type { AgentRunner } from '../agents/runner';
+import type { AgentRequest, AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM } from '../agents/prompts';
 import type { GitHub } from '../github/github';
 import type { Git, Worktree } from '../git/git';
@@ -119,6 +119,14 @@ export class Company {
 
   private model(role: RoleId) { return this.state.settings.roles[role]?.model ?? 'big'; }
   private enabled(role: RoleId) { return this.state.settings.roles[role]?.enabled !== false; }
+  /** Todo trabalho de agente passa por aqui: o que ele gastou fica guardado na issue, ou no backlog (null). */
+  private ask<T>(issue: number | null, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
+    return this.agents.run({ ...req, onUsage: spent => {
+      if (!spent.costUsd && !spent.inputTokens && !spent.outputTokens) return; // caiu antes de chamar o modelo
+      this.store.update(s => { s.usage.push({ ...spent, id: randomUUID(), at: now(), issue, role: req.role }); });
+      this.change('usage', issue ?? undefined);
+    } });
+  }
   private progress(issue: number, role: RoleId) {
     return (text: string) => this.setRun(issue, { note: text }, { role, text });
   }
@@ -153,7 +161,7 @@ export class Company {
       this.store.update(st => { st.proposals[i.number] = { issue: i.number, status: 'refining', title: i.title, observation: '', problem: '', criteria: ['…'], files: [], size: 'P', goal: null, questions: [], answers: {}, updatedAt: now() }; });
       this.setRun(i.number, { phase: 'refine', status: 'working', role: 'po', note: 'O PO está lendo a issue e o código' });
       this.background(i.number, async () => {
-        const draft = await this.agents.run({ role: 'po', mode: 'read', model: this.model('po'), system: SYSTEM.po, prompt: PROMPT.refine(i, this.state.settings), schema: ProposalDraft, context: { issue: i, goals: this.state.settings.goals }, onProgress: this.progress(i.number, 'po') });
+        const draft = await this.ask(i.number, { role: 'po', mode: 'read', model: this.model('po'), system: SYSTEM.po, prompt: PROMPT.refine(i, this.state.settings), schema: ProposalDraft, context: { issue: i, goals: this.state.settings.goals }, onProgress: this.progress(i.number, 'po') });
         this.store.update(st => { st.proposals[i.number] = { ...draft, issue: i.number, status: 'pending', answers: {}, updatedAt: now() }; });
         this.setRun(i.number, { status: 'waiting', note: 'Proposta pronta: espera você na porta 1' });
       });
@@ -203,7 +211,7 @@ export class Company {
     const issues = s.backlog.order.map(n => s.issues.find(i => i.number === n)).filter((i): i is Issue => Boolean(i))
       .map(i => ({ ...i, size: s.proposals[i.number]?.status === 'accepted' ? s.proposals[i.number]!.size : undefined }));
     this.background(undefined, async () => {
-      const draft = await this.agents.run({ role: 'sm', mode: 'read', model: this.model('sm'), system: SYSTEM.sm, prompt: PROMPT.prioritize(issues, s.settings, s.backlog.week), schema: RankDraft, context: { issues, goals: s.settings.goals, week: s.backlog.week, capacity: s.settings.capacity } });
+      const draft = await this.ask(null, { role: 'sm', mode: 'read', model: this.model('sm'), system: SYSTEM.sm, prompt: PROMPT.prioritize(issues, s.settings, s.backlog.week), schema: RankDraft, context: { issues, goals: s.settings.goals, week: s.backlog.week, capacity: s.settings.capacity } });
       const known = new Set(issues.map(i => i.number));
       const order = [...new Set(draft.order.map(o => o.issue).filter(n => known.has(n)))];
       for (const n of s.backlog.order) if (!order.includes(n)) order.push(n);
@@ -259,7 +267,7 @@ export class Company {
     this.store.update(s => { s.plans[n] = { issue: n, status: 'planning', summary: '', steps: [{ title: '…', detail: '' }], questions: [], filesRead: 0, answers: {}, feedback, updatedAt: now() }; });
     this.setRun(n, { phase: 'plan', status: 'working', role: 'tl', note: 'O Tech Lead está lendo o código' });
     this.background(n, () => this.atDesk(n, async desk => {
-      const draft = await this.agents.run({ role: 'tl', mode: 'read', cwd: desk.dir, model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, this.state.proposals[n], feedback), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
+      const draft = await this.ask(n, { role: 'tl', mode: 'read', cwd: desk.dir, model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, this.state.proposals[n], feedback), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
       this.store.update(s => { s.plans[n] = { ...draft, issue: n, status: 'pending', answers: {}, updatedAt: now() }; });
       this.setRun(n, { status: 'waiting', note: 'Plano pronto: espera você na porta 3' });
     }));
@@ -302,7 +310,7 @@ export class Company {
       this.setRun(n, { note: 'Preparando a pasta e as dependências' });
       await this.git.prepare(desk.dir);
       this.setRun(n, { note: adjustments ? 'O Dev está fazendo os ajustes' : 'O Dev está implementando' });
-      const out = await this.agents.run({ role: 'dv', mode: 'write', cwd: desk.dir, model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, plan, adjustments), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
+      const out = await this.ask(n, { role: 'dv', mode: 'write', cwd: desk.dir, model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, plan, adjustments), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
       this.setRun(n, { note: out.summary }, { role: 'dv', text: `${out.summary} · ${out.testsRun}` });
       await this.review(n, desk);
     }));
@@ -313,7 +321,7 @@ export class Company {
     this.setRun(n, { phase: 'review', status: 'working', role: 'qa', note: 'O QA está revisando o diff e rodando os testes' });
     const criteria = this.state.proposals[n]?.status === 'accepted' ? this.state.proposals[n]!.criteria : [];
     const diff = await this.git.diff(desk.dir, desk.base);
-    const r = await this.agents.run({ role: 'qa', mode: 'test', cwd: desk.dir, model: this.model('qa'), system: SYSTEM.qa, prompt: PROMPT.review(i, diff, criteria), schema: ReviewDraft, context: { issue: i, criteria }, onProgress: this.progress(n, 'qa') });
+    const r = await this.ask(n, { role: 'qa', mode: 'test', cwd: desk.dir, model: this.model('qa'), system: SYSTEM.qa, prompt: PROMPT.review(i, diff, criteria), schema: ReviewDraft, context: { issue: i, criteria }, onProgress: this.progress(n, 'qa') });
     this.store.update(s => {
       s.reviews[n] = { issue: n, summary: r.summary, suggestions: r.suggestions, checklist: r.checklist.map((text, k) => ({ id: `c${k + 1}`, text })), updatedAt: now(), prUrl: s.reviews[n]?.prUrl };
     });

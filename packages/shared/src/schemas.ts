@@ -153,6 +153,21 @@ export const Decision = z.object({
 });
 export type Decision = z.infer<typeof Decision>;
 
+/* ---------- Consumo ---------- */
+/** O que um trabalho de agente gastou. O custo é a estimativa do Claude, em dólar, pelo preço da API. */
+export const Usage = z.object({
+  id: z.string(),
+  at: z.string(),
+  /** null: o trabalho é do backlog inteiro, e não de uma issue (a ordem do Scrum). */
+  issue: z.number().int().nullable(),
+  role: RoleId,
+  costUsd: z.number(),
+  /** Tudo que o modelo leu, inclusive o que veio do cache. */
+  inputTokens: z.number().int(),
+  outputTokens: z.number().int(),
+});
+export type Usage = z.infer<typeof Usage>;
+
 /* ---------- Configurações ---------- */
 export const RoleSettings = z.object({ enabled: z.boolean(), model: z.enum(['big', 'fast']) });
 export const Settings = z.object({
@@ -174,6 +189,8 @@ export const State = z.object({
   runs: z.record(z.string(), RunState),
   reviews: z.record(z.string(), Review),
   decisions: z.array(Decision),
+  // O padrão mantém válido um state.json salvo antes de existir a contagem.
+  usage: z.array(Usage).default([]),
   syncedAt: z.string().nullable(),
 });
 export type State = z.infer<typeof State>;

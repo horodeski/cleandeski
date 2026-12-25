@@ -29,6 +29,7 @@ Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do 
 ## Regras do projeto
 
 - **A decisão é sempre da pessoa.** Nenhum fluxo novo pode fazer push, mesclar ou fechar issue sem uma ação dela numa porta. PRs são sempre em rascunho.
+- **Todo trabalho de agente passa por `ask()`** em `company.ts`: é ele que guarda o consumo em `state.usage`, na issue ou no backlog (`null`). O topo da tela soma todas as tarefas; o painel da issue mostra só ela.
 - **Ninguém mexe no clone da pessoa.** Os agentes que trabalham numa issue recebem `cwd` com a pasta dela, e `toolPolicy` recusa edição fora dali.
 - **Nada de rede ou push nos agentes.** Se mudar `bashPolicy`, atualize `test/policy.test.ts`.
 - **Toda escolha da pessoa vai para o diário.** Use `decide()` com `outcome` (`followed`, `different`, `accepted`, `rejected`, `adjusted`) e, se houver, o motivo.

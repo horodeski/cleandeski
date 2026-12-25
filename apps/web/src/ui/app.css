@@ -169,3 +169,19 @@ table.t tr:last-child td { border-bottom: 0; }
 .tour-actions { display: flex; align-items: center; gap: 8px; padding-top: 6px; }
 .tour-skip { border: 0; background: none; color: var(--t3); font-size: 12.5px; padding: 0; }
 @media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
+
+.top .usage-btn { height: 33px; background: var(--panel); }
+.usage { display: flex; flex-direction: column; gap: 8px; }
+.pop-panel:has(> .usage) { width: 370px; }
+.usage p { font-size: 12px; }
+.usage-periods { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.usage-periods button { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--pb); background: none; color: var(--t2); font-size: 12px; text-align: left; }
+.usage-periods button[aria-pressed=true] { border-color: #5a5a61; background: #1f1f22; }
+.usage-periods b { font: 500 17px var(--mono); color: var(--t1); }
+.usage-list { max-height: 260px; overflow-y: auto; }
+.usage-row { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 12px; border: 0; background: none; color: var(--t1); font-size: 13px; text-align: left; }
+.usage-row > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-row > :last-child { flex: none; }
+button.usage-row:hover { background: #1a1a1c; }
+.usage-role { display: inline-flex; align-items: center; gap: 8px; }
+.usage-total { font: 500 15px var(--mono); color: var(--t1); }

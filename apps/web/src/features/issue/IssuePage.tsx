@@ -5,6 +5,7 @@ import { api } from '../../api/client';
 import { useAction, useAppState } from '../../api/hooks';
 import { DoorTabs, Shell } from '../../app/Shell';
 import { Avatar, Button, Code, Empty, ErrorNote, KVs, Panel, Pill, SecLabel, Well } from '../../ui/kit';
+import { IssueUsage } from '../consumo/IssueUsage';
 import { Icon } from '../../ui/icons';
 import { time } from '../../lib/format';
 
@@ -44,6 +45,7 @@ export function IssuePage() {
           })}
           <KVs rows={[['Branch', run?.branch ? <Code key="b">{run.branch}</Code> : <span className="faint">—</span>], ...(run?.worktree ? [['Pasta', <Code key="w">{run.worktree}</Code>] as [string, ReactNode]] : []), ['Issue no GitHub', issue ? <a key="u" href={issue.url} target="_blank" rel="noreferrer">abrir ↗</a> : '—']]} />
         </Panel>
+        <IssueUsage n={n} usage={s?.usage ?? []} working={run?.status === 'working'} />
       </aside>
     </Shell>
   );

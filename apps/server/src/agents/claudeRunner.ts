@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
-import { query, type CanUseTool, type HookCallback } from '@anthropic-ai/claude-agent-sdk';
+import { query, type CanUseTool, type HookCallback, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { AgentMode, AgentRequest, AgentRunner } from './runner';
+import type { AgentMode, AgentRequest, AgentRunner, Spent } from './runner';
 
 const TOOLS: Record<AgentMode, string[]> = {
   read: ['Read', 'Grep', 'Glob'],
@@ -86,6 +86,7 @@ export class ClaudeRunner implements AgentRunner {
         }
       }
       if (msg.type === 'result') {
+        req.onUsage?.(spentOf(msg)); // antes dos erros: um trabalho que falhou também gastou
         if (msg.subtype !== 'success') throw new Error(`O ${req.role.toUpperCase()} parou: ${msg.subtype}`);
         // Falhas de login ou de limite chegam como "success", com is_error e o motivo em texto.
         if (msg.is_error) throw new Error(explainFailure(msg.result));
@@ -96,6 +97,16 @@ export class ClaudeRunner implements AgentRunner {
     }
     throw new Error('O agente terminou sem resposta.');
   }
+}
+
+/** Soma todos os modelos da chamada. O modelUsage inclui o que o Claude Code usou por dentro. */
+export function spentOf(msg: Pick<SDKResultMessage, 'total_cost_usd' | 'modelUsage'>): Spent {
+  const models = Object.values(msg.modelUsage);
+  return {
+    costUsd: msg.total_cost_usd,
+    inputTokens: models.reduce((a, m) => a + m.inputTokens + m.cacheReadInputTokens + m.cacheCreationInputTokens, 0),
+    outputTokens: models.reduce((a, m) => a + m.outputTokens, 0),
+  };
 }
 
 export function describeTool(name: string, input: Record<string, unknown>): string {

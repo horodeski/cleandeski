@@ -53,7 +53,7 @@ export const TOURS: Tour[] = [
   {
     id: 'issue', route: '/', match: p => p.startsWith('/issue/'),
     steps: [
-      { target: 'issue-plano', title: 'O plano', body: 'Os passos do Tech Lead e as perguntas técnicas. O botão “Aprovar” só libera quando todas estiverem respondidas. Em “Pedir ajuste”, você explica o que mudar.' },
+      { target: 'issue-plano', title: 'A spec', body: 'O que muda, o que só você decide e como vai ser feito. Clique num passo para ver o detalhe técnico. O botão “Aprovar” só libera quando todas estiverem respondidas. Em “Pedir ajuste”, você explica o que mudar.' },
       { target: 'issue-andamento', title: 'O andamento', body: 'Cada arquivo lido, cada edição e cada teste rodado, com quem fez e quando.' },
       { target: 'issue-qa', title: 'O que o QA achou', body: 'O resumo da revisão e as sugestões, com a gravidade. Aceite ou recuse cada uma: as aceitas vão para o Dev.' },
       { target: 'issue-checklist', title: 'O checklist', body: 'Rode o app na branch e marque cada item. O que não passou volta para o Dev com o seu comentário. Com tudo passando, abra o PR em rascunho.' },

@@ -93,8 +93,11 @@ export const suggestedOrder = (suggested: number[], current: number[]) =>
 
 /* ---------- Porta 3 · Aprovar o plano (Tech Lead) ---------- */
 export const PlanDraft = z.object({
-  summary: z.string().describe('O jeito escolhido, em 1 ou 2 frases'),
-  steps: z.array(z.object({ title: z.string(), detail: z.string() })).min(1).max(8),
+  summary: z.string().describe('O que muda para quem usa, em 1 frase curta e sem nomes de código. Se precisar, mais 1 ou 2 frases com o jeito escolhido'),
+  steps: z.array(z.object({
+    title: z.string().describe('O resultado do passo, em até 8 palavras simples, sem número e sem nomes de código'),
+    detail: z.string().describe('O detalhe técnico para o Dev: arquivos, funções e casos de teste, entre crases'),
+  })).min(1).max(8),
   questions: z.array(Question).max(3),
   filesRead: z.number().int().describe('Quantos arquivos foram lidos'),
 });

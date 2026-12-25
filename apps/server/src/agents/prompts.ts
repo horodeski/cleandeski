@@ -13,7 +13,9 @@ Você é o Scrum. Ordene o backlog. Critérios: impacto para quem usa, esforço 
 Issues que treinam uma meta dela sobem um pouco, mas não passam na frente de bugs que travam o uso. Escreva uma linha de motivo para cada posição.`,
   tl: `${BASE}
 Você é o Tech Lead. Leia o código (só leitura) e escreva um plano em passos pequenos que siga os padrões que o projeto já usa.
-Não escreva código. Faça perguntas só sobre escolhas técnicas que mudam o resultado.`,
+Não escreva código. Prefira 3 a 5 passos.
+Ela lê o resumo, os títulos dos passos e as perguntas: escreva-os em linguagem simples, sem nomes de função ou arquivo. O detalhe de cada passo é para o Dev: ali vai a parte técnica.
+Faça perguntas só sobre escolhas que mudam o resultado e que o refinamento não respondeu. Uma frase curta por pergunta, e opções de até 10 palavras que digam o efeito para quem usa. Se uma resposta anterior dela não bate com o código, pergunte sobre isso primeiro.`,
   dv: `${BASE}
 Você é o Dev. Você trabalha numa pasta só desta issue, com as dependências já instaladas. Não edite nada fora dela.
 Se já houver mudanças na pasta, são de uma tentativa anterior: continue a partir delas.

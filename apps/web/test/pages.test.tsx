@@ -399,6 +399,56 @@ describe('Portas 3 e 4 · issue', () => {
     expect(screen.getByRole('button', { name: 'Aprovar o plano' })).toBeDisabled();
   });
 
+  it('ao aprovar, passa para o Dev e segue para o Andamento', async () => {
+    const s = withPlan();
+    s.plans[22]!.answers = { t1: 'Não' };
+    api.state.mockResolvedValue(s);
+    api.approvePlan.mockImplementation(async () => { api.state.mockResolvedValue({ ...s, plans: { 22: { ...s.plans[22]!, status: 'approved' } }, runs: { 22: { ...s.runs[22]!, phase: 'build', status: 'working', role: 'dv', note: 'Preparando a pasta e as dependências' } } }); });
+    renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Aprovar o plano' }));
+    expect(await screen.findByText('Passando para o Dev…')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Andamento' }, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText('Preparando a pasta e as dependências')).toBeInTheDocument();
+    expect(screen.queryByText('Passando para o Dev…')).not.toBeInTheDocument();
+  });
+
+  it('com o plano aprovado, mostra o que foi escolhido, mas não deixa mudar', async () => {
+    const s = withPlan();
+    s.plans[22] = { ...s.plans[22]!, status: 'approved', answers: { t1: 'Não' } };
+    api.state.mockResolvedValue(s);
+    renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);
+    const chosen = await screen.findByRole('button', { name: /^Não/ });
+    expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    expect(chosen).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sim' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Criar uma issue/ })).not.toBeInTheDocument();
+  });
+
+  it('se a aprovação falha, fica no plano e mostra o erro', async () => {
+    const s = withPlan();
+    s.plans[22]!.answers = { t1: 'Não' };
+    api.state.mockResolvedValue(s);
+    api.approvePlan.mockRejectedValue(new Error('Este plano não está esperando você.'));
+    renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Aprovar o plano' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este plano não está esperando você.');
+    expect(screen.queryByText('Passando para o Dev…')).not.toBeInTheDocument();
+  });
+
+  it('a spec mostra o essencial e recolhe o detalhe técnico', async () => {
+    const s = withPlan();
+    s.plans[22] = { ...s.plans[22]!, summary: 'A lista abre mais rápido. O `select` fica menor.', steps: [{ title: '1. Buscar menos dados', detail: 'Mudar o `select` do repository.' }] };
+    s.proposals[22] = { ...s.proposals[40]!, issue: 22, status: 'accepted', criteria: ['Abre em 1 s'] };
+    api.state.mockResolvedValue(s);
+    renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('A lista abre mais rápido.')).toBeVisible();
+    expect(screen.getByText(/do repository/)).not.toBeVisible();
+    expect(screen.getByText('Abre em 1 s')).not.toBeVisible();
+    await userEvent.click(screen.getByText('Buscar menos dados'));
+    expect(screen.getByText(/do repository/)).toBeVisible();
+    expect(screen.getByText('Paginar?').compareDocumentPosition(screen.getByText('Buscar menos dados'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('pedir ajuste manda o seu texto para o Tech Lead', async () => {
     api.state.mockResolvedValue(withPlan());
     renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);

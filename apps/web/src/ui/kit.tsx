@@ -20,6 +20,8 @@ export const KVs = ({ rows }: { rows: Array<[ReactNode, ReactNode]> }) => <Well>
 export const SecLabel = ({ children, right }: { children: ReactNode; right?: ReactNode }) => <div className="seclab"><span>{children}</span>{right}</div>;
 export const Pill = ({ tone = 'n', dot = true, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) => <span className={`pill pill-${tone}`}>{dot && <i />}{children}</span>;
 export const Chip = ({ children, mono = true }: { children: ReactNode; mono?: boolean }) => <span className={cx('chip', mono && 'mono')}>{children}</span>;
+/** Texto dos agentes: o que vem entre crases vira código. */
+export const Rich = ({ children }: { children: string }) => <>{children.split(/`([^`]+)`/).map((t, i) => (i % 2 ? <Code key={i}>{t}</Code> : t))}</>;
 export const Code = ({ children }: { children: ReactNode }) => <code className="code">{children}</code>;
 /** Um arquivo por linha: o nome inteiro e a pasta ao lado, cortada se faltar espaço. O caminho completo fica no title. */
 export function FileRow({ path }: { path: string }) {

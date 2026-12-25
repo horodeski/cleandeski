@@ -18,7 +18,7 @@ describe('o que cada papel pode rodar', () => {
     expect(bashPolicy('test', 'git diff main...HEAD').ok).toBe(true);
     expect(bashPolicy('test', 'node scripts/migrate.js').ok).toBe(false);
   });
-  it('PO, Scrum e Tech Lead não rodam nada', () => {
+  it('PO e Tech Lead não rodam nada', () => {
     expect(bashPolicy('read', 'npm test').ok).toBe(false);
   });
   it('descreve as ferramentas em português curto', () => {

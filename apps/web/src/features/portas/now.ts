@@ -1,5 +1,4 @@
 import type { Door, RoleId, RunState, State } from '@cleandeski/shared';
-import { plural } from '../../lib/format';
 
 const DOING: Partial<Record<RunState['phase'], string>> = { refine: 'refinando', plan: 'planejando', review: 'revisando' };
 export const runLabel = (r: RunState) => (r.status === 'error' ? 'erro' : DOING[r.phase] ?? 'trabalhando');
@@ -19,8 +18,7 @@ export function roleNow(role: RoleId, s: State, doors: Door[]): string {
   if (failed.length) return `erro na ${list(failed.map(r => r.issue))}`;
   const door = doors.find(d => d.role === role && d.count > 0);
   if (!door) return 'livre';
-  if (role === 'sm') return `sugeriu ${plural(door.count, 'mudança', 'mudanças')}`;
   const first = door.items[0]?.issue;
-  if (!first) return 'esperando você';
+  if (!first) return role === 'po' ? 'sugeriu uma ordem' : 'esperando você';
   return role === 'po' ? `refinou a #${first}` : `esperando você na #${first}`;
 }

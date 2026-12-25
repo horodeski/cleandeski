@@ -20,12 +20,12 @@ export const api = {
   sync: () => call<{ issues: number; shallow: number }>('POST', '/sync'),
   settings: (patch: Partial<Settings>) => call<Settings>('PUT', '/settings', patch),
 
-  createIssue: (p: { door: 1 | 3; from: number; qid: string; option: string; title: string }) => call<Issue>('POST', '/issues', p),
+  createTask: (title: string, body: string) => call<Issue>('POST', '/tasks', { title, body }),
+  createIssue: (p: { door: 1 | 2; from: number; qid: string; option: string; title: string }) => call<Issue>('POST', '/issues', p),
   retry: (n: number) => call('POST', `/runs/${n}/retry`),
-  refine: (issue?: number) => call<{ started: number[] }>('POST', '/refine', issue === undefined ? {} : { issue }),
   answerProposal: (n: number, qid: string, answer: string) => call('POST', `/proposals/${n}/answer`, { qid, answer }),
   acceptProposal: (n: number, edits: { title?: string; criteria?: string[] } = {}) => call('POST', `/proposals/${n}/accept`, edits),
-  discardProposal: (n: number, reason?: string) => call('POST', `/proposals/${n}/discard`, { reason }),
+  returnToBacklog: (n: number, reason?: string) => call('POST', `/proposals/${n}/return`, { reason }),
 
   prioritize: () => call('POST', '/backlog/prioritize'),
   decideSuggestion: (accept: boolean, reason?: string) => call('POST', '/backlog/suggestion', { accept, reason }),
@@ -37,7 +37,6 @@ export const api = {
   planChanges: (n: number, feedback: string) => call('POST', `/plans/${n}/changes`, { feedback }),
 
   reviewSuggestion: (n: number, i: number, decision: 'accepted' | 'rejected') => call('POST', `/reviews/${n}/suggestions/${i}`, { decision }),
-  check: (n: number, id: string, result: 'pass' | 'fail', note?: string) => call('POST', `/reviews/${n}/checks/${id}`, { result, note }),
-  adjust: (n: number) => call('POST', `/reviews/${n}/adjust`),
+  adjust: (n: number, feedback?: string) => call('POST', `/reviews/${n}/adjust`, { feedback }),
   openPR: (n: number) => call<{ url: string }>('POST', `/reviews/${n}/pr`),
 };

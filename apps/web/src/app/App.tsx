@@ -1,9 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useLiveUpdates } from '../api/hooks';
 import { PortasPage } from '../features/portas/PortasPage';
-import { RefinarPage } from '../features/refinar/RefinarPage';
-import { PriorizarPage } from '../features/priorizar/PriorizarPage';
+import { BacklogPage } from '../features/backlog/BacklogPage';
 import { ListaPage } from '../features/lista/ListaPage';
 import { IssuePage } from '../features/issue/IssuePage';
 import { TimePage } from '../features/time/TimePage';
@@ -18,11 +17,13 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<PortasPage />} />
       <Route path="/conectar" element={<ConectarPage />} />
-      <Route path="/refinar/:n?" element={<RefinarPage />} />
-      <Route path="/priorizar" element={<PriorizarPage />} />
-      <Route path="/planos" element={<ListaPage door={3} />} />
-      <Route path="/construcao" element={<ListaPage door="dv" />} />
-      <Route path="/previas" element={<ListaPage door={4} />} />
+      <Route path="/backlog/:n?" element={<BacklogPage />} />
+      {/* Endereços de quando eram duas telas. */}
+      <Route path="/refinar/:n?" element={<Navigate to="/backlog" replace />} />
+      <Route path="/priorizar" element={<Navigate to="/backlog" replace />} />
+      <Route path="/planos" element={<ListaPage door={2} />} />
+      <Route path="/construcao" element={<ListaPage door={3} />} />
+      <Route path="/previas" element={<Navigate to="/construcao" replace />} />
       <Route path="/issue/:n" element={<IssuePage />} />
       <Route path="/time" element={<TimePage />} />
       <Route path="/diario" element={<DiarioPage />} />

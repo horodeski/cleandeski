@@ -31,7 +31,7 @@ export function UsageMenu() {
         <Well className="usage-list">
           {!tasks.length && <div className="empty">{first ? (period === 'day' ? 'Nada gasto hoje ainda.' : 'Nada gasto nesta semana ainda.') : 'A contagem começa quando um agente terminar o próximo trabalho.'}</div>}
           {tasks.map(t => t.issue === null
-            ? <div className="usage-row" key="backlog"><span>Ordem do backlog (Scrum)</span><span className="mono">{money(t.cost)}</span></div>
+            ? <div className="usage-row" key="backlog"><span>Ordem do backlog (PO)</span><span className="mono">{money(t.cost)}</span></div>
             : <button type="button" className="usage-row" key={t.issue} onClick={() => { close(); nav(`/issue/${t.issue}?aba=andamento`); }}><span>#{t.issue} · {title(t.issue)}</span><span className="mono">{money(t.cost)}</span></button>)}
         </Well>
         <p className="faint">{o?.agents === 'mock' ? 'Modo de exemplo: estes valores não são reais.' : `Estimativa pelo preço da API. Se você usa a assinatura, isto não é cobrado à parte: conta no limite do seu plano.${first ? ` Contando desde ${dayMonth(new Date(first.at))}.` : ''}`}</p>

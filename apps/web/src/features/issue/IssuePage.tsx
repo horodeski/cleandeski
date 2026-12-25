@@ -11,10 +11,10 @@ import { Question } from '../perguntas/Question';
 import { Icon } from '../../ui/icons';
 import { time } from '../../lib/format';
 
-/** Os passos da linha do tempo e a parte da issue que cada um abre. A revisão não tem tela: o resultado dela está na prévia. */
-const PHASES = [['plan', 'Plano', 'plano'], ['build', 'Construção', 'andamento'], ['review', 'Revisão', null], ['preview', 'Prévia', 'previa']] as const;
+/** Os passos da linha do tempo e a parte da issue que cada um abre. O que o QA achou e o PR ficam no andamento. */
+const PHASES = [['plan', 'Plano', 'plano'], ['build', 'Construção', 'andamento'], ['review', 'Revisão', null], ['preview', 'PR', null]] as const;
 
-/** Uma issue do plano ao PR: porta 3 (plano), o andamento e a porta 4 (prévia). */
+/** Uma issue do plano ao PR: porta 2 (plano) e porta 3 (o andamento, a revisão e o PR). */
 export function IssuePage() {
   const n = Number(useParams().n);
   const [params, setParams] = useSearchParams();
@@ -23,7 +23,7 @@ export function IssuePage() {
   const run = s?.runs[n];
   const plan = s?.plans[n];
   const review = s?.reviews[n];
-  const asked = params.get('aba') ?? (run?.phase === 'preview' ? 'previa' : 'andamento');
+  const asked = params.get('aba') ?? 'andamento';
   // Enquanto o Tech Lead cuida da issue, o andamento dela é o próprio plano: os passos dele e, quando fica pronto, a spec.
   const tab = asked === 'andamento' && run?.phase === 'plan' ? 'plano' : asked;
   const planning = run?.phase === 'plan' && (run.status === 'working' || run.status === 'error');
@@ -37,8 +37,8 @@ export function IssuePage() {
     return () => clearTimeout(t);
   }, [passing, n]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // As etapas nunca saem do topo. O andamento é a etapa do Dev, a não ser que a issue ainda esteja no PO.
-  const stage: Stage = tab === 'plano' ? 3 : tab === 'previa' ? 4 : run?.phase === 'refine' ? 1 : !run ? 3 : 'dv';
+  // As etapas nunca saem do topo. O andamento é da Construção, a não ser que a issue ainda esteja no PO.
+  const stage: Stage = tab === 'plano' || !run ? 2 : run.phase === 'refine' ? 1 : 3;
 
   return (
     <Shell
@@ -53,8 +53,7 @@ export function IssuePage() {
         {!issue ? <Panel title={`#${n}`}><Empty>Issue não encontrada.</Empty></Panel>
           : passing ? <Handoff />
           : tab === 'plano' && !planning ? <PlanView n={n} plan={plan} proposal={s?.proposals[n]} onApproved={() => setHandoff(n)} />
-          : tab === 'previa' ? <PreviewView n={n} review={review} run={run} />
-          : <div className={arrived === n ? 'col arrive' : 'col'}><RunView run={run} /></div>}
+          : <div className={arrived === n ? 'col arrive' : 'col'}>{review && run && (run.phase === 'preview' || run.phase === 'done') && <ReviewView n={n} review={review} run={run} />}<RunView run={run} /></div>}
       </div>
       <aside className="side">
         <Panel tour="issue-linha" title="Linha do tempo" icon="clock">
@@ -91,7 +90,7 @@ function PlanView({ n, plan, proposal, onApproved }: { n: number; plan?: Plan; p
   const changes = useAction(api.planChanges);
   const [fb, setFb] = useState('');
   const [asking, setAsking] = useState(false);
-  if (!plan) return <Panel title="Plano" icon="list"><Empty>Sem plano ainda. Mande a issue para a fila na <Link to="/priorizar">porta 2</Link>.</Empty></Panel>;
+  if (!plan) return <Panel title="Plano" icon="list"><Empty>Sem plano ainda. Mande a issue para a fila na <Link to="/backlog">porta 1</Link>.</Empty></Panel>;
   if (plan.status === 'planning' || plan.status === 'error') return <Panel title="Plano" icon="list"><Empty>O plano ainda não está pronto.</Empty></Panel>;
   const open = plan.questions.filter(q => !isResolved(q, plan));
   const [lead, rest] = splitLead(plan.summary);
@@ -107,7 +106,7 @@ function PlanView({ n, plan, proposal, onApproved }: { n: number; plan?: Plan; p
       {plan.questions.length > 0 && <>
         <SecLabel right={<span>{plan.questions.length - open.length} / {plan.questions.length}</span>}>Só você responde</SecLabel>
         <Well>{plan.questions.map(q => (
-          <Question key={`${plan.issue}-${q.id}`} door={3} source={plan} q={q} locked={plan.status !== 'pending' || approve.isPending} onAnswer={o => answer.mutate([n, q.id, o])} />
+          <Question key={`${plan.issue}-${q.id}`} door={2} source={plan} q={q} locked={plan.status !== 'pending' || approve.isPending} onAnswer={o => answer.mutate([n, q.id, o])} />
         ))}</Well>
       </>}
       <SecLabel right={<span>{plan.steps.length} {plan.steps.length === 1 ? 'passo' : 'passos'}</span>}>Como vai ser feito</SecLabel>
@@ -158,57 +157,45 @@ function RunView({ run }: { run?: RunState }) {
   );
 }
 
-function PreviewView({ n, review, run }: { n: number; review?: Review; run?: RunState }) {
+/** A revisão do QA e o PR. O PR só abre aqui, com o clique da pessoa. */
+function ReviewView({ n, review, run }: { n: number; review: Review; run: RunState }) {
   const sugg = useAction(api.reviewSuggestion);
-  const check = useAction(api.check);
   const adjust = useAction(api.adjust);
   const pr = useAction(api.openPR);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [failing, setFailing] = useState<string | null>(null);
-  if (!review) return <Panel title="Prévia" icon="eye"><Empty>{run?.phase === 'build' || run?.phase === 'review' ? 'O Dev e o QA ainda estão trabalhando.' : 'Sem revisão ainda.'}</Empty></Panel>;
-  const passed = review.checklist.filter(c => c.result === 'pass').length;
-  const failed = review.checklist.filter(c => c.result === 'fail').length;
-  const toFix = failed + review.suggestions.filter(x => x.decision === 'accepted').length;
+  const [asking, setAsking] = useState(false);
+  const [fb, setFb] = useState('');
+  const accepted = review.suggestions.filter(x => x.decision === 'accepted').length;
+  const busy = adjust.isPending || pr.isPending;
+  const open = !review.prUrl;
   return (
-    <>
-      <ErrorNote error={sugg.error ?? check.error ?? adjust.error ?? pr.error} />
-      <Panel tour="issue-qa" title="O que o QA achou" icon="sparkle" actions={<span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Avatar role="qa" size={18} /> QA</span>}>
-        <Well className="pad"><p>{review.summary}</p></Well>
-        {review.suggestions.length > 0 && <Well>{review.suggestions.map((x, i) => (
-          <div className="row" key={i} style={{ padding: '10px 12px' }}>
-            <Pill tone={x.severity === 'alta' ? 'r' : x.severity === 'media' ? 'a' : 'n'} dot={false}>{x.severity}</Pill>
-            <span className="grow">{x.text}</span>
-            {x.decision ? <Pill tone={x.decision === 'accepted' ? 'g' : 'n'} dot={false}>{x.decision === 'accepted' ? 'aceita' : 'recusada'}</Pill>
-              : <><Button className="sm" onClick={() => sugg.mutate([n, i, 'accepted'])}>Aceitar</Button><Button className="sm" onClick={() => sugg.mutate([n, i, 'rejected'])}>Recusar</Button></>}
-          </div>
-        ))}</Well>}
-      </Panel>
-      <Panel tour="issue-checklist" title="Checklist para você" icon="check" actions={`${passed} passaram · ${failed} não · ${review.checklist.length - passed - failed} faltam`}>
-        <p className="faint" style={{ fontSize: 13 }}>Rode o app {run?.worktree ? <>na pasta <Code>{run.worktree}</Code></> : <>na branch <Code>{run?.branch}</Code></>} e teste cada item.</p>
-        <Well>
-          <table className="t"><thead><tr><th>#</th><th>O que testar</th><th style={{ textAlign: 'right' }}>Resultado</th></tr></thead><tbody>
-            {review.checklist.map((c, i) => (
-              <tr key={c.id}>
-                <td className="mono faint">{String(i + 1).padStart(2, '0')}</td>
-                <td>{c.text}{c.note && <div className="reason">Seu comentário: “{c.note}”</div>}
-                  {failing === c.id && <div style={{ marginTop: 8, display: 'flex', gap: 8 }}><input type="text" aria-label="O que aconteceu" placeholder="O que aconteceu?" value={notes[c.id] ?? ''} onChange={e => setNotes({ ...notes, [c.id]: e.target.value })} style={{ flex: 1 }} /><Button className="sm" onClick={() => { check.mutate([n, c.id, 'fail', notes[c.id]]); setFailing(null); }}>Salvar</Button></div>}
-                </td>
-                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  {c.result ? <Pill tone={c.result === 'pass' ? 'g' : 'r'}>{c.result === 'pass' ? 'passou' : 'não passou'}</Pill>
-                    : <span style={{ display: 'inline-flex', gap: 6 }}><Button className="sm" onClick={() => check.mutate([n, c.id, 'pass', undefined])}>Passou</Button><Button className="sm" onClick={() => setFailing(c.id)}>Não passou</Button></span>}
-                </td>
-              </tr>
-            ))}
-          </tbody></table>
-        </Well>
-        {review.prUrl ? <div className="actions"><Pill tone="g">PR em rascunho aberto</Pill><a href={review.prUrl} target="_blank" rel="noreferrer">{review.prUrl}</a></div> : (
-          <div className="actions">
+    <Panel tour="issue-qa" title="O que o QA achou" icon="sparkle" actions={<span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><Avatar role="qa" size={18} /> QA</span>}>
+      <ErrorNote error={sugg.error ?? adjust.error ?? pr.error} />
+      <Well className="pad"><p style={{ whiteSpace: 'pre-line' }}><Rich>{review.summary}</Rich></p></Well>
+      {review.suggestions.length > 0 && <Well>{review.suggestions.map((x, i) => (
+        <div className="row" key={i} style={{ padding: '10px 12px' }}>
+          <Pill tone={x.severity === 'alta' ? 'r' : x.severity === 'media' ? 'a' : 'n'} dot={false}>{x.severity}</Pill>
+          <span className="grow"><Rich>{x.text}</Rich></span>
+          {x.decision ? <Pill tone={x.decision === 'accepted' ? 'g' : 'n'} dot={false}>{x.decision === 'accepted' ? 'aceita' : 'recusada'}</Pill>
+            : open && <><Button className="sm" onClick={() => sugg.mutate([n, i, 'accepted'])}>Aceitar</Button><Button className="sm" onClick={() => sugg.mutate([n, i, 'rejected'])}>Recusar</Button></>}
+        </div>
+      ))}</Well>}
+      {!open ? <div className="actions"><Pill tone="g">PR em rascunho aberto</Pill><a href={review.prUrl} target="_blank" rel="noreferrer">{review.prUrl}</a></div> : <>
+        <p className="faint" style={{ fontSize: 13 }}>Quer testar antes? Rode o app {run.worktree ? <>na pasta <Code>{run.worktree}</Code></> : <>na branch <Code>{run.branch}</Code></>}.</p>
+        {asking ? (
+          <Well className="pad">
+            <label className="seclab" htmlFor="adj">O que o Dev deve mudar</label>
+            <textarea id="adj" value={fb} onChange={e => setFb(e.target.value)} style={{ marginTop: 6 }} />
+            <div className="actions" style={{ marginTop: 8 }}><span className="grow">{accepted > 0 && `Vai junto com ${accepted === 1 ? 'a sugestão aceita' : `as ${accepted} sugestões aceitas`}.`}</span><Button onClick={() => setAsking(false)}>Cancelar</Button><Button primary disabled={fb.trim().length < 3 || busy} onClick={() => adjust.mutate([n, fb.trim()])}>Mandar para o Dev</Button></div>
+          </Well>
+        ) : (
+          <div className="actions" data-tour="issue-pr">
             <span className="grow">Nada é mesclado sem você. O PR abre em rascunho.</span>
-            <Button disabled={!toFix || adjust.isPending} onClick={() => adjust.mutate([n])}>Mandar {toFix || ''} ajuste{toFix === 1 ? '' : 's'} para o Dev</Button>
-            <Button primary icon="pr" disabled={passed !== review.checklist.length || pr.isPending} onClick={() => pr.mutate([n])}>Abrir PR em rascunho</Button>
+            <Button disabled={busy} onClick={() => setAsking(true)}>Pedir ajuste</Button>
+            {accepted > 0 && <Button disabled={busy} onClick={() => adjust.mutate([n, undefined])}>Mandar {accepted} {accepted === 1 ? 'ajuste' : 'ajustes'} para o Dev</Button>}
+            <Button primary icon="pr" disabled={busy} onClick={() => pr.mutate([n])}>Abrir PR em rascunho</Button>
           </div>
         )}
-      </Panel>
-    </>
+      </>}
+    </Panel>
   );
 }

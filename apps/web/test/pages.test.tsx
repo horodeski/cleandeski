@@ -4,17 +4,16 @@ import userEvent from '@testing-library/user-event';
 import { fakeOverview, fakeState, renderAt } from './render';
 
 const api = vi.hoisted(() => ({
-  overview: vi.fn(), state: vi.fn(), refine: vi.fn(), answerProposal: vi.fn(), acceptProposal: vi.fn(), discardProposal: vi.fn(),
+  overview: vi.fn(), state: vi.fn(), answerProposal: vi.fn(), acceptProposal: vi.fn(), returnToBacklog: vi.fn(), createTask: vi.fn(),
   prioritize: vi.fn(), decideSuggestion: vi.fn(), reorder: vi.fn(), setWeek: vi.fn(), sync: vi.fn(), settings: vi.fn(),
-  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), check: vi.fn(), adjust: vi.fn(), openPR: vi.fn(), retry: vi.fn(), createIssue: vi.fn(),
+  answerPlan: vi.fn(), approvePlan: vi.fn(), planChanges: vi.fn(), reviewSuggestion: vi.fn(), adjust: vi.fn(), openPR: vi.fn(), retry: vi.fn(), createIssue: vi.fn(),
 }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
 import { usageSince } from '../src/lib/usage';
 import { PortasPage } from '../src/features/portas/PortasPage';
-import { RefinarPage } from '../src/features/refinar/RefinarPage';
 import { Route, Routes } from 'react-router-dom';
-import { PriorizarPage } from '../src/features/priorizar/PriorizarPage';
+import { BacklogPage } from '../src/features/backlog/BacklogPage';
 import { ListaPage } from '../src/features/lista/ListaPage';
 import { IssuePage } from '../src/features/issue/IssuePage';
 import { DiarioPage } from '../src/features/diario/DiarioPage';
@@ -26,13 +25,13 @@ beforeEach(() => {
   Object.entries(api).forEach(([k, f]) => { if (k !== 'overview' && k !== 'state') f.mockResolvedValue({ ok: true }); });
 });
 
-describe('Mesa · as 4 portas', () => {
+describe('Mesa · as 3 portas', () => {
   it('soma o que espera você e mostra cada porta', async () => {
     renderAt('/', '/', <PortasPage />);
     expect(await screen.findByText('3 coisas esperam você, em 2 portas')).toBeInTheDocument();
     const p1 = screen.getByTestId('porta-1');
     expect(within(p1).getByText('#40 · Melhorar o campo de hora')).toBeInTheDocument();
-    expect(within(screen.getByTestId('porta-3')).getByText('Nada esperando.')).toBeInTheDocument();
+    expect(within(screen.getByTestId('porta-2')).getByText('Nada esperando.')).toBeInTheDocument();
     expect(screen.getByText(/Editou attachments.ts/)).toBeInTheDocument();
   });
 
@@ -41,28 +40,29 @@ describe('Mesa · as 4 portas', () => {
     api.state.mockResolvedValue(fakeState({ proposals: {} }));
     renderAt('/', '/', <PortasPage />);
     expect(await screen.findByText(/3 issues lidas do GitHub/)).toBeInTheDocument();
-    expect(within(screen.getByTestId('porta-1')).getByText('3 issues rasas')).toBeInTheDocument();
-    expect(within(screen.getByTestId('porta-2')).getByText('3 issues no backlog')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Refinar' }));
+    expect(within(screen.getByTestId('porta-1')).getByText('3 issues no backlog')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver o backlog' }));
     expect(await screen.findByText('outra tela')).toBeInTheDocument();
   });
 
-  it('o Dev aparece na Mesa e leva ao andamento da issue', async () => {
+  it('a Construção mostra o PR que espera você e o que está andando, e leva à lista', async () => {
     renderAt('/', '/', <PortasPage />);
-    const dev = within(await screen.findByTestId('dev'));
-    expect(await dev.findByText('#22 · PUT de anexos')).toBeInTheDocument();
-    expect(dev.getByText('em construção')).toBeInTheDocument();
-    await userEvent.click(dev.getByRole('button', { name: 'Ver o andamento' }));
+    const p3 = within(await screen.findByTestId('porta-3'));
+    expect(p3.getByText('PRs para abrir')).toBeInTheDocument();
+    expect(await p3.findByRole('button', { name: /#22 · PUT de anexos/ })).toHaveTextContent('trabalhando');
+    expect(p3.getByRole('button', { name: /#33/ })).toHaveTextContent('É com você');
+    await userEvent.click(p3.getByRole('button', { name: 'Ver a construção' }));
     expect(await screen.findByText('outra tela')).toBeInTheDocument();
   });
 
-  it('com várias issues, o Dev põe a que deu erro na frente', async () => {
+  it('sem PR esperando, a Construção põe a que deu erro na frente', async () => {
     const run = { phase: 'build' as const, role: 'dv' as const, note: '', log: [], updatedAt: '' };
-    api.overview.mockResolvedValue(fakeOverview({ running: [{ ...run, issue: 22, status: 'working' }, { ...run, issue: 23, status: 'error' }, { ...run, issue: 40, role: 'tl', phase: 'plan', status: 'working' }] }));
+    const doors = fakeOverview().doors.map(d => (d.n === 3 ? { ...d, count: 0, items: [] } : d));
+    api.overview.mockResolvedValue(fakeOverview({ doors, running: [{ ...run, issue: 22, status: 'working' }, { ...run, issue: 23, status: 'error' }, { ...run, issue: 40, role: 'tl', phase: 'plan', status: 'working' }] }));
     renderAt('/', '/', <PortasPage />);
-    const dev = within(await screen.findByTestId('dev'));
-    expect(dev.getByText('com o Dev, 1 com erro')).toBeInTheDocument();
-    expect(dev.getAllByRole('button').map(b => b.textContent)).toEqual([expect.stringContaining('#23'), expect.stringContaining('#22'), 'Ver a #23']);
+    const p3 = within(await screen.findByTestId('porta-3'));
+    expect(p3.getByText('parou com erro')).toBeInTheDocument();
+    expect(p3.getAllByRole('button').map(b => b.textContent)).toEqual([expect.stringContaining('#23'), expect.stringContaining('#22'), 'Ver a construção']);
   });
 
   it('tenta de novo a issue com erro sem sair da Mesa, e só nela há o botão', async () => {
@@ -77,12 +77,13 @@ describe('Mesa · as 4 portas', () => {
     expect(screen.queryByText('outra tela')).not.toBeInTheDocument();
   });
 
-  it('sem nada com o Dev, o cartão continua na Mesa e diz isso', async () => {
-    api.overview.mockResolvedValue(fakeOverview({ running: [] }));
+  it('sem nada em construção, o cartão continua na Mesa e diz isso', async () => {
+    const doors = fakeOverview().doors.map(d => (d.n === 3 ? { ...d, count: 0, items: [] } : d));
+    api.overview.mockResolvedValue(fakeOverview({ doors, running: [] }));
     renderAt('/', '/', <PortasPage />);
-    const dev = within(await screen.findByTestId('dev'));
-    expect(dev.getByText('Nada em construção.')).toBeInTheDocument();
-    expect(dev.getByRole('button', { name: 'Ver o andamento' })).toBeDisabled();
+    const p3 = within(await screen.findByTestId('porta-3'));
+    expect(p3.getByText('Nada em construção.')).toBeInTheDocument();
+    expect(p3.getByRole('button', { name: 'Ver a construção' })).toBeDisabled();
   });
 
   it('a semana e o time mostram o que está acontecendo', async () => {
@@ -119,9 +120,9 @@ describe('Mesa · as 4 portas', () => {
       renderAt('/', '/', <PortasPage />);
       await userEvent.click(await screen.findByRole('button', { name: 'Avisos: há um erro' }));
       expect(screen.getByRole('button', { name: /#5 · falhou 5/ })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /1 para refinar/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /1 decisão no backlog/ })).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: 'Ver mais 2' }));
-      expect(screen.getByRole('button', { name: /1 para refinar/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /1 decisão no backlog/ })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Ver mais/ })).not.toBeInTheDocument();
     });
 
@@ -143,12 +144,12 @@ describe('Mesa · as 4 portas', () => {
       api.overview.mockResolvedValue(fakeOverview({ running: [erro(22, 'b')] }));
       renderAt('/', '/', <PortasPage />);
       await userEvent.click(await screen.findByRole('button', { name: 'Avisos: há um erro' }));
-      expect(screen.queryByRole('button', { name: /1 para refinar/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /1 decisão no backlog/ })).not.toBeInTheDocument();
     });
 
     it('algo que saiu da porta e voltou avisa de novo', async () => {
       const vazias = fakeOverview().doors.map(d => ({ ...d, count: 0, items: [] }));
-      localStorage.setItem('cleandeski.avisos', JSON.stringify(['porta:1:40', 'porta:4:33']));
+      localStorage.setItem('cleandeski.avisos', JSON.stringify(['porta:1:40', 'porta:3:33']));
       api.overview.mockResolvedValue(fakeOverview({ doors: vazias }));
       const first = renderAt('/', '/', <PortasPage />);
       await waitFor(() => expect(localStorage.getItem('cleandeski.avisos')).toBe('[]'));
@@ -167,9 +168,263 @@ describe('Mesa · as 4 portas', () => {
   });
 });
 
-describe('Porta 1 · Refinar', () => {
+describe('Porta 1 · Backlog, a ordem', () => {
+  it('a sugestão do PO mostra de onde para onde e pode ser aceita', async () => {
+    api.state.mockResolvedValue(fakeState({ backlog: { order: [22, 40, 23], reasons: {}, goals: { 23: 'Praticar testes E2E' }, sizes: { 23: 'M' }, ordering: 'idle', week: [], suggestion: { order: [22, 23, 40], highlight: { issue: 23, reason: 'Treina E2E.', from: 3, to: 2 }, weekNote: 'Cabe.', status: 'pending' } } }));
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    expect(await screen.findByText('O PO montou esta ordem de prioridade para você')).toBeInTheDocument();
+    expect(screen.getByText(/A #23 subiu de 3º para 2º: Treina E2E/)).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma issue selecionada')).toBeInTheDocument();
+    expect(within(screen.getByTestId('linha-23')).getByText('parece média')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Usar esta ordem' }));
+    expect(api.decideSuggestion).toHaveBeenCalledWith(true, undefined);
+  });
+
+  it('quem vem de outra tela encontra a issue selecionada e marcada como refinada', async () => {
+    const s = fakeState();
+    s.proposals[40]!.status = 'accepted';
+    api.state.mockResolvedValue(s);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
+    const row = await screen.findByTestId('linha-40');
+    expect(row).toHaveClass('sel');
+    expect(row).toHaveTextContent('refinada');
+  });
+
+  it('a tag refinada continua na issue que já está na Mesa, e só nas refinadas', async () => {
+    const s = fakeState();
+    s.proposals[40]!.status = 'accepted';
+    s.backlog.week = [40];
+    api.state.mockResolvedValue(s);
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    const row = await screen.findByTestId('linha-40');
+    expect(within(row).getByText('refinada')).toBeInTheDocument();
+    expect(within(row).getByText('na Mesa')).toBeInTheDocument();
+    expect(screen.getAllByText('refinada')).toHaveLength(1);
+  });
+
+  it('arrasta para dentro da fila, mesmo com uma sugestão do PO esperando', async () => {
+    // Cada linha mede 40px, na ordem em que aparece.
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const i = [...document.querySelectorAll('[data-sort]')].indexOf(this);
+      return { top: Math.max(0, i) * 40, height: 40, bottom: 1000 } as DOMRect;
+    });
+    const base = fakeState();
+    api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 1 }, backlog: { ...base.backlog, suggestion: { order: [22, 23, 40], highlight: null, weekNote: 'Cabe.', status: 'pending' } } }));
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    // 22 · linha da fila · 23 · 40
+    fireEvent.pointerDown(await screen.findByTestId('linha-40'), { button: 0, pointerId: 1, clientX: 0, clientY: 300 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 180 });
+    expect(screen.getByTestId('linha-40')).toHaveClass('lifted', 'in');
+    expect(screen.getByTestId('linha-22')).toHaveStyle({ transform: 'translateY(80px)' });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 0, clientY: 180 });
+    expect(await screen.findByText(/Entram na fila: #40\./)).toBeInTheDocument();
+    expect(screen.getByTestId('linha-40')).not.toHaveClass('lifted');
+    expect(screen.getByRole('button', { name: 'Usar esta ordem' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar a ordem' }));
+    expect(api.reorder).toHaveBeenCalledWith([40, 22, 23]);
+    rect.mockRestore();
+  });
+
+  it('perto da borda a lista rola sozinha', async () => {
+    const { container } = renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    const row = await screen.findByTestId('linha-22');
+    const content = container.querySelector<HTMLElement>('.content')!;
+    vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 500 } as DOMRect);
+    fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 0, clientY: 250 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 490 });
+    await waitFor(() => expect(content.scrollTop).toBeGreaterThan(0));
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 0, clientY: 490 });
+    await waitFor(() => expect(row).not.toHaveClass('lifted'));
+  });
+
+  it('Esc cancela o arrasto', async () => {
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    const row = await screen.findByTestId('linha-22');
+    fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 50 });
+    expect(row).toHaveClass('lifted');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(row).not.toHaveClass('lifted'));
+    expect(screen.queryByText(/Você mudou a ordem/)).not.toBeInTheDocument();
+  });
+
+  it('↓ move a linha selecionada e salvar manda a nova ordem', async () => {
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    await userEvent.click(await screen.findByTestId('linha-22'));
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar a ordem' }));
+    expect(api.reorder).toHaveBeenCalledWith([40, 22, 23]);
+  });
+
+  it('dá para deixar só uma vaga e mandar uma issue', async () => {
+    const base = fakeState();
+    api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 2 } }));
+    api.settings.mockImplementation(async () => { api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 1 } })); });
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    await screen.findByTestId('linha-22');
+    await userEvent.click(screen.getByRole('button', { name: 'Menos uma vaga' }));
+    expect(api.settings).toHaveBeenCalledWith({ capacity: 1 });
+    expect(await screen.findByText('cabe 1 na fila')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Menos uma vaga' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar a fila para a Mesa' }));
+    expect(api.setWeek).toHaveBeenCalledWith([22]);
+  });
+
+  it('mandar a semana leva as primeiras issues até a capacidade', async () => {
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
+    expect(api.setWeek).toHaveBeenCalledWith([22, 40, 23]);
+  });
+
+  it('com tudo refinado, mandar a fila segue para a lista de planos', async () => {
+    const s = fakeState();
+    s.proposals[40]!.status = 'accepted';
+    s.settings.capacity = 1;
+    s.backlog = { ...s.backlog, order: [40, 22, 23], week: [] };
+    api.state.mockResolvedValue(s);
+    renderAt('/backlog', '*', <Routes><Route path="/backlog/:n?" element={<BacklogPage />} /><Route path="/planos" element={<ListaPage door={2} />} /></Routes>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
+    expect(await screen.findByText('Nenhum plano espera você')).toBeInTheDocument();
+  });
+
+  it('com issue rasa na fila, mandar fica na tela e abre a que o PO vai refinar', async () => {
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    api.setWeek.mockImplementation(async () => {
+      const s = fakeState();
+      s.proposals[22] = { ...s.proposals[40]!, issue: 22, status: 'refining' };
+      s.backlog.week = [22, 40, 23];
+      api.state.mockResolvedValue(s);
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
+    expect(await screen.findByText('Quando terminar, a proposta aparece aqui.')).toBeInTheDocument();
+    expect(screen.getByTestId('linha-22')).toHaveClass('sel');
+    expect(within(screen.getByTestId('linha-22')).getByText('refinando…')).toBeInTheDocument();
+  });
+
+  describe('de quem é a ordem', () => {
+    const suggestion = { order: [22, 40, 23], highlight: null, weekNote: 'Cabe.', status: 'accepted' as const };
+    const band = () => within(screen.getByTestId('ordem-do-po'));
+
+    it('sem prioridade ainda, diz isso e oferece pedir ao PO', async () => {
+      renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+      expect(await screen.findByText('Ainda não há uma ordem de prioridade')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Pedir a ordem ao PO' }));
+      expect(api.prioritize).toHaveBeenCalled();
+    });
+
+    it('enquanto o PO monta a ordem, avisa', async () => {
+      const s = fakeState();
+      s.backlog.ordering = 'working';
+      api.state.mockResolvedValue(s);
+      renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+      expect(await screen.findByText('O PO está montando a ordem de prioridade…')).toBeInTheDocument();
+      expect(band().queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('depois de aceita, continua dizendo que foi o PO que montou', async () => {
+      const s = fakeState();
+      s.backlog.suggestion = suggestion;
+      api.state.mockResolvedValue(s);
+      renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+      expect(await screen.findByText('Esta ordem de prioridade foi montada pelo PO para você')).toBeInTheDocument();
+      expect(screen.queryByText(/Você mudou\. /)).not.toBeInTheDocument();
+    });
+
+    it('marca o que a pessoa mudou, com a posição que o PO sugeriu, e dá para voltar', async () => {
+      const s = fakeState();
+      s.backlog = { ...s.backlog, order: [23, 22, 40], suggestion };
+      api.state.mockResolvedValue(s);
+      renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+      expect(await screen.findByText('Ordem de prioridade do PO, com 1 mudança sua')).toBeInTheDocument();
+      expect(within(screen.getByTestId('linha-23')).getByText('Você mudou. O PO sugeriu 3º.')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Voltar à ordem do PO' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Salvar a ordem' }));
+      expect(api.reorder).toHaveBeenCalledWith([22, 40, 23]);
+    });
+
+    it('se ela manteve a sua, a tela não diz que é do PO', async () => {
+      const s = fakeState();
+      s.backlog.suggestion = { ...suggestion, status: 'rejected' };
+      api.state.mockResolvedValue(s);
+      renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+      expect(await screen.findByText('Esta é a sua ordem')).toBeInTheDocument();
+    });
+  });
+
+  it('issue fora da fila mostra o porquê da posição e como entrar', async () => {
+    const s = fakeState();
+    s.settings.capacity = 1;
+    api.state.mockResolvedValue(s);
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    await userEvent.click(await screen.findByTestId('linha-23'));
+    expect(screen.getByText('Por que está nesta posição')).toBeInTheDocument();
+    expect(screen.getByText(/Arraste para cima da linha amarela/)).toBeInTheDocument();
+  });
+
+  it('cria uma tarefa só com o título, e ela aparece selecionada', async () => {
+    const s = fakeState();
+    api.createTask.mockImplementation(async () => {
+      const issue = { ...s.issues[1]!, number: 41, title: 'Calculadora' };
+      api.state.mockResolvedValue({ ...s, issues: [...s.issues, issue], backlog: { ...s.backlog, order: [...s.backlog.order, 41] } });
+      return issue;
+    });
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova tarefa' }));
+    expect(screen.getByRole('button', { name: 'Criar no GitHub' })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('O que você quer fazer'), 'Calculadora');
+    await userEvent.click(screen.getByRole('button', { name: 'Criar no GitHub' }));
+    expect(api.createTask).toHaveBeenCalledWith('Calculadora', '');
+    await waitFor(() => expect(screen.getByTestId('linha-41')).toHaveClass('sel'));
+    expect(screen.queryByLabelText('O que você quer fazer')).not.toBeInTheDocument();
+  });
+
+  it.each([['o botão', () => userEvent.click(screen.getByRole('button', { name: 'Nova tarefa' }))], ['a tecla N', () => userEvent.keyboard('n')]])('%s cria uma tarefa a partir de qualquer tela', async (_, act) => {
+    renderAt('/diario', '/diario', <DiarioPage />);
+    await screen.findByRole('button', { name: 'Nova tarefa' });
+    await act();
+    expect(await screen.findByText('outra tela')).toBeInTheDocument();
+  });
+
+  it('com uma ordem sem salvar, a tarefa nova espera e a ordem não se perde', async () => {
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    await userEvent.click(await screen.findByTestId('linha-22'));
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.click(screen.getByRole('button', { name: 'Nova tarefa' }));
+    expect(screen.getByText('Salve ou desfaça a ordem antes de criar.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Salvar a ordem' })).toBeInTheDocument();
+  });
+
+  it('sem nenhuma issue, o convite é criar a primeira tarefa', async () => {
+    const s = fakeState();
+    api.state.mockResolvedValue({ ...s, issues: [], proposals: {}, backlog: { ...s.backlog, order: [], week: [] } });
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Criar a primeira tarefa' }));
+    expect(screen.getByLabelText('O que você quer fazer')).toBeInTheDocument();
+  });
+
+  it('na tarefa nova, diz para onde ela vai; se falha, mostra o erro e guarda o texto', async () => {
+    api.createTask.mockRejectedValue(new Error('Para criar issues, ponha um GITHUB_TOKEN no .env.'));
+    renderAt('/backlog?nova=1', '/backlog/:n?', <BacklogPage />);
+    await userEvent.type(await screen.findByLabelText('O que você quer fazer'), 'Calculadora');
+    expect(screen.getByText(/O PO detalha quando/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Detalhes/), 'Pronto quando: soma dois números');
+    expect(screen.getByText(/vai direto para o Tech Lead\.$/, { selector: '[role=status]' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Criar no GitHub' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('GITHUB_TOKEN');
+    expect(screen.getByLabelText('O que você quer fazer')).toHaveValue('Calculadora');
+  });
+
+  it('se o envio falha, fica na tela e mostra o erro', async () => {
+    api.setWeek.mockRejectedValue(new Error('A fila tem 1 vaga.'));
+    renderAt('/backlog', '/backlog/:n?', <BacklogPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A fila tem 1 vaga.');
+  });
+});
+
+describe('Porta 1 · Backlog, a proposta', () => {
   it('mostra a issue ao lado da proposta e responde a pergunta', async () => {
-    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
     expect(await screen.findByText('Campo de hora que só aceita horário válido')).toBeInTheDocument();
     expect(screen.getByText('ruim de usar')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Sim recomendada' }));
@@ -177,7 +432,7 @@ describe('Porta 1 · Refinar', () => {
   });
 
   it('leva uma opção para uma issue separada; enquanto isso ela não pode ser escolhida', async () => {
-    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Criar uma issue para “Sim”' }));
     expect(screen.queryByRole('button', { name: 'Sim recomendada' })).not.toBeInTheDocument();
     const title = screen.getByLabelText('Título da nova issue');
@@ -193,23 +448,35 @@ describe('Porta 1 · Refinar', () => {
     const s = fakeState();
     s.proposals[40]!.followUps = [{ qid: 'q1', option: 'Sim', number: 41, title: 'Testes', url: 'https://x/41' }];
     api.state.mockResolvedValue(s);
-    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
     expect(await screen.findByRole('link', { name: /virou a #41/ })).toHaveAttribute('href', 'https://x/41');
     expect(screen.getByRole('button', { name: 'Sim' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Seguir o sistema' })).toBeEnabled();
   });
 
   it('a tecla A aceita a proposta', async () => {
-    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
     await screen.findByText('Campo de hora que só aceita horário válido');
     await userEvent.keyboard('a');
     await waitFor(() => expect(api.acceptProposal).toHaveBeenCalledWith(40, {}));
   });
 
+  it('avisa quando ficou maior que o palpite, e D devolve ao backlog', async () => {
+    const s = fakeState();
+    s.proposals[40]!.size = 'G';
+    s.backlog.sizes = { 40: 'P' };
+    api.state.mockResolvedValue(s);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
+    expect(await screen.findByRole('note')).toHaveTextContent('de pequena para grande');
+    await userEvent.keyboard('d');
+    await waitFor(() => expect(api.returnToBacklog).toHaveBeenCalledWith(40, undefined));
+    expect(await screen.findByText('#40 de volta ao backlog')).toBeInTheDocument();
+  });
+
   it('mostra que está salvando e, depois de aceitar, para onde a issue foi', async () => {
     let finish = () => {};
     api.acceptProposal.mockReturnValue(new Promise<void>(r => { finish = r; }));
-    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Aceitar' }));
     expect(await screen.findByRole('button', { name: 'Aceitando…' })).toBeDisabled();
     expect(screen.getByText('Atualizando a issue no GitHub…')).toBeInTheDocument();
@@ -218,14 +485,13 @@ describe('Porta 1 · Refinar', () => {
     api.state.mockResolvedValue(s);
     finish();
     expect(await screen.findByText('#40 refinada')).toBeInTheDocument();
-    expect(screen.getByText(/está em 2º no backlog/)).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Voltar para a Mesa' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Ver no backlog' }));
+    expect(await screen.findByText(/Tech Lead já começou o plano/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver os planos' }));
     expect(await screen.findByText('outra tela')).toBeInTheDocument();
   });
 
   it('editar e aceitar manda o título e os critérios novos', async () => {
-    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Editar' }));
     const title = screen.getByLabelText('Título');
     await userEvent.clear(title);
@@ -236,133 +502,13 @@ describe('Porta 1 · Refinar', () => {
 
   it('um erro da API aparece na tela', async () => {
     api.acceptProposal.mockRejectedValue(new Error('GitHub 403: sem permissão'));
-    renderAt('/refinar/40', '/refinar/:n?', <RefinarPage />);
+    renderAt('/backlog/40', '/backlog/:n?', <BacklogPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Aceitar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('GitHub 403');
   });
 });
 
-describe('Porta 2 · Priorizar', () => {
-  it('a sugestão do Scrum mostra de onde para onde e pode ser aceita', async () => {
-    api.state.mockResolvedValue(fakeState({ backlog: { order: [22, 40, 23], reasons: {}, goals: { 23: 'Praticar testes E2E' }, week: [], suggestion: { order: [22, 23, 40], highlight: { issue: 23, reason: 'Treina E2E.', from: 3, to: 2 }, weekNote: 'Cabe.', status: 'pending' } } }));
-    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    expect(await screen.findByText('▲ 3º → 2º')).toBeInTheDocument();
-    expect(screen.getByText('Por que a #23 subiu')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Aceitar a ordem' }));
-    expect(api.decideSuggestion).toHaveBeenCalledWith(true, undefined);
-  });
-
-  it('quem vem da porta 1 encontra a issue selecionada e marcada como refinada', async () => {
-    const s = fakeState();
-    s.proposals[40]!.status = 'accepted';
-    api.state.mockResolvedValue(s);
-    renderAt('/priorizar?issue=40', '/priorizar', <PriorizarPage />);
-    const row = await screen.findByTestId('linha-40');
-    expect(row).toHaveClass('sel');
-    expect(row).toHaveTextContent('refinada');
-  });
-
-  it('a tag refinada continua na issue que já está na Mesa, e só nas refinadas', async () => {
-    const s = fakeState();
-    s.proposals[40]!.status = 'accepted';
-    s.backlog.week = [40];
-    api.state.mockResolvedValue(s);
-    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    const row = await screen.findByTestId('linha-40');
-    expect(within(row).getByText('refinada')).toBeInTheDocument();
-    expect(within(row).getByText('na Mesa')).toBeInTheDocument();
-    expect(screen.getAllByText('refinada')).toHaveLength(1);
-  });
-
-  it('arrasta para dentro da fila, mesmo com uma sugestão do Scrum esperando', async () => {
-    // Cada linha mede 40px, na ordem em que aparece.
-    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const i = [...document.querySelectorAll('[data-sort]')].indexOf(this);
-      return { top: Math.max(0, i) * 40, height: 40, bottom: 1000 } as DOMRect;
-    });
-    const base = fakeState();
-    api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 1 }, backlog: { ...base.backlog, suggestion: { order: [22, 23, 40], highlight: null, weekNote: 'Cabe.', status: 'pending' } } }));
-    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    // 22 · linha da fila · 23 · 40
-    fireEvent.pointerDown(await screen.findByTestId('linha-40'), { button: 0, pointerId: 1, clientX: 0, clientY: 300 });
-    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 180 });
-    expect(screen.getByTestId('linha-40')).toHaveClass('lifted', 'in');
-    expect(screen.getByTestId('linha-22')).toHaveStyle({ transform: 'translateY(80px)' });
-    fireEvent.pointerUp(window, { pointerId: 1, clientX: 0, clientY: 180 });
-    expect(await screen.findByText(/Entram na fila: #40\./)).toBeInTheDocument();
-    expect(screen.getByTestId('linha-40')).not.toHaveClass('lifted');
-    expect(screen.getByRole('button', { name: 'Aceitar a ordem' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar a ordem' }));
-    expect(api.reorder).toHaveBeenCalledWith([40, 22, 23]);
-    rect.mockRestore();
-  });
-
-  it('perto da borda a lista rola sozinha', async () => {
-    const { container } = renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    const row = await screen.findByTestId('linha-22');
-    const content = container.querySelector<HTMLElement>('.content')!;
-    vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 500 } as DOMRect);
-    fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 0, clientY: 250 });
-    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 490 });
-    await waitFor(() => expect(content.scrollTop).toBeGreaterThan(0));
-    fireEvent.pointerUp(window, { pointerId: 1, clientX: 0, clientY: 490 });
-    await waitFor(() => expect(row).not.toHaveClass('lifted'));
-  });
-
-  it('Esc cancela o arrasto', async () => {
-    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    const row = await screen.findByTestId('linha-22');
-    fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
-    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 50 });
-    expect(row).toHaveClass('lifted');
-    fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => expect(row).not.toHaveClass('lifted'));
-    expect(screen.queryByText(/Você mudou a ordem/)).not.toBeInTheDocument();
-  });
-
-  it('↓ move a linha selecionada e salvar manda a nova ordem', async () => {
-    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    await userEvent.click(await screen.findByTestId('linha-22'));
-    await userEvent.keyboard('{ArrowDown}');
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar a ordem' }));
-    expect(api.reorder).toHaveBeenCalledWith([40, 22, 23]);
-  });
-
-  it('dá para deixar só uma vaga e mandar uma issue', async () => {
-    const base = fakeState();
-    api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 2 } }));
-    api.settings.mockImplementation(async () => { api.state.mockResolvedValue(fakeState({ settings: { ...base.settings, capacity: 1 } })); });
-    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    await screen.findByTestId('linha-22');
-    await userEvent.click(screen.getByRole('button', { name: 'Menos uma vaga' }));
-    expect(api.settings).toHaveBeenCalledWith({ capacity: 1 });
-    expect(await screen.findByText('cabe 1 na fila')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Menos uma vaga' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Mandar a fila para a Mesa' }));
-    expect(api.setWeek).toHaveBeenCalledWith([22]);
-  });
-
-  it('mandar a semana leva as primeiras issues até a capacidade', async () => {
-    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
-    expect(api.setWeek).toHaveBeenCalledWith([22, 40, 23]);
-  });
-
-  it('depois de mandar, segue para a lista de planos', async () => {
-    renderAt('/priorizar', '*', <Routes><Route path="/priorizar" element={<PriorizarPage />} /><Route path="/planos" element={<ListaPage door={3} />} /></Routes>);
-    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
-    expect(await screen.findByText('Nenhum plano espera você')).toBeInTheDocument();
-  });
-
-  it('se o envio falha, fica na tela e mostra o erro', async () => {
-    api.setWeek.mockRejectedValue(new Error('A fila tem 1 vaga.'));
-    renderAt('/priorizar', '/priorizar', <PriorizarPage />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Mandar a fila para a Mesa' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('A fila tem 1 vaga.');
-  });
-});
-
-describe('Portas 3 e 4 · a lista vem primeiro', () => {
+describe('Portas 2 e 3 · a lista vem primeiro', () => {
   const plan = (issue: number, status: 'pending' | 'planning' | 'error' | 'approved') => ({ issue, status, summary: '', steps: [{ title: 'a', detail: '' }], questions: [{ id: 't1', text: 'Paginar?', options: ['Não', 'Sim'] }], filesRead: 1, answers: {}, updatedAt: '' });
   const run = (issue: number, phase: 'plan' | 'build' | 'preview' | 'done', status: 'working' | 'waiting' | 'error' | 'idle', role: 'tl' | 'dv' | 'qa') => ({ issue, phase, status, role, note: 'nota', log: [], updatedAt: '' });
   const row = (n: number) => screen.getByRole('link', { name: new RegExp(`#${n} ·`) });
@@ -372,7 +518,7 @@ describe('Portas 3 e 4 · a lista vem primeiro', () => {
       plans: { 22: plan(22, 'pending'), 40: plan(40, 'planning'), 23: plan(23, 'error') },
       runs: { 22: run(22, 'plan', 'waiting', 'tl'), 40: run(40, 'plan', 'working', 'tl'), 23: run(23, 'plan', 'error', 'tl') },
     }));
-    renderAt('/planos', '/planos', <ListaPage door={3} />);
+    renderAt('/planos', '/planos', <ListaPage door={2} />);
     expect(await screen.findByText('1 plano espera você')).toBeInTheDocument();
     expect(row(22)).toHaveAttribute('href', '/issue/22?aba=plano');
     expect(row(22)).toHaveTextContent('1 passo · 1 pergunta para você');
@@ -380,25 +526,26 @@ describe('Portas 3 e 4 · a lista vem primeiro', () => {
     expect(row(23)).toHaveAttribute('href', '/issue/23?aba=andamento');
   });
 
-  it('Prévias mostra o que testar, o que está sendo feito e o que já tem PR', async () => {
-    const review = { issue: 22, summary: '', suggestions: [], checklist: [{ id: 'c1', text: 'a', result: 'pass' as const }, { id: 'c2', text: 'b' }], updatedAt: '' };
+  it('Construção mostra o PR que espera você, o que está sendo feito e o que já tem PR', async () => {
+    const review = { issue: 22, summary: '', suggestions: [{ text: 'x', severity: 'baixa' as const }], updatedAt: '' };
     api.state.mockResolvedValue(fakeState({ reviews: { 22: review }, runs: { 22: run(22, 'preview', 'waiting', 'qa'), 40: run(40, 'build', 'working', 'dv'), 23: run(23, 'done', 'idle', 'qa') } }));
-    renderAt('/previas', '/previas', <ListaPage door={4} />);
-    expect(await screen.findByText('1 prévia espera você')).toBeInTheDocument();
-    expect(row(22)).toHaveTextContent('1 de 2 itens testados');
+    renderAt('/construcao', '/construcao', <ListaPage door={3} />);
+    expect(await screen.findByText('1 issue precisa de você')).toBeInTheDocument();
+    expect(row(22)).toHaveTextContent('1 sugestão. Falta abrir o PR.');
+    expect(row(22)).toHaveAttribute('href', '/issue/22?aba=andamento');
     expect(row(40)).toHaveTextContent('construindo');
     expect(row(23)).toHaveTextContent('PR aberto');
   });
 
   it('as abas levam para a lista, mesmo com nada esperando', async () => {
-    renderAt('/previas', '/previas', <ListaPage door={4} />);
+    renderAt('/construcao', '/construcao', <ListaPage door={3} />);
     expect(await screen.findByRole('link', { name: 'Planos · 0 Tech Lead' })).toHaveAttribute('href', '/planos');
-    expect(screen.getByRole('link', { name: /Prévias/ })).toHaveAttribute('href', '/previas');
+    expect(screen.getByRole('link', { name: /Construção/ })).toHaveAttribute('href', '/construcao');
     expect(await screen.findByRole('button', { name: 'Ver os planos' })).toBeInTheDocument();
   });
 });
 
-describe('Portas 3 e 4 · issue', () => {
+describe('Portas 2 e 3 · issue', () => {
   const withPlan = () => fakeState({
     plans: { 22: { issue: 22, status: 'pending', summary: 'Buscar sem as conclusões.', steps: [{ title: 'Repository', detail: 'select menor' }], questions: [{ id: 't1', text: 'Paginar?', options: ['Não', 'Sim'], recommended: 0 }], filesRead: 9, answers: {}, updatedAt: '' } },
     runs: { 22: { issue: 22, phase: 'plan', status: 'waiting', role: 'tl', note: 'Plano pronto', log: [], updatedAt: '' } },
@@ -470,29 +617,49 @@ describe('Portas 3 e 4 · issue', () => {
     expect(api.planChanges).toHaveBeenCalledWith(22, 'use o select existente');
   });
 
-  it('o PR só abre quando o checklist todo passou', async () => {
-    api.state.mockResolvedValue(fakeState({
-      runs: { 22: { issue: 22, phase: 'preview', status: 'waiting', role: 'qa', note: '', branch: 'cleandeski/22-put', log: [], updatedAt: '' } },
-      reviews: { 22: { issue: 22, summary: 'Testes passam.', suggestions: [], checklist: [{ id: 'c1', text: 'Subir anexo com 400 atividades', result: 'pass' }, { id: 'c2', text: 'Ver o erro claro' }], updatedAt: '' } },
-    }));
-    renderAt('/issue/22?aba=previa', '/issue/:n', <IssuePage />);
-    expect(await screen.findByText('Subir anexo com 400 atividades')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Abrir PR em rascunho' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Não passou' }));
-    await userEvent.type(screen.getByLabelText('O que aconteceu'), 'mensagem genérica');
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-    expect(api.check).toHaveBeenCalledWith(22, 'c2', 'fail', 'mensagem genérica');
+  const reviewed = () => fakeState({
+    runs: { 22: { issue: 22, phase: 'preview', status: 'waiting', role: 'qa', note: '', branch: 'cleandeski/22-put', log: [{ at: '2026-12-24T10:00:00Z', role: 'dv', text: 'Editou a.ts' }], updatedAt: '' } },
+    reviews: { 22: { issue: 22, summary: 'Testes passam.', suggestions: [{ text: 'Validar no servidor', severity: 'media', decision: 'accepted' }], updatedAt: '' } },
+  });
+
+  it('a revisão do QA e o PR ficam junto do andamento, e o PR abre com o seu clique', async () => {
+    api.state.mockResolvedValue(reviewed());
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('Testes passam.')).toBeInTheDocument();
+    expect(screen.getByText('Editou a.ts')).toBeInTheDocument();
+    expect(api.openPR).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir PR em rascunho' }));
+    expect(api.openPR).toHaveBeenCalledWith(22);
+  });
+
+  it('dá para mandar só as sugestões aceitas, ou escrever o que mudar', async () => {
+    api.state.mockResolvedValue(reviewed());
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar 1 ajuste para o Dev' }));
+    expect(api.adjust).toHaveBeenLastCalledWith(22, undefined);
+    await userEvent.click(screen.getByRole('button', { name: 'Pedir ajuste' }));
+    await userEvent.type(screen.getByLabelText('O que o Dev deve mudar'), 'mensagem genérica');
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar para o Dev' }));
+    expect(api.adjust).toHaveBeenLastCalledWith(22, 'mensagem genérica');
+  });
+
+  it('enquanto o Dev ajusta, a revisão antiga não aparece', async () => {
+    const s = reviewed();
+    s.runs[22] = { ...s.runs[22]!, phase: 'build', status: 'working', role: 'dv' };
+    api.state.mockResolvedValue(s);
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('Editou a.ts')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Abrir PR em rascunho' })).not.toBeInTheDocument();
   });
 });
 
-describe('As 4 portas dentro de uma issue', () => {
-  it.each([['plano', 'Planos'], ['andamento', 'Construção'], ['previa', 'Prévias']])('em %s, as portas continuam no topo e dá para voltar', async (aba, marcada) => {
+describe('As 3 portas dentro de uma issue', () => {
+  it.each([['plano', 'Planos'], ['andamento', 'Construção']])('em %s, as portas continuam no topo e dá para voltar', async (aba, marcada) => {
     api.overview.mockResolvedValue(fakeOverview({ running: [{ issue: 22, phase: 'plan', status: 'working', role: 'tl', note: '', log: [], updatedAt: '' }] }));
     api.state.mockResolvedValue(fakeState({ runs: { 22: { issue: 22, phase: 'build', status: 'working', role: 'dv', note: '', log: [], updatedAt: '' } } }));
     renderAt(`/issue/22?aba=${aba}`, '/issue/:n', <IssuePage />);
     const doors = within(await screen.findByRole('navigation', { name: 'Etapas' }));
-    expect(await doors.findByRole('link', { name: 'Refinar · 1 PO' })).toHaveAttribute('href', '/refinar/40');
-    expect(doors.getByRole('link', { name: 'Priorizar · 0 Scrum' })).toHaveAttribute('href', '/priorizar');
+    expect(await doors.findByRole('link', { name: 'Backlog · 1 PO' })).toHaveAttribute('href', '/backlog/40');
     await waitFor(() => expect(doors.getByRole('link', { name: new RegExp(marcada) })).toHaveClass('active'));
     expect(screen.queryByRole('navigation', { name: 'Partes desta issue' })).not.toBeInTheDocument();
   });
@@ -502,7 +669,7 @@ describe('As 4 portas dentro de uma issue', () => {
       plans: { 22: { issue: 22, status: 'approved', summary: 'Buscar menos dados.', steps: [{ title: 'a', detail: '' }], questions: [], filesRead: 1, answers: {}, updatedAt: '' } },
       runs: { 22: { issue: 22, phase: 'done', status: 'idle', role: 'qa', note: '', log: [{ at: '2026-12-24T10:00:00Z', role: 'dv', text: 'Editou a.ts' }], updatedAt: '' } },
     }));
-    renderAt('/issue/22?aba=previa', '/issue/:n', <IssuePage />);
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
     await userEvent.click(await screen.findByRole('link', { name: '1. Plano' }));
     expect(screen.getByText('Buscar menos dados.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: '2. Construção' }));
@@ -529,26 +696,25 @@ describe('As 4 portas dentro de uma issue', () => {
   });
 });
 
-describe('Construção · a etapa do Dev', () => {
+describe('Construção · o Dev e o QA', () => {
   const run = { phase: 'build' as const, role: 'dv' as const, note: 'Editou a.ts', log: [], updatedAt: '' };
 
-  it('as abas mostram as 5 etapas, com quem cuida de cada uma', async () => {
-    renderAt('/construcao', '/construcao', <ListaPage door="dv" />);
+  it('as abas mostram as 3 etapas, com quem cuida de cada uma', async () => {
+    renderAt('/construcao', '/construcao', <ListaPage door={3} />);
     const tabs = within(await screen.findByRole('navigation', { name: 'Etapas' }));
-    expect(await tabs.findByRole('link', { name: 'Construção · 1 Dev' })).toHaveClass('active');
-    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Refinar · 1 PO', 'Priorizar · 0 Scrum', 'Planos · 0 Tech Lead', 'Construção · 1 Dev', 'Prévias · 2 QA']);
+    expect(await tabs.findByRole('link', { name: 'Construção · 2 Dev' })).toHaveClass('active');
+    expect(tabs.getAllByRole('link').map(l => l.textContent)).toEqual(['Backlog · 1 PO', 'Planos · 0 Tech Lead', 'Construção · 2 Dev']);
   });
 
-  it('separa o que deu erro, o que está em construção e o que já foi para o QA', async () => {
+  it('separa o que deu erro do que está com o Dev ou com o QA', async () => {
     api.state.mockResolvedValue(fakeState({ runs: {
       22: { ...run, issue: 22, status: 'working' }, 23: { ...run, issue: 23, status: 'error' }, 40: { ...run, issue: 40, role: 'qa', phase: 'review', status: 'working' },
     } }));
-    renderAt('/construcao', '/construcao', <ListaPage door="dv" />);
-    expect(await screen.findByText('O Dev parou em 1 issue')).toBeInTheDocument();
-    const group = (name: string) => within(screen.getByRole('heading', { name }).closest('section')!).getByRole('link');
-    expect(group('Precisam de você')).toHaveAttribute('href', '/issue/23?aba=andamento');
-    expect(group('Em construção')).toHaveAttribute('href', '/issue/22?aba=andamento');
-    expect(group('Já com o QA')).toHaveAttribute('href', '/issue/40?aba=andamento');
+    renderAt('/construcao', '/construcao', <ListaPage door={3} />);
+    expect(await screen.findByText('1 issue precisa de você')).toBeInTheDocument();
+    const group = (name: string) => within(screen.getByRole('heading', { name }).closest('section')!).getAllByRole('link').map(l => l.getAttribute('href'));
+    expect(group('Precisam de você')).toEqual(['/issue/23?aba=andamento']);
+    expect(group('Em construção')).toEqual(['/issue/22?aba=andamento', '/issue/40?aba=andamento']);
   });
 });
 
@@ -565,21 +731,21 @@ describe('Issue parada com erro', () => {
 describe('Diário', () => {
   it('filtra por porta e mostra o seu motivo', async () => {
     api.state.mockResolvedValue(fakeState({ decisions: [
-      { id: '1', at: '2026-12-24T10:00:00Z', issue: 40, door: 1, title: 'Formato de 24 h?', choice: 'Seguir o sistema', outcome: 'different', reason: 'uso 12 h' },
-      { id: '2', at: '2026-12-24T10:05:00Z', issue: null, door: 2, title: 'Semana', choice: '#22', outcome: 'accepted' },
+      { id: '1', at: '2026-12-24T10:00:00Z', issue: 40, door: 2, title: 'Formato de 24 h?', choice: 'Seguir o sistema', outcome: 'different', reason: 'uso 12 h' },
+      { id: '2', at: '2026-12-24T10:05:00Z', issue: null, door: 1, title: 'Semana', choice: '#22', outcome: 'accepted' },
     ] }));
     renderAt('/diario', '/diario', <DiarioPage />);
     expect(await screen.findByText('Seu motivo: “uso 12 h”')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Priorizar · 1' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Backlog · 1' }));
     expect(screen.queryByText('Formato de 24 h?')).not.toBeInTheDocument();
     expect(screen.getByText('Semana')).toBeInTheDocument();
   });
 });
 
 describe('Consumo', () => {
-  const use = (id: string, at: Date, issue: number | null, role: 'po' | 'sm' | 'dv', costUsd: number) => ({ id, at: at.toISOString(), issue, role, costUsd, inputTokens: 1000, outputTokens: 100 });
+  const use = (id: string, at: Date, issue: number | null, role: 'po' | 'dv', costUsd: number) => ({ id, at: at.toISOString(), issue, role, costUsd, inputTokens: 1000, outputTokens: 100 });
   const old = new Date(Date.now() - 30 * 86_400_000);
-  const usage = [use('0', old, 22, 'po', 4), use('1', new Date(), 22, 'dv', 1.5), use('2', new Date(), 40, 'po', 0.25), use('3', new Date(), null, 'sm', 0.05)];
+  const usage = [use('0', old, 22, 'po', 4), use('1', new Date(), 22, 'dv', 1.5), use('2', new Date(), 40, 'po', 0.25), use('3', new Date(), null, 'po', 0.05)];
 
   it('o topo soma todas as tarefas de hoje e mostra quanto foi de cada uma', async () => {
     api.state.mockResolvedValue(fakeState({ usage }));
@@ -589,7 +755,7 @@ describe('Consumo', () => {
     await userEvent.click(top);
     expect(screen.getByRole('button', { name: /^#22 · PUT de anexos.*1,50$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^#40 · Melhorar o campo de hora.*0,25$/ })).toBeInTheDocument();
-    expect(screen.getByText('Ordem do backlog (Scrum)')).toBeInTheDocument();
+    expect(screen.getByText('Ordem do backlog (PO)')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Semana/ }));
     expect(screen.getByText('Na semana, por tarefa')).toBeInTheDocument();
   });
@@ -600,7 +766,7 @@ describe('Consumo', () => {
     const panel = (await screen.findByRole('heading', { name: 'Consumo da #22' })).closest('section')!;
     expect(await within(panel).findByText('US$ 5,50')).toBeInTheDocument();
     expect(within(panel).getByText('Dev')).toBeInTheDocument();
-    expect(within(panel).queryByText('Scrum')).not.toBeInTheDocument();
+    expect(within(panel).getByText('US$ 4,00')).toBeInTheDocument(); // o PO, sem a ordem do backlog
   });
 
   it('sem nada contado, não finge que o gasto foi zero', async () => {

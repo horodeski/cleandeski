@@ -7,7 +7,7 @@ import { Button, ErrorNote } from '../../ui/kit';
 type Source = Pick<Proposal, 'issue' | 'answers' | 'followUps'>;
 
 /** Uma pergunta para a pessoa: o texto em cima e uma opção por linha. Cada opção pode virar uma issue separada. Com `locked`, só mostra o que foi escolhido. */
-export function Question({ door, source, q, locked = false, onAnswer }: { door: 1 | 3; source: Source; q: Q; locked?: boolean; onAnswer: (a: string) => void }) {
+export function Question({ door, source, q, locked = false, onAnswer }: { door: 1 | 2; source: Source; q: Q; locked?: boolean; onAnswer: (a: string) => void }) {
   return (
     <div className="q" role="group" aria-label={q.text}>
       <p>{q.text}</p>
@@ -16,7 +16,7 @@ export function Question({ door, source, q, locked = false, onAnswer }: { door: 
   );
 }
 
-function Option({ door, source, qid, text, recommended, locked, onPick }: { door: 1 | 3; source: Source; qid: string; text: string; recommended: boolean; locked: boolean; onPick: () => void }) {
+function Option({ door, source, qid, text, recommended, locked, onPick }: { door: 1 | 2; source: Source; qid: string; text: string; recommended: boolean; locked: boolean; onPick: () => void }) {
   const create = useAction(api.createIssue);
   const [title, setTitle] = useState<string | null>(null);
   const moved = source.followUps?.find(f => f.qid === qid && f.option === text);

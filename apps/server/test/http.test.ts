@@ -3,30 +3,39 @@ import { setup } from './helpers';
 import { buildApp } from '../src/http/app';
 
 describe('API', () => {
-  it('GET /api/overview devolve as 4 portas', async () => {
+  it('GET /api/overview devolve as 3 portas', async () => {
     const { company, bus } = await setup();
     const app = buildApp(company, bus);
     const res = await app.inject({ method: 'GET', url: '/api/overview' });
     expect(res.statusCode).toBe(200);
-    expect(res.json().doors).toHaveLength(4);
+    expect(res.json().doors).toHaveLength(3);
     expect(res.json().agents).toBe('mock');
   });
 
   it('mudar só as vagas não mexe nos outros ajustes', async () => {
     const { company, bus } = await setup();
-    company.updateSettings({ goals: ['Performance'], maxSuggestionsPerWeek: 7 });
+    company.updateSettings({ goals: ['Performance'] });
     const res = await buildApp(company, bus).inject({ method: 'PUT', url: '/api/settings', payload: { capacity: 1 } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ capacity: 1, goals: ['Performance'], maxSuggestionsPerWeek: 7 });
+    expect(res.json()).toMatchObject({ capacity: 1, goals: ['Performance'] });
   });
 
-  it('refinar responde 202 e o trabalho segue em segundo plano', async () => {
+  it('mandar a fila responde 202 e o trabalho segue em segundo plano', async () => {
     const { company, bus } = await setup();
     const app = buildApp(company, bus);
-    const res = await app.inject({ method: 'POST', url: '/api/refine', payload: { issue: 40 } });
+    const res = await app.inject({ method: 'POST', url: '/api/week', payload: { issues: [40] } });
     expect(res.statusCode).toBe(202);
     await company.idle();
     expect(company.state.proposals[40]!.status).toBe('pending');
+  });
+
+  it('cria uma tarefa só com o título, e recusa título vazio', async () => {
+    const { company, bus } = await setup();
+    const app = buildApp(company, bus);
+    const res = await app.inject({ method: 'POST', url: '/api/tasks', payload: { title: ' Calculadora ' } });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ title: 'Calculadora', body: '' });
+    expect((await app.inject({ method: 'POST', url: '/api/tasks', payload: { title: ' ' } })).statusCode).toBe(400);
   });
 
   it('409 com uma mensagem clara quando a ação não cabe agora', async () => {

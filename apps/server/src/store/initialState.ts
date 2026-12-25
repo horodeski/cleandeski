@@ -1,15 +1,14 @@
-import type { State } from '@cleandeski/shared';
+import { STATE_VERSION, type State } from '@cleandeski/shared';
 
 export function initialState(repo: string, repoPath: string): State {
   return {
+    version: STATE_VERSION,
     settings: {
       repo, repoPath,
       goals: ['Praticar testes E2E', 'Acessibilidade'],
       capacity: 4,
-      maxSuggestionsPerWeek: 3,
       roles: {
         po: { enabled: true, model: 'big' },
-        sm: { enabled: true, model: 'fast' },
         tl: { enabled: true, model: 'big' },
         dv: { enabled: true, model: 'fast' },
         qa: { enabled: true, model: 'big' },
@@ -17,7 +16,7 @@ export function initialState(repo: string, repoPath: string): State {
     },
     issues: [],
     proposals: {},
-    backlog: { order: [], reasons: {}, goals: {}, suggestion: null, week: [] },
+    backlog: { order: [], reasons: {}, goals: {}, sizes: {}, ordering: 'idle', suggestion: null, week: [] },
     plans: {},
     runs: {},
     reviews: {},

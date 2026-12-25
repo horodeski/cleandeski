@@ -2,7 +2,7 @@
   "name": "cleandeski",
   "private": true,
   "version": "0.1.0",
-  "description": "Uma mini empresa de agentes para quem trabalha sozinha: PO, Scrum, Tech Lead, Dev e QA, com você decidindo em 4 portas.",
+  "description": "Uma mini empresa de agentes para quem trabalha sozinha: PO, Tech Lead, Dev e QA, com você decidindo em 3 portas.",
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
     "dev": "npm run dev --workspace @cleandeski/server & npm run dev --workspace @cleandeski/web",

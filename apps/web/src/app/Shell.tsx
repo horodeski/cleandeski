@@ -6,6 +6,7 @@ import { Icon } from '../ui/icons';
 import { Avatar, Button, Kbd, Pill } from '../ui/kit';
 import { Popover } from '../ui/Popover';
 import { clock, useFocus } from '../lib/focus';
+import { useHotkeys } from '../lib/useHotkeys';
 import { useAvisos, type Aviso } from '../lib/avisos';
 import { UsageMenu } from '../features/consumo/UsageMenu';
 import { useTour } from '../features/tour/TourProvider';
@@ -13,25 +14,23 @@ import { useTour } from '../features/tour/TourProvider';
 const RAIL = [
   { to: '/', icon: 'flow', label: 'Mesa', end: true },
   { to: '/diario', icon: 'book', label: 'Diário' },
-  { to: '/priorizar', icon: 'bars', label: 'Backlog' },
+  { to: '/backlog', icon: 'bars', label: 'Backlog' },
 ];
 
-/** Para onde cada porta leva. Planos e Prévias abrem a lista; o detalhe fica a um clique dela. */
+/** Para onde cada porta leva. Planos e Construção abrem a lista; o detalhe fica a um clique dela. */
 export function doorHref(n: number, firstIssue?: number) {
-  if (n === 1) return firstIssue ? `/refinar/${firstIssue}` : '/refinar';
-  return n === 2 ? '/priorizar' : n === 3 ? '/planos' : '/previas';
+  if (n === 1) return firstIssue ? `/backlog/${firstIssue}` : '/backlog';
+  return n === 2 ? '/planos' : '/construcao';
 }
 
-/** Uma etapa do topo: uma das 4 portas, ou o Dev, que não tem porta. */
-export type Stage = 1 | 2 | 3 | 'dv' | 4;
+/** As etapas do topo: uma por porta. O Dev e o QA dividem a Construção. */
+export type Stage = 1 | 2 | 3;
 export const STAGES: { id: Stage; label: string; icon: string; role: RoleId }[] = [
-  { id: 1, label: 'Refinar', icon: 'sparkle', role: 'po' },
-  { id: 2, label: 'Priorizar', icon: 'list', role: 'sm' },
-  { id: 3, label: 'Planos', icon: 'check', role: 'tl' },
-  { id: 'dv', label: 'Construção', icon: 'branch', role: 'dv' },
-  { id: 4, label: 'Prévias', icon: 'eye', role: 'qa' },
+  { id: 1, label: 'Backlog', icon: 'list', role: 'po' },
+  { id: 2, label: 'Planos', icon: 'check', role: 'tl' },
+  { id: 3, label: 'Construção', icon: 'branch', role: 'dv' },
 ];
-export const stageCrumb = (id: Stage) => `${id === 'dv' ? 'Dev' : `Porta ${id}`} · ${STAGES.find(x => x.id === id)!.label}`;
+export const stageCrumb = (id: Stage) => `Porta ${id} · ${STAGES.find(x => x.id === id)!.label}`;
 
 export function DoorTabs({ active }: { active?: Stage }) {
   const { data } = useOverview();
@@ -39,8 +38,7 @@ export function DoorTabs({ active }: { active?: Stage }) {
     <nav aria-label="Etapas" data-tour="door-tabs">
       {STAGES.map(({ id, label, icon, role }) => {
         const d = data?.doors.find(x => x.n === id);
-        const count = id === 'dv' ? data?.running.filter(r => r.role === 'dv').length : d?.count;
-        return <Link key={id} to={id === 'dv' ? '/construcao' : doorHref(id, d?.items[0]?.issue)} className={active === id ? 'active' : ''}><Icon name={icon} size={14} /><span>{label} · {count ?? 0}</span> <span className="faint">{ROLE_INFO[role].name}</span></Link>;
+        return <Link key={id} to={doorHref(id, d?.items[0]?.issue)} className={active === id ? 'active' : ''}><Icon name={icon} size={14} /><span>{label} · {d?.count ?? 0}</span> <span className="faint">{ROLE_INFO[role].name}</span></Link>;
       })}
     </nav>
   );
@@ -87,6 +85,9 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
   const tour = useTour();
   const nav = useNavigate();
   const { focus, running, toggle } = useFocus();
+  // Sem tarefa não há fluxo: criar uma fica à mão em toda tela.
+  const newTask = () => nav('/backlog?nova=1');
+  useHotkeys({ n: newTask });
   const focusLabel = running ? `Pausar o foco · ${clock(focus.left)}` : 'Ligar o foco';
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
   return (
@@ -117,6 +118,7 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
             <span className="spacer" />
             <UsageMenu />
             <Bell />
+            <Button primary icon="plus" data-tour="nova-tarefa" title="Atalho: N" onClick={newTask}>Nova tarefa</Button>
           </header>
           {(tabs || right) && <div className="tabs">{tabs}<span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>{right}</span></div>}
           <div className="content">{children}</div>

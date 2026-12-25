@@ -1,4 +1,3 @@
-import { Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ROLE_INFO, type RoleId, type RunState } from '@cleandeski/shared';
 import { api } from '../../api/client';
@@ -8,11 +7,11 @@ import { FocusPill } from '../../app/FocusPill';
 import { Avatar, Button, Chip, Empty, ErrorNote, Hero, Kbd, KVs, Panel, Pill, Well } from '../../ui/kit';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { useFocus } from '../../lib/focus';
-import { dayMonth, needsRefining, mondayOf, plural } from '../../lib/format';
+import { dayMonth, mondayOf, plural } from '../../lib/format';
 import { DevCard } from './DevCard';
 import { roleNow, runLabel } from './now';
 
-/** A Mesa: tudo que espera você, em 4 portas iguais. */
+/** A Mesa: tudo que espera você, em 3 portas iguais. */
 export function PortasPage() {
   const { data: o, isLoading } = useOverview();
   const { data: s } = useAppState();
@@ -22,16 +21,14 @@ export function PortasPage() {
   const open = (i: number) => { const d = doors[i]; if (d) nav(doorHref(d.n, d.items[0]?.issue)); };
   const ronda = () => { const i = doors.findIndex(d => d.count > 0); if (i >= 0) open(i); };
   const focus = useFocus();
-  useHotkeys({ '1': () => open(0), '2': () => open(1), '3': () => open(2), '4': () => open(3), r: ronda, f: focus.toggle });
+  useHotkeys({ '1': () => open(0), '2': () => open(1), '3': () => open(2), r: ronda, f: focus.toggle });
 
   const title = (n: number) => s?.issues.find(i => i.number === n)?.title ?? `#${n}`;
 
   // Com a porta vazia, ela mostra o que já foi lido e dá para começar.
   const issues = s?.issues ?? [];
-  const shallow = issues.filter(i => needsRefining(i, s?.proposals[i.number])).length;
   const start: Record<number, { title: string; sub: string } | undefined> = {
-    1: shallow ? { title: plural(shallow, 'issue rasa', 'issues rasas'), sub: 'peça ao PO para refinar' } : undefined,
-    2: issues.length ? { title: `${plural(issues.length, 'issue', 'issues')} no backlog`, sub: 'peça ao Scrum para ordenar' } : undefined,
+    1: issues.length ? { title: `${plural(issues.length, 'issue', 'issues')} no backlog`, sub: 'escolha o que entra na fila' } : undefined,
   };
 
   const monday = mondayOf(new Date());
@@ -45,25 +42,22 @@ export function PortasPage() {
         <Hero
           tour="mesa-hero"
           title={isLoading ? 'Carregando…' : total ? `${plural(total, 'coisa espera', 'coisas esperam')} você, em ${doors.filter(d => d.count).length} ${doors.filter(d => d.count).length === 1 ? 'porta' : 'portas'}` : 'Nada espera você agora'}
-          sub={!total && issues.length ? `${plural(issues.length, 'issue lida', 'issues lidas')} do GitHub. Para começar, peça ao PO para refinar ou ao Scrum para ordenar.` : 'Cada porta é um tipo de decisão. Dentro dela, tudo é do mesmo jeito: ler, decidir, seguir.'}
-          right={<span data-tour="ronda"><Button primary icon="bolt" onClick={ronda} disabled={!total}>Começar a ronda</Button></span>}
+          sub={!total && issues.length ? `${plural(issues.length, 'issue lida', 'issues lidas')} do GitHub. Para começar, escolha na porta 1 o que entra na fila.` : 'Cada porta é um tipo de decisão. Dentro dela, tudo é do mesmo jeito: ler, decidir, seguir.'}
+          right={<span data-tour="ronda"><Button icon="bolt" onClick={ronda} disabled={!total}>Começar a ronda</Button></span>}
         />
         <div className="doors" data-tour="doors">
-          {doors.map((d, i) => (
-            <Fragment key={d.n}>
-            {d.role === 'qa' && <DevCard running={o?.running ?? []} title={title} />}
-            <div className={`door door-${d.role}`} data-testid={`porta-${d.n}`} data-tour={`porta-${d.n}`}>
+          {doors.map((d, i) => d.n === 3 ? <DevCard key={d.n} door={d} running={o?.running ?? []} title={title} onOpen={() => open(i)} /> : (
+            <div key={d.n} className={`door door-${d.role}`} data-testid={`porta-${d.n}`} data-tour={`porta-${d.n}`}>
               <header className="door-h"><Avatar role={d.role} size={29} /><h2>{ROLE_INFO[d.role].name}</h2><Kbd>{d.n}</Kbd></header>
               <div className="door-b">
                 <span className="count"><b style={{ color: d.count ? '#fbbf24' : 'var(--t3)' }}>{d.count}</b><span>{d.title}</span></span>
-                <Well>{d.items[0] ? <div className="item"><span>{d.n === 2 ? '' : `#${d.items[0].issue} · `}{d.items[0].title}</span><span>{d.items[0].sub}</span></div> : start[d.n] ? <div className="item"><span>{start[d.n]!.title}</span><span>{start[d.n]!.sub}</span></div> : <div className="empty">Nada esperando.</div>}</Well>
-                <Button primary={d.count > 0} disabled={!d.count && !start[d.n] && d.n !== 2} onClick={() => open(i)}>{['Refinar', 'Ver o backlog', 'Ver os planos', 'Ver as prévias'][i]}</Button>
+                <Well>{d.items[0] ? <div className="item"><span>{d.items[0].issue ? `#${d.items[0].issue} · ` : ''}{d.items[0].title}</span><span>{d.items[0].sub}</span></div> : start[d.n] ? <div className="item"><span>{start[d.n]!.title}</span><span>{start[d.n]!.sub}</span></div> : <div className="empty">Nada esperando.</div>}</Well>
+                <Button primary={d.count > 0} disabled={!d.count && !start[d.n] && d.n !== 1} onClick={() => open(i)}>{d.n === 1 ? 'Ver o backlog' : 'Ver os planos'}</Button>
               </div>
             </div>
-            </Fragment>
           ))}
         </div>
-        <div className="hint" data-tour="atalhos"><span><Kbd>1</Kbd>–<Kbd>4</Kbd> abre cada porta</span><span><Kbd>R</Kbd> faz a ronda pelas 4</span><span><Kbd>F</Kbd> liga o foco</span><span className="right">Só erro interrompe o foco. O resto espera nas portas.</span></div>
+        <div className="hint" data-tour="atalhos"><span><Kbd>1</Kbd>–<Kbd>3</Kbd> abre cada porta</span><span><Kbd>R</Kbd> faz a ronda pelas 3</span><span><Kbd>N</Kbd> nova tarefa</span><span><Kbd>F</Kbd> liga o foco</span><span className="right">Só erro interrompe o foco. O resto espera nas portas.</span></div>
         <Panel tour="running" title="Andando sozinho" icon="flow" actions={o ? plural(o.running.length, 'issue', 'issues') : ''}>
           <Well>
             {!o?.running.length && <Empty>Nenhum agente trabalhando agora.</Empty>}

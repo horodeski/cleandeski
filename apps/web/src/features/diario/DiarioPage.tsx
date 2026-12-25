@@ -8,7 +8,7 @@ const OUTCOME = {
   followed: ['seguiu a recomendação', 'g'], different: ['diferente da recomendação', 'a'], accepted: ['aceitou', 'g'],
   rejected: ['recusou', 'n'], adjusted: ['ajustou', 'b'],
 } as const;
-const DOORS = ['Refinar', 'Priorizar', 'Plano', 'Prévia'];
+const DOORS = ['Backlog', 'Plano', 'Construção'];
 
 /** O porquê de cada escolha sua, por issue e por porta. */
 export function DiarioPage() {
@@ -21,7 +21,7 @@ export function DiarioPage() {
     <Shell crumbs={['Diário de decisões']}>
       <div className="col">
         <Hero title="Diário de decisões" sub="O que o time perguntou, o que você escolheu e por quê. Vai junto na descrição do PR." />
-        <div className="actions">{[null, 1, 2, 3, 4].map(d => <button key={String(d)} className={`btn sm ${door === d ? 'on' : ''}`} aria-pressed={door === d} onClick={() => setDoor(d)}>{d ? `${DOORS[d - 1]} · ${all.filter(x => x.door === d).length}` : `Tudo · ${all.length}`}</button>)}</div>
+        <div className="actions">{[null, 1, 2, 3].map(d => <button key={String(d)} className={`btn sm ${door === d ? 'on' : ''}`} aria-pressed={door === d} onClick={() => setDoor(d)}>{d ? `${DOORS[d - 1]} · ${all.filter(x => x.door === d).length}` : `Tudo · ${all.length}`}</button>)}</div>
         <Panel title="Decisões" icon="book">
           <Well>
             {!list.length ? <Empty>Nenhuma decisão ainda. Elas aparecem aqui quando você decide numa porta.</Empty> : (

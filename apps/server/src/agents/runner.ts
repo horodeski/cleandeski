@@ -5,7 +5,7 @@ import type { RoleId, Usage } from '@cleandeski/shared';
 export type Spent = Pick<Usage, 'costUsd' | 'inputTokens' | 'outputTokens'>;
 
 /**
- * read: só lê o código (PO, Scrum, Tech Lead)
+ * read: só lê o código (PO, Tech Lead)
  * write: edita arquivos e roda testes numa branch (Dev)
  * test: lê e roda testes, sem editar (QA)
  */

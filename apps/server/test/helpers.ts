@@ -18,6 +18,13 @@ export async function setup() {
   return { bus, store, github, git, runner, company };
 }
 
+/** Põe as issues na fila e aceita o refinamento do PO: elas chegam na porta 2 com o plano pronto. */
+export async function toPlan(company: Company, ...issues: number[]) {
+  company.setWeek(issues); await company.idle();
+  for (const n of issues) await company.acceptProposal(n);
+  await company.idle();
+}
+
 /** Responde todas as perguntas com a opção recomendada. */
 export function answerAll(company: Company, kind: 'proposal' | 'plan', n: number) {
   const s = company.state;

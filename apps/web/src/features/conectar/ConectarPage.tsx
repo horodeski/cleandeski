@@ -10,7 +10,6 @@ export function ConectarPage() {
   const { data: o } = useOverview();
   const { data: s } = useAppState();
   const sync = useAction(api.sync);
-  const refine = useAction(api.refine);
   const nav = useNavigate();
   const issues = s?.issues ?? [];
   const shallow = issues.filter(i => isShallow(i.body)).length;
@@ -18,7 +17,7 @@ export function ConectarPage() {
     <Shell crumbs={['Projeto', 'Conectar']}>
       <div className="col">
         <Panel title="Conectar um projeto" icon="branch">
-          <ErrorNote error={sync.error ?? refine.error} />
+          <ErrorNote error={sync.error} />
           <KVs rows={[
             ['Repositório', <Chip key="r">{o?.repo ?? '—'}</Chip>],
             ['Agentes', o?.agents === 'claude' ? <Pill key="a" tone="g">o seu Claude</Pill> : <Pill key="a" tone="a">modo de exemplo</Pill>],
@@ -33,7 +32,7 @@ export function ConectarPage() {
           <div className="actions">
             <span className="grow">Nada muda no repositório sem o seu ok. PRs sempre em rascunho.</span>
             <Button icon="refresh" onClick={() => sync.mutate([])} disabled={sync.isPending}>{o?.syncedAt ? 'Ler de novo' : 'Ler as issues'}</Button>
-            <Button primary icon="sparkle" disabled={!shallow || refine.isPending} onClick={() => refine.mutate([undefined], { onSuccess: () => nav('/refinar') })}>Refinar as rasas</Button>
+            <Button primary icon="list" disabled={!issues.length} onClick={() => nav('/backlog')}>Ver o backlog</Button>
           </div>
         </Panel>
         <Panel title="Como ligar o seu Claude" icon="gear">

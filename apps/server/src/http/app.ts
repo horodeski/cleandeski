@@ -44,39 +44,38 @@ export function buildApp(company: Company, bus: EventBus) {
   app.post('/api/runs/:n/retry', async (req, reply) => { company.retry(N.parse(req.params).n); return ok(reply, { ok: true }, 202); });
 
   app.post('/api/issues', async (req, reply) => {
-    const b = z.object({ door: z.union([z.literal(1), z.literal(3)]), from: z.number().int(), qid: z.string(), option: z.string(), title: z.string().trim().min(3).max(200) }).parse(req.body);
+    const b = z.object({ door: z.union([z.literal(1), z.literal(2)]), from: z.number().int(), qid: z.string(), option: z.string(), title: z.string().trim().min(3).max(200) }).parse(req.body);
     return ok(reply, await company.createFollowUp(b.door, b.from, b.qid, b.option, b.title), 201);
   });
 
-  // porta 1
-  app.post('/api/refine', async (req, reply) => ok(reply, { started: company.refine(z.object({ issue: z.number().int().optional() }).parse(req.body ?? {}).issue) }, 202));
-  app.post('/api/proposals/:n/answer', async (req, reply) => { const { qid, answer } = Answer.parse(req.body); company.answerProposal(N.parse(req.params).n, qid, answer); return ok(reply); });
-  app.post('/api/proposals/:n/accept', async (req, reply) => { await company.acceptProposal(N.parse(req.params).n, z.object({ title: z.string().optional(), criteria: z.array(z.string()).optional() }).parse(req.body ?? {})); return ok(reply); });
-  app.post('/api/proposals/:n/discard', async (req, reply) => { company.discardProposal(N.parse(req.params).n, z.object({ reason: z.string().optional() }).parse(req.body ?? {}).reason); return ok(reply); });
+  app.post('/api/tasks', async (req, reply) => {
+    const b = z.object({ title: z.string().trim().min(3, 'Escreva um título com pelo menos 3 letras.').max(200), body: z.string().trim().max(20_000).default('') }).parse(req.body);
+    return ok(reply, await company.createTask(b.title, b.body), 201);
+  });
 
-  // porta 2
+  // porta 1: a ordem
   app.post('/api/backlog/prioritize', async (_req, reply) => { company.prioritize(); return ok(reply, { started: true }, 202); });
   app.post('/api/backlog/suggestion', async (req, reply) => { const b = z.object({ accept: z.boolean(), reason: z.string().optional() }).parse(req.body); company.decideSuggestion(b.accept, b.reason); return ok(reply); });
   app.put('/api/backlog/order', async (req, reply) => { company.reorder(z.object({ order: z.array(z.number().int()) }).parse(req.body).order); return ok(reply); });
   app.post('/api/week', async (req, reply) => { company.setWeek(z.object({ issues: z.array(z.number().int()) }).parse(req.body).issues); return ok(reply, { ok: true }, 202); });
 
-  // porta 3
+  // porta 1: refinar
+  app.post('/api/proposals/:n/answer', async (req, reply) => { const { qid, answer } = Answer.parse(req.body); company.answerProposal(N.parse(req.params).n, qid, answer); return ok(reply); });
+  app.post('/api/proposals/:n/accept', async (req, reply) => { await company.acceptProposal(N.parse(req.params).n, z.object({ title: z.string().optional(), criteria: z.array(z.string()).optional() }).parse(req.body ?? {})); return ok(reply); });
+  app.post('/api/proposals/:n/return', async (req, reply) => { company.returnToBacklog(N.parse(req.params).n, z.object({ reason: z.string().optional() }).parse(req.body ?? {}).reason); return ok(reply); });
+
+  // porta 2
   app.post('/api/plans/:n/answer', async (req, reply) => { const { qid, answer } = Answer.parse(req.body); company.answerPlan(N.parse(req.params).n, qid, answer); return ok(reply); });
   app.post('/api/plans/:n/approve', async (req, reply) => { company.approvePlan(N.parse(req.params).n); return ok(reply, { ok: true }, 202); });
   app.post('/api/plans/:n/changes', async (req, reply) => { company.requestPlanChanges(N.parse(req.params).n, z.object({ feedback: z.string().min(3) }).parse(req.body).feedback); return ok(reply, { ok: true }, 202); });
 
-  // porta 4
+  // porta 3
   app.post('/api/reviews/:n/suggestions/:i', async (req, reply) => {
     const { n, i } = z.object({ n: z.coerce.number().int(), i: z.coerce.number().int() }).parse(req.params);
     const b = z.object({ decision: z.enum(['accepted', 'rejected']), reason: z.string().optional() }).parse(req.body);
     company.decideReviewSuggestion(n, i, b.decision, b.reason); return ok(reply);
   });
-  app.post('/api/reviews/:n/checks/:id', async (req, reply) => {
-    const { n, id } = z.object({ n: z.coerce.number().int(), id: z.string() }).parse(req.params);
-    const b = z.object({ result: z.enum(['pass', 'fail']), note: z.string().optional() }).parse(req.body);
-    company.setCheck(n, id, b.result, b.note); return ok(reply);
-  });
-  app.post('/api/reviews/:n/adjust', async (req, reply) => { company.sendAdjustments(N.parse(req.params).n); return ok(reply, { ok: true }, 202); });
+  app.post('/api/reviews/:n/adjust', async (req, reply) => { company.sendAdjustments(N.parse(req.params).n, z.object({ feedback: z.string().trim().min(3).optional() }).parse(req.body ?? {}).feedback); return ok(reply, { ok: true }, 202); });
   app.post('/api/reviews/:n/pr', async req => ({ url: await company.openPR(N.parse(req.params).n) }));
 
   return app;

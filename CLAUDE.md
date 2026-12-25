@@ -1,6 +1,6 @@
 # cleandeski
 
-Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do GitHub (PO, Scrum, Tech Lead, Dev e QA), e a pessoa decide em 4 portas: Refinar, Priorizar, Aprovar o plano e Testar a prévia. Interface e textos em português do Brasil.
+Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do GitHub (PO, Tech Lead, Dev e QA), e a pessoa decide em 3 portas: Backlog, Aprovar o plano e Construção (a revisão do QA e o PR). Interface e textos em português do Brasil.
 
 ## Comandos
 
@@ -15,7 +15,7 @@ Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do 
 - `packages/shared/src/schemas.ts`: todos os tipos em zod. O mesmo schema valida o JSON que o Claude devolve (`ProposalDraft`, `RankDraft`, `PlanDraft`, `BuildDraft`, `ReviewDraft`) e o estado que a tela usa. Para mudar um formato, comece aqui.
 - `apps/server` (Fastify):
   - `services/company.ts`: os casos de uso. Cada ação da pessoa chama `decide()` (diário). Cada trabalho de agente roda em `background()`, e o Tech Lead, o Dev e o QA passam por `atDesk()`: cada issue tem a sua pasta (`git worktree`), e várias andam em paralelo.
-  - `services/overview.ts`: calcula as 4 portas a partir do estado. É uma função pura.
+  - `services/overview.ts`: calcula as 3 portas a partir do estado. É uma função pura.
   - `agents/`: `AgentRunner` com `ClaudeRunner` (Claude Agent SDK, `outputFormat: json_schema`) e `MockRunner`. Os prompts de cada papel ficam em `prompts.ts`. O que cada papel pode rodar está em `bashPolicy`.
   - `github/` e `git/`: implementações reais e em memória (`MemoryGitHub`, `MemoryGit`) para testes.
   - `http/app.ts`: rotas, validação com zod e SSE em `/api/events`.
@@ -28,6 +28,7 @@ Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do 
 
 ## Regras do projeto
 
+- **O Backlog é uma porta só, com dois momentos do PO.** Priorizar vem antes de refinar: ordenar (`prioritize()`, sem ler o código, sempre no modelo rápido) e refinar. Ele só refina uma issue rasa que entrou na fila (`start()` em `company.ts`). A que já está clara, ou já foi refinada, vai direto para o Tech Lead. Criar uma tarefa não chama nenhum agente. A tela sempre diz de quem é a ordem (`OrdemDoPO.tsx`) e marca o que a pessoa mudou.
 - **A decisão é sempre da pessoa.** Nenhum fluxo novo pode fazer push, mesclar ou fechar issue sem uma ação dela numa porta. PRs são sempre em rascunho.
 - **Todo trabalho de agente passa por `ask()`** em `company.ts`: é ele que guarda o consumo em `state.usage`, na issue ou no backlog (`null`). O topo da tela soma todas as tarefas; o painel da issue mostra só ela.
 - **Ninguém mexe no clone da pessoa.** Os agentes que trabalham numa issue recebem `cwd` com a pasta dela, e `toolPolicy` recusa edição fora dali.
@@ -40,6 +41,6 @@ Um app para uma dev que trabalha sozinha. Cinco agentes trabalham nas issues do 
 
 ## Limites conhecidos (próximos passos possíveis)
 
-- A prévia é local: não há deploy de preview.
+- Testar é local: não há deploy de preview. A tela de prévia e o checklist manual saíram até existirem testes com Playwright; a fase continua se chamando `preview` no estado.
 - O estado fica em `apps/server/data/state.json`.
 - O PO ainda não descobre tarefas novas a partir do código.

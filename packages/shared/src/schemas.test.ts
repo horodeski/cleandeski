@@ -28,8 +28,7 @@ describe('schemas', () => {
     expect(Object.keys(schema.properties)).toEqual(['order', 'highlight', 'weekNote']);
   });
 
-  it('cada papel com porta, menos o Dev', () => {
-    expect(ROLE_INFO.dv.door).toBeNull();
-    expect([ROLE_INFO.po, ROLE_INFO.sm, ROLE_INFO.tl, ROLE_INFO.qa].map(r => r.door)).toEqual([1, 2, 3, 4]);
+  it('cada papel tem a sua porta, e o Dev e o QA dividem a Construção', () => {
+    expect([ROLE_INFO.po, ROLE_INFO.tl, ROLE_INFO.dv, ROLE_INFO.qa].map(r => r.doors)).toEqual([[1], [2], [3], [3]]);
   });
 });

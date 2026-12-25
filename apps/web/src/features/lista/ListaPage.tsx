@@ -6,7 +6,7 @@ import { DoorTabs, Shell, stageCrumb } from '../../app/Shell';
 import { Avatar, Button, Empty, Hero, Panel, Pill, Well } from '../../ui/kit';
 import { plural } from '../../lib/format';
 
-interface Row { issue: number; sub: string; pill: ReactNode; aba: 'plano' | 'andamento' | 'previa' }
+interface Row { issue: number; sub: string; pill: ReactNode; aba: 'plano' | 'andamento' }
 interface Group { title: string; icon: string; rows: Row[] }
 
 /** Um agente está com a issue, ou parou com erro. O erro abre em Andamento, onde dá para tentar de novo. */
@@ -28,38 +28,31 @@ function planGroups(s: State): Group[] {
       return { issue: p.issue, aba: 'plano', sub: `${plural(p.steps.length, 'passo', 'passos')} · ${open ? `${plural(open, 'pergunta', 'perguntas')} para você` : 'pronto para aprovar'}`, pill: <Pill tone="a">É com você</Pill> };
     }) },
     { title: 'A caminho', icon: 'clock', rows: plans.filter(p => p.status === 'planning' || p.status === 'error').map(p => onTheWay(s, p.issue, 'plano')) },
-    { title: 'Já aprovados', icon: 'check', rows: plans.filter(p => p.status === 'approved' && s.runs[p.issue]?.phase !== 'done').map(p => ({ issue: p.issue, aba: 'plano', sub: s.runs[p.issue]?.phase === 'preview' ? 'A prévia espera você na porta 4' : 'Está com o Dev e o QA', pill: <Pill dot={false}>aprovado</Pill> })) },
+    { title: 'Já aprovados', icon: 'check', rows: plans.filter(p => p.status === 'approved' && s.runs[p.issue]?.phase !== 'done').map(p => ({ issue: p.issue, aba: 'plano', sub: s.runs[p.issue]?.phase === 'preview' ? 'O PR espera você na porta 3' : 'Está com o Dev e o QA', pill: <Pill dot={false}>aprovado</Pill> })) },
   ];
 }
 
 function buildGroups(s: State): Group[] {
   const runs = Object.values(s.runs);
-  const mine = runs.filter(r => r.role === 'dv');
+  const mine = runs.filter(r => r.phase === 'build' || r.phase === 'review');
+  const reviews = Object.values(s.reviews).filter(r => !r.prUrl && s.runs[r.issue]?.phase === 'preview');
   return [
-    { title: 'Precisam de você', icon: 'refresh', rows: mine.filter(r => r.status === 'error').map(r => onTheWay(s, r.issue, 'andamento')) },
-    { title: 'Em construção', icon: 'branch', rows: mine.filter(r => r.status === 'working').map(r => onTheWay(s, r.issue, 'andamento')) },
-    { title: 'Já com o QA', icon: 'check', rows: runs.filter(r => r.phase === 'review' || r.phase === 'preview').map(r => ({ issue: r.issue, aba: 'andamento', sub: r.phase === 'preview' ? 'A prévia espera você na porta 4' : 'O QA está com esta issue', pill: <Pill dot={false}>construída</Pill> })) },
-  ];
-}
-
-function previewGroups(s: State): Group[] {
-  const runs = Object.values(s.runs);
-  const reviews = Object.values(s.reviews);
-  return [
-    { title: 'Esperam você', icon: 'eye', rows: reviews.filter(r => !r.prUrl && s.runs[r.issue]?.phase === 'preview').map(r => ({ issue: r.issue, aba: 'previa', sub: `${r.checklist.filter(c => c.result).length} de ${r.checklist.length} itens testados`, pill: <Pill tone="a">É com você</Pill> })) },
-    { title: 'A caminho', icon: 'clock', rows: runs.filter(r => r.phase === 'build' || r.phase === 'review').map(r => onTheWay(s, r.issue, 'andamento')) },
-    { title: 'Com PR aberto', icon: 'pr', rows: runs.filter(r => r.phase === 'done').map(r => ({ issue: r.issue, aba: 'previa', sub: 'O PR está em rascunho no GitHub', pill: <Pill tone="g" dot={false}>PR aberto</Pill> })) },
+    { title: 'Precisam de você', icon: 'pr', rows: [
+      ...mine.filter(r => r.status === 'error').map(r => onTheWay(s, r.issue, 'andamento')),
+      ...reviews.map(r => ({ issue: r.issue, aba: 'andamento' as const, sub: `O QA revisou${r.suggestions.length ? ` · ${plural(r.suggestions.length, 'sugestão', 'sugestões')}` : ''}. Falta abrir o PR.`, pill: <Pill tone="a">É com você</Pill> })),
+    ] },
+    { title: 'Em construção', icon: 'branch', rows: mine.filter(r => r.status !== 'error').map(r => onTheWay(s, r.issue, 'andamento')) },
+    { title: 'Com PR aberto', icon: 'check', rows: runs.filter(r => r.phase === 'done').map(r => ({ issue: r.issue, aba: 'andamento', sub: 'O PR está em rascunho no GitHub', pill: <Pill tone="g" dot={false}>PR aberto</Pill> })) },
   ];
 }
 
 const DOORS = {
-  3: { label: 'Planos', groups: planGroups, waiting: (n: number) => `${plural(n, 'plano espera', 'planos esperam')} você`, none: 'Nenhum plano espera você', sub: 'O Tech Lead planeja as issues da fila. O Dev só começa depois do seu ok.', empty: 'Nenhum plano ainda. Mande a fila na porta 2, e o Tech Lead começa.', to: '/priorizar', go: 'Ver o backlog' },
-  dv: { label: 'Construção', groups: buildGroups, waiting: (n: number) => `O Dev parou em ${plural(n, 'issue', 'issues')}`, none: 'O Dev trabalha sozinho', sub: 'Clique numa issue para ver o andamento. O Dev só chama você se der erro.', empty: 'Nada em construção. O Dev começa quando você aprova um plano.', to: '/planos', go: 'Ver os planos' },
-  4: { label: 'Prévias', groups: previewGroups, waiting: (n: number) => `${plural(n, 'prévia espera', 'prévias esperam')} você`, none: 'Nenhuma prévia espera você', sub: 'O que o Dev construiu e o QA revisou. Você testa antes de abrir o PR.', empty: 'Nenhuma prévia ainda. O Dev começa quando você aprova um plano.', to: '/planos', go: 'Ver os planos' },
+  2: { label: 'Planos', groups: planGroups, waiting: (n: number) => `${plural(n, 'plano espera', 'planos esperam')} você`, none: 'Nenhum plano espera você', sub: 'O Tech Lead planeja as issues da fila. O Dev só começa depois do seu ok.', empty: 'Nenhum plano ainda. Ele começa quando você aceita o refinamento, ou quando a issue já entra clara na fila.', to: '/backlog', go: 'Ver o backlog' },
+  3: { label: 'Construção', groups: buildGroups, waiting: (n: number) => `${plural(n, 'issue precisa', 'issues precisam')} de você`, none: 'O Dev e o QA trabalham sozinhos', sub: 'O Dev constrói e o QA revisa. O PR só abre com o seu ok.', empty: 'Nada em construção. O Dev começa quando você aprova um plano.', to: '/planos', go: 'Ver os planos' },
 };
 
-/** Portas 3 e 4, e o Dev: a lista vem primeiro, e clicar numa issue abre o detalhe dela. */
-export function ListaPage({ door }: { door: 3 | 'dv' | 4 }) {
+/** Portas 2 e 3: a lista vem primeiro, e clicar numa issue abre o detalhe dela. */
+export function ListaPage({ door }: { door: 2 | 3 }) {
   const { data: s } = useAppState();
   const nav = useNavigate();
   const d = DOORS[door];
@@ -77,7 +70,7 @@ export function ListaPage({ door }: { door: 3 | 'dv' | 4 }) {
           <Panel key={g.title} title={g.title} icon={g.icon} actions={g.rows.length}>
             <Well>{g.rows.map(r => (
               <Link className="row row-link" key={r.issue} to={`/issue/${r.issue}?aba=${r.aba}`}>
-                <Avatar role={s!.runs[r.issue]?.role ?? (door === 3 ? 'tl' : 'qa')} />
+                <Avatar role={s!.runs[r.issue]?.role ?? (door === 2 ? 'tl' : 'dv')} />
                 <span className="grow"><span>#{r.issue} · {title(r.issue)}</span><span className="sub">{r.sub}</span></span>
                 {r.pill}
               </Link>

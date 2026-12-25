@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-/** Os cinco papéis do cleandeski. */
-export const RoleId = z.enum(['po', 'sm', 'tl', 'dv', 'qa']);
+/** Os quatro papéis do cleandeski. */
+export const RoleId = z.enum(['po', 'tl', 'dv', 'qa']);
 export type RoleId = z.infer<typeof RoleId>;
 
 export const Size = z.enum(['P', 'M', 'G']);
@@ -34,7 +34,7 @@ export type FollowUp = z.infer<typeof FollowUp>;
 export const isResolved = (q: Question, p: { answers: Record<string, string>; followUps?: FollowUp[] }) =>
   Boolean(p.answers[q.id]) || q.options.every(o => p.followUps?.some(f => f.qid === q.id && f.option === o));
 
-/* ---------- Porta 1 · Refinar (PO) ---------- */
+/* ---------- Porta 1 · Backlog: refinar (PO) ---------- */
 /** O que o agente devolve: é o schema enviado ao Claude. */
 export const ProposalDraft = z.object({
   title: z.string().describe('Título claro, no infinitivo ou como resultado'),
@@ -58,12 +58,17 @@ export const Proposal = ProposalDraft.extend({
 });
 export type Proposal = z.infer<typeof Proposal>;
 
-/* ---------- Porta 2 · Priorizar (Scrum) ---------- */
+/** O tamanho que o PO mediu ao ler o código. Enquanto ele trabalha, ou se parou com erro, ainda não há medida. */
+export const measuredSize = (p?: Proposal): Size | undefined =>
+  p && p.status !== 'refining' && p.status !== 'error' ? p.size : undefined;
+
+/* ---------- Porta 1 · Backlog: a ordem (PO) ---------- */
 export const RankDraft = z.object({
   order: z.array(z.object({
     issue: z.number().int(),
     reason: z.string().describe('Uma linha: por que está nesta posição'),
     goal: z.string().nullable(),
+    size: Size.describe('Tamanho estimado, sem ler o código: P até ~1 h de agente, M até meio dia, G mais que isso'),
   })),
   highlight: z.object({
     issue: z.number().int(),
@@ -77,7 +82,13 @@ export const Backlog = z.object({
   order: z.array(z.number().int()),
   reasons: z.record(z.string(), z.string()).default({}),
   goals: z.record(z.string(), z.string()).default({}),
+  /** O palpite do PO ao ordenar, sem ler o código. Quando ele refina, vale a medida. */
+  sizes: z.record(z.string(), Size).default({}),
+  /** O PO está comparando as issues agora, ou parou com erro. */
+  ordering: z.enum(['idle', 'working', 'error']).default('idle'),
+  /** A última ordem que o PO montou. Depois de respondida, fica guardada para mostrar o que a pessoa mudou. */
   suggestion: z.object({
+    at: z.string().optional(),
     order: z.array(z.number().int()),
     highlight: z.object({ issue: z.number().int(), reason: z.string(), from: z.number().int(), to: z.number().int() }).nullable(),
     weekNote: z.string(),
@@ -91,7 +102,7 @@ export type Backlog = z.infer<typeof Backlog>;
 export const suggestedOrder = (suggested: number[], current: number[]) =>
   [...suggested.filter(n => current.includes(n)), ...current.filter(n => !suggested.includes(n))];
 
-/* ---------- Porta 3 · Aprovar o plano (Tech Lead) ---------- */
+/* ---------- Porta 2 · Aprovar o plano (Tech Lead) ---------- */
 export const PlanDraft = z.object({
   summary: z.string().describe('O que muda para quem usa, em 1 frase curta e sem nomes de código. Se precisar, mais 1 ou 2 frases com o jeito escolhido'),
   steps: z.array(z.object({
@@ -142,16 +153,17 @@ export type BuildDraft = z.infer<typeof BuildDraft>;
 export const ReviewDraft = z.object({
   summary: z.string(),
   suggestions: z.array(z.object({ text: z.string(), severity: z.enum(['baixa', 'media', 'alta']) })).max(5),
-  checklist: z.array(z.string()).min(1).max(8).describe('O que a pessoa deve testar à mão, um item por critério de aceite'),
 });
 export type ReviewDraft = z.infer<typeof ReviewDraft>;
 
-export const CheckResult = z.enum(['pass', 'fail']);
 export const Review = z.object({
   issue: z.number().int(),
   summary: z.string(),
   suggestions: z.array(z.object({ text: z.string(), severity: z.enum(['baixa', 'media', 'alta']), decision: z.enum(['accepted', 'rejected']).optional() })),
-  checklist: z.array(z.object({ id: z.string(), text: z.string(), result: CheckResult.optional(), note: z.string().optional() })),
+  /** O ajuste que a pessoa pediu ao Dev, com as palavras dela. */
+  feedback: z.string().optional(),
+  /** O checklist manual saiu da tela. Continua aqui para não apagar o que já foi marcado num state.json antigo. */
+  checklist: z.array(z.object({ id: z.string(), text: z.string(), result: z.enum(['pass', 'fail']).optional(), note: z.string().optional() })).optional(),
   prUrl: z.string().optional(),
   updatedAt: z.string(),
 });
@@ -162,7 +174,7 @@ export const Decision = z.object({
   id: z.string(),
   at: z.string(),
   issue: z.number().int().nullable(),
-  door: z.number().int().min(1).max(4).nullable(),
+  door: z.number().int().min(1).max(3).nullable(),
   title: z.string(),
   choice: z.string(),
   outcome: z.enum(['followed', 'different', 'accepted', 'rejected', 'adjusted']),
@@ -175,7 +187,7 @@ export type Decision = z.infer<typeof Decision>;
 export const Usage = z.object({
   id: z.string(),
   at: z.string(),
-  /** null: o trabalho é do backlog inteiro, e não de uma issue (a ordem do Scrum). */
+  /** null: o trabalho é do backlog inteiro, e não de uma issue (a ordem do PO). */
   issue: z.number().int().nullable(),
   role: RoleId,
   costUsd: z.number(),
@@ -192,12 +204,15 @@ export const Settings = z.object({
   repoPath: z.string(),
   goals: z.array(z.string()).default([]),
   capacity: z.number().int().min(1).max(10).default(4),
-  maxSuggestionsPerWeek: z.number().int().min(0).max(10).default(3),
   roles: z.record(RoleId, RoleSettings),
 });
 export type Settings = z.infer<typeof Settings>;
 
+/** 1: a porta 1 era Refinar e a 2, Priorizar. 2: Priorizar vem primeiro. 3: o PO também ordena, e o papel `sm` saiu. 4: priorizar e refinar viraram uma porta só. */
+export const STATE_VERSION = 4;
+
 export const State = z.object({
+  version: z.number().int().default(1),
   settings: Settings,
   issues: z.array(Issue),
   proposals: z.record(z.string(), Proposal),
@@ -212,10 +227,10 @@ export const State = z.object({
 });
 export type State = z.infer<typeof State>;
 
-/* ---------- As 4 portas ---------- */
+/* ---------- As 3 portas ---------- */
 export const DoorItem = z.object({ issue: z.number().int(), title: z.string(), sub: z.string() });
 export const Door = z.object({
-  n: z.number().int().min(1).max(4),
+  n: z.number().int().min(1).max(3),
   title: z.string(),
   role: RoleId,
   count: z.number().int(),
@@ -234,10 +249,9 @@ export const Overview = z.object({
 });
 export type Overview = z.infer<typeof Overview>;
 
-export const ROLE_INFO: Record<RoleId, { name: string; door: number | null; does: string; short: string }> = {
-  po: { name: 'PO', door: 1, does: 'Aprofunda as issues rasas: problema, critérios de aceite e perguntas.', short: 'Deixa cada issue clara: o que é pronto, os arquivos e o tamanho' },
-  sm: { name: 'Scrum', door: 2, does: 'Ordena o backlog pelos seus critérios e monta a fila.', short: 'Ordena o backlog e monta a fila' },
-  tl: { name: 'Tech Lead', door: 3, does: 'Lê o código e escreve o plano em passos.', short: 'Planeja como fazer, antes do código' },
-  dv: { name: 'Dev', door: null, does: 'Implementa o plano em passos pequenos, com testes.', short: 'Escreve o código e os testes' },
-  qa: { name: 'QA', door: 4, does: 'Revisa o diff, roda os testes e monta o checklist da prévia.', short: 'Revisa e prepara a prévia para você testar' },
+export const ROLE_INFO: Record<RoleId, { name: string; doors: number[]; does: string; short: string }> = {
+  po: { name: 'PO', doors: [1], does: 'Sugere a ordem do backlog, sempre com o modelo rápido, e aprofunda as issues rasas da fila. Desligado, a fila pula o refinamento.', short: 'Sugere a ordem e deixa cada issue da fila clara' },
+  tl: { name: 'Tech Lead', doors: [2], does: 'Lê o código e escreve o plano em passos.', short: 'Planeja como fazer, antes do código' },
+  dv: { name: 'Dev', doors: [3], does: 'Implementa o plano em passos pequenos, com testes.', short: 'Escreve o código e os testes' },
+  qa: { name: 'QA', doors: [3], does: 'Revisa o que o Dev fez, roda os testes e sugere ajustes.', short: 'Revisa e testa, antes de você abrir o PR' },
 };

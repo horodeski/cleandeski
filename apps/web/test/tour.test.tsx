@@ -32,7 +32,7 @@ describe('tour', () => {
     renderMesa();
     expect(await screen.findByRole('dialog', {}, { timeout: 2000 })).toHaveTextContent('Bem-vinda ao cleandeski');
     await userEvent.click(screen.getByRole('button', { name: 'Próximo' }));
-    expect(await screen.findByText('As 4 portas')).toBeInTheDocument();
+    expect(await screen.findByText('As 3 portas')).toBeInTheDocument();
     expect(screen.getByText(`2 de ${TOURS[0]!.steps.length}`)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }));
     expect(screen.getByText('Bem-vinda ao cleandeski')).toBeInTheDocument();

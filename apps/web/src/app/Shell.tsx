@@ -5,7 +5,7 @@ import { useOverview } from '../api/hooks';
 import { Icon } from '../ui/icons';
 import { Avatar, Button, Kbd, Pill } from '../ui/kit';
 import { Popover } from '../ui/Popover';
-import { clock, useFocus } from '../lib/focus';
+import { useFocus } from '../lib/focus';
 import { useHotkeys } from '../lib/useHotkeys';
 import { useAvisos, type Aviso } from '../lib/avisos';
 import { UsageMenu } from '../features/consumo/UsageMenu';
@@ -13,8 +13,8 @@ import { useTour } from '../features/tour/TourProvider';
 
 const RAIL = [
   { to: '/', icon: 'flow', label: 'Mesa', end: true },
-  { to: '/diario', icon: 'book', label: 'Diário' },
-  { to: '/backlog', icon: 'bars', label: 'Backlog' },
+  { to: '/documentacao', icon: 'book', label: 'Documentação' },
+  { to: '/time', icon: 'shield', label: 'Seu time' },
 ];
 
 /** Para onde cada porta leva. Planos e Construção abrem a lista; o detalhe fica a um clique dela. */
@@ -84,11 +84,9 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
   const { data } = useOverview();
   const tour = useTour();
   const nav = useNavigate();
-  const { focus, running, toggle } = useFocus();
   // Sem tarefa não há fluxo: criar uma fica à mão em toda tela.
   const newTask = () => nav('/backlog?nova=1');
   useHotkeys({ n: newTask });
-  const focusLabel = running ? `Pausar o foco · ${clock(focus.left)}` : 'Ligar o foco';
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
   return (
     <div className="app">
@@ -96,9 +94,6 @@ export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tab
         <nav className="rail" aria-label="Navegação" data-tour="rail">
           <span className="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2 18 8.5 8l4 6 2.5-4 7 8z" /></svg></span>
           {RAIL.map(r => <NavLink key={r.to} to={r.to} end={r.end} data-tip={r.label} aria-label={r.label} className={link}><Icon name={r.icon} size={17} /></NavLink>)}
-          <span className="sep" />
-          <NavLink to="/time" data-tip="Seu time" aria-label="Seu time" className={link}><Icon name="shield" size={17} /></NavLink>
-          <button type="button" data-tip={focusLabel} aria-label={focusLabel} aria-pressed={running} className={running ? 'active' : ''} onClick={toggle}><Icon name="timer" size={17} /></button>
           <span className="bottom">
             <Popover label="Configurações" side="right" tour="tour-button" trigger={<Icon name="gear" size={17} />}>
               {close => <div className="menu">

@@ -28,7 +28,8 @@ export function AppRoutes() {
       <Route path="/previas" element={<Navigate to="/construcao" replace />} />
       <Route path="/issue/:n" element={<IssuePage />} />
       <Route path="/time" element={<TimePage />} />
-      <Route path="/diario" element={<DiarioPage />} />
+      <Route path="/documentacao" element={<DiarioPage />} />
+      <Route path="/diario" element={<Navigate to="/documentacao" replace />} />
     </Routes>
   );
 }

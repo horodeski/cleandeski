@@ -12,7 +12,7 @@ O fluxo é de Kanban, com vagas limitadas na fila. Uma **tarefa nova** só preci
 
 A tela sempre diz de quem é a ordem. Você pode arrastar o que quiser: o que sair do lugar fica marcado, com a posição que o PO tinha sugerido.
 
-Na Construção, o Dev escreve o código e o QA revisa, sem precisar de você. Eles só chamam se der erro ou quando falta abrir o PR. Tudo que você decide vai para o **Diário de decisões** e entra na descrição do PR.
+Na Construção, o Dev escreve o código e o QA revisa, sem precisar de você. Eles só chamam se der erro ou quando falta abrir o PR. Tudo que você decide vai para o **Diário de decisões**, na tela Documentação, e entra na descrição do PR.
 
 ## Rodar em 1 minuto (modo de exemplo)
 

@@ -106,10 +106,10 @@ describe('Mesa · as 3 portas', () => {
     renderAt('/', '/', <PortasPage />);
     expect(await screen.findByRole('button', { name: 'Avisos: algo espera você' })).toBeInTheDocument();
     await userEvent.keyboard('f');
-    expect(screen.getByRole('button', { name: /Pausar o foco/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Foco ligado' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Avisos' })).toBeInTheDocument();
     await userEvent.keyboard('f');
-    expect(screen.getByRole('button', { name: 'Ligar o foco' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Foco' })).toBeInTheDocument();
   });
 
   describe('o sino', () => {
@@ -381,7 +381,7 @@ describe('Porta 1 · Backlog, a ordem', () => {
   });
 
   it.each([['o botão', () => userEvent.click(screen.getByRole('button', { name: 'Nova tarefa' }))], ['a tecla N', () => userEvent.keyboard('n')]])('%s cria uma tarefa a partir de qualquer tela', async (_, act) => {
-    renderAt('/diario', '/diario', <DiarioPage />);
+    renderAt('/documentacao', '/documentacao', <DiarioPage />);
     await screen.findByRole('button', { name: 'Nova tarefa' });
     await act();
     expect(await screen.findByText('outra tela')).toBeInTheDocument();
@@ -781,7 +781,7 @@ describe('Diário', () => {
       { id: '1', at: '2026-12-24T10:00:00Z', issue: 40, door: 2, title: 'Formato de 24 h?', choice: 'Seguir o sistema', outcome: 'different', reason: 'uso 12 h' },
       { id: '2', at: '2026-12-24T10:05:00Z', issue: null, door: 1, title: 'Semana', choice: '#22', outcome: 'accepted' },
     ] }));
-    renderAt('/diario', '/diario', <DiarioPage />);
+    renderAt('/documentacao', '/documentacao', <DiarioPage />);
     expect(await screen.findByText('Seu motivo: “uso 12 h”')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Backlog · 1' }));
     expect(screen.queryByText('Formato de 24 h?')).not.toBeInTheDocument();
@@ -837,7 +837,7 @@ describe('Barra lateral', () => {
     renderAt('/', '/', <PortasPage />);
     const rail = within(await screen.findByRole('navigation', { name: 'Navegação' }));
     const items = [...rail.getAllByRole('link'), ...rail.getAllByRole('button')];
-    expect(items.map(i => i.getAttribute('data-tip'))).toEqual(['Mesa', 'Diário', 'Backlog', 'Seu time', 'Ligar o foco', 'Configurações']);
+    expect(items.map(i => i.getAttribute('data-tip'))).toEqual(['Mesa', 'Documentação', 'Seu time', 'Configurações']);
     for (const i of items) expect(i).toHaveAccessibleName(i.getAttribute('data-tip')!);
   });
 });

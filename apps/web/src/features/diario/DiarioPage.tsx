@@ -10,7 +10,7 @@ const OUTCOME = {
 } as const;
 const DOORS = ['Backlog', 'Plano', 'Construção'];
 
-/** O porquê de cada escolha sua, por issue e por porta. */
+/** A Documentação do projeto. Por enquanto, é o diário: o porquê de cada escolha sua, por issue e por porta. */
 export function DiarioPage() {
   const { data: s } = useAppState();
   const [door, setDoor] = useState<number | null>(null);
@@ -18,11 +18,11 @@ export function DiarioPage() {
   const list = door ? all.filter(d => d.door === door) : all;
   const title = (n: number | null) => (n === null ? '' : s?.issues.find(i => i.number === n)?.title ?? '');
   return (
-    <Shell crumbs={['Diário de decisões']}>
+    <Shell crumbs={['Documentação']}>
       <div className="col">
-        <Hero title="Diário de decisões" sub="O que o time perguntou, o que você escolheu e por quê. Vai junto na descrição do PR." />
+        <Hero title="Documentação" sub="O que o time perguntou, o que você escolheu e por quê. Vai junto na descrição do PR." />
         <div className="actions">{[null, 1, 2, 3].map(d => <button key={String(d)} className={`btn sm ${door === d ? 'on' : ''}`} aria-pressed={door === d} onClick={() => setDoor(d)}>{d ? `${DOORS[d - 1]} · ${all.filter(x => x.door === d).length}` : `Tudo · ${all.length}`}</button>)}</div>
-        <Panel title="Decisões" icon="book">
+        <Panel title="Diário de decisões" icon="book">
           <Well>
             {!list.length ? <Empty>Nenhuma decisão ainda. Elas aparecem aqui quando você decide numa porta.</Empty> : (
               <table className="t"><thead><tr><th>Hora</th><th>Issue</th><th>Decisão</th><th>Escolha</th><th style={{ textAlign: 'right' }}>Resultado</th></tr></thead><tbody>

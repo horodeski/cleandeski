@@ -8,7 +8,7 @@ export function FocusPill() {
   const { focus, running, toggle, reset } = useFocus();
   const color = !running ? '#8b8b91' : focus.phase === 'focus' ? '#f87171' : '#4ade80';
   return (
-    <Popover label="Foco" className="btn focus" tour="foco" trigger={<>
+    <Popover label={running ? 'Foco ligado' : 'Foco'} className="btn focus" tour="foco" trigger={<>
       <i className="focus-pie" style={{ background: `conic-gradient(${color}55 ${elapsed(focus) * 360}deg, ${color} 0)` }} />
       <span className="mono">{focus.phase === 'focus' ? 'Foco' : 'Pausa'} · {clock(focus.left)}</span>
       <span className="faint">ciclo {focus.cycle} de {CYCLES}</span>

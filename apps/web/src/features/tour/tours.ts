@@ -22,8 +22,8 @@ export const TOURS: Tour[] = [
       { target: 'empresa', title: 'Seu time', body: 'Quem está livre e quem está trabalhando. Em “Ajustar”, você liga ou desliga papéis, escolhe o modelo de cada um e define as suas metas.' },
       { target: 'consumo', title: 'O consumo', body: 'Quanto todas as tarefas gastaram hoje, somadas. Clique para ver a semana e quanto foi de cada tarefa. O detalhe de uma issue fica dentro dela.' },
       { target: 'foco', title: 'O foco', body: '4 ciclos de 25 minutos, com pausas de 5. No foco, só um erro acende o sino. Atalho: F.' },
-      { target: 'rail', title: 'Navegação', body: 'Mesa, Documentação e Seu time. A Documentação guarda o porquê de cada escolha sua e vai junto no PR.' },
-      { target: 'tour-button', title: 'Um tour em cada tela', body: 'As outras telas também têm tour, e ele abre sozinho na primeira visita. Para rever, abra a engrenagem ou aperte ?. Conectar e os padrões do projeto também ficam aqui.' },
+      { target: 'rail', title: 'Navegação', body: 'Passe o mouse e a barra abre, com o nome de cada tela. A Documentação guarda o porquê de cada escolha sua e vai junto no PR.' },
+      { target: 'tour-button', title: 'Um tour em cada tela', body: 'As outras telas também têm tour, e ele abre sozinho na primeira visita. Para rever, clique aqui ou aperte ?. Logo acima ficam as configurações: o projeto, os padrões e o time.' },
     ],
   },
   {

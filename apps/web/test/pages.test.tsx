@@ -833,12 +833,26 @@ describe('a semana do consumo', () => {
 });
 
 describe('Barra lateral', () => {
-  it('todo ícone mostra o próprio nome', async () => {
+  it('todo item tem nome, na ordem da tela', async () => {
     renderAt('/', '/', <PortasPage />);
     const rail = within(await screen.findByRole('navigation', { name: 'Navegação' }));
-    const items = [...rail.getAllByRole('link'), ...rail.getAllByRole('button')];
-    expect(items.map(i => i.getAttribute('data-tip'))).toEqual(['Mesa', 'Documentação', 'Seu time', 'Configurações']);
-    for (const i of items) expect(i).toHaveAccessibleName(i.getAttribute('data-tip')!);
+    const names = ['Mesa', 'Documentação', 'Projeto', 'Padrões', 'Time'];
+    expect(rail.getAllByRole('link').map(i => i.textContent)).toEqual(names);
+    expect(rail.getByRole('button', { name: 'Tour desta tela' })).toBeInTheDocument();
+  });
+  it('abre com o mouse, continua aberta ao trocar de tela e fecha quando ele sai', async () => {
+    renderAt('/', '*', <Routes><Route path="/" element={<PortasPage />} /><Route path="/padroes" element={<PadroesPage />} /></Routes>);
+    const panel = () => screen.getByRole('navigation', { name: 'Navegação' }).firstElementChild!;
+    const link = await screen.findByRole('link', { name: 'Padrões' });
+    expect(panel()).not.toHaveClass('open');
+    await userEvent.hover(link);
+    expect(panel()).toHaveClass('open');
+    await userEvent.click(link);
+    await screen.findByLabelText('Arquitetura');
+    expect(panel()).toHaveClass('open');
+    await userEvent.hover(panel());
+    await userEvent.unhover(panel());
+    expect(panel()).not.toHaveClass('open');
   });
 });
 

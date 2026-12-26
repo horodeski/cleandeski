@@ -43,13 +43,13 @@ Abra http://localhost:5317.
    GITHUB_REPO=horodeski/workspace
    REPO_PATH=/Users/voce/cleandeski/workspace
    ```
-5. Rode `npm run dev`, abra http://localhost:5317, vá em **Conectar** e clique em **Ler as issues**.
+5. Rode `npm run dev`, abra http://localhost:5317, vá em **Projeto**, na barra lateral, e clique em **Ler as issues**.
 
 No Windows, rode o servidor e a web em dois terminais: `npm run dev -w @cleandeski/server` e `npm run dev -w @cleandeski/web`.
 
 ## Os padrões do seu projeto
 
-Na engrenagem, em **Padrões do projeto**, você escreve a arquitetura, o design, o jeito de escrever o código, os testes e o que não fazer. Os quatro agentes seguem em toda issue. O que ficar vazio, eles tiram do código.
+Na barra lateral, em **Padrões**, você escreve a arquitetura, o design, o jeito de escrever o código, os testes e o que não fazer. Os quatro agentes seguem em toda issue. O que ficar vazio, eles tiram do código.
 
 ## O que cada papel pode fazer
 

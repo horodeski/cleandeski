@@ -1,3 +1,4 @@
+import { DRAWER_DAYS, idleDays, inDrawer } from '@cleandeski/shared';
 import { describe, expect, it } from 'vitest';
 import { answerAll, setup, toPlan } from './helpers';
 import { buildDoors } from '../src/services/overview';
@@ -45,7 +46,7 @@ describe('porta 1 · refinar', () => {
   });
 
   it('devolver ao backlog libera a vaga e guarda o tamanho que o PO mediu', async () => {
-    const { company, runner } = await setup();
+    const { company } = await setup();
     company.setWeek([33]); await company.idle();
     const size = company.state.proposals[33]!.size;
     company.returnToBacklog(33, 'grande demais agora');
@@ -54,11 +55,7 @@ describe('porta 1 · refinar', () => {
     expect(company.state.plans[33]).toBeUndefined();
     expect(company.state.decisions[0]).toMatchObject({ issue: 33, door: 1, outcome: 'rejected', reason: 'grande demais agora' });
     expect(() => company.returnToBacklog(33)).toThrow(/não está esperando/);
-    let prompt = '';
-    const run = runner.run.bind(runner);
-    runner.run = async req => { prompt = req.prompt; return run(req); };
-    company.prioritize(); await company.idle();
-    expect(prompt).toContain(`#33 Pomodoro timer integrado [${size}, medido no refinamento]`);
+    expect(company.state.proposals[33]!.size).toBe(size);
   });
 
   it('aceitar atualiza a issue no GitHub e registra as decisões', async () => {
@@ -106,12 +103,6 @@ describe('tarefa nova', () => {
     await expect(company.createTask('Calculadora')).rejects.toThrow(/GITHUB_TOKEN/);
   });
 
-  it('ao ordenar, o PO lê o começo da descrição, sem levar o texto todo', () => {
-    const i = { number: 1, title: 'x', body: `primeira\nlinha ${'a'.repeat(500)}fim`, labels: [], state: 'open' as const, url: '', createdAt: '' };
-    const p = PROMPT.prioritize([i], { repo: '', repoPath: '', goals: [], capacity: 1, roles: {} as never }, []);
-    expect(p).toContain('primeira linha');
-    expect(p).not.toContain('fim');
-  });
 });
 
 describe('opção que vira uma issue separada', () => {
@@ -154,80 +145,7 @@ describe('opção que vira uma issue separada', () => {
   });
 });
 
-describe('porta 1 · a ordem de prioridade', () => {
-  it('a sugestão do PO sobe a issue da sua meta e mostra de onde para onde', async () => {
-    const { company } = await setup();
-    company.prioritize(); await company.idle();
-    const sug = company.state.backlog.suggestion!;
-    expect(sug.highlight!.issue).toBe(23);
-    expect(sug.highlight!.to).toBeLessThan(sug.highlight!.from);
-    expect(buildDoors(company.state)[0]).toMatchObject({ n: 1, role: 'po', count: 1 });
-    expect(company.state.backlog.sizes).toMatchObject({ 22: 'P', 32: 'M' });
-  });
-
-  it('avisa enquanto o PO monta a ordem e, se ele parar, dá para pedir de novo', async () => {
-    const { company, runner } = await setup();
-    const run = runner.run.bind(runner);
-    runner.run = async () => { throw new Error('caiu'); };
-    company.prioritize();
-    expect(company.state.backlog.ordering).toBe('working');
-    expect(() => company.prioritize()).toThrow(/já está montando/);
-    await company.idle();
-    expect(company.state.backlog).toMatchObject({ ordering: 'error', suggestion: null });
-    runner.run = run;
-    company.prioritize(); await company.idle();
-    expect(company.state.backlog.ordering).toBe('idle');
-    expect(company.state.backlog.suggestion!.at).toBeTruthy();
-  });
-
-  it('se o servidor reinicia no meio da ordem, ela não fica esperando para sempre', async () => {
-    const { company, runner } = await setup();
-    runner.run = () => new Promise(() => {});
-    company.prioritize();
-    company.recover();
-    expect(company.state.backlog.ordering).toBe('error');
-  });
-
-  it('a ordem nova e as propostas somam na mesma porta', async () => {
-    const { company } = await setup();
-    company.setWeek([40]); await company.idle();
-    company.prioritize(); await company.idle();
-    const door = buildDoors(company.state)[0]!;
-    expect(door).toMatchObject({ count: 2, title: 'decisões no backlog' });
-    expect(door.items.map(i => i.issue)).toEqual([0, 40]);
-  });
-
-  it('aceitar troca a ordem; recusar mantém', async () => {
-    const a = await setup();
-    a.company.prioritize(); await a.company.idle();
-    a.company.decideSuggestion(true);
-    expect(a.company.state.backlog.order).toEqual(a.company.state.backlog.suggestion!.order);
-    const b = await setup();
-    const before = [...b.company.state.backlog.order];
-    b.company.prioritize(); await b.company.idle();
-    b.company.decideSuggestion(false, 'prefiro bugs primeiro');
-    expect(b.company.state.backlog.order).toEqual(before);
-    expect(b.company.state.decisions[0]!.reason).toBe('prefiro bugs primeiro');
-  });
-
-  it('mexer na ordem sugerida vale como resposta ao PO', async () => {
-    const { company } = await setup();
-    company.prioritize(); await company.idle();
-    const mine = [...company.state.backlog.suggestion!.order].reverse();
-    company.reorder(mine);
-    expect(company.state.backlog.order).toEqual(mine);
-    expect(buildDoors(company.state)[0]!.count).toBe(0);
-    expect(company.state.decisions[0]).toMatchObject({ door: 1, outcome: 'adjusted', choice: 'ajustou a ordem do PO' });
-  });
-
-  it('reordenar à mão registra o que você moveu', async () => {
-    const { company } = await setup();
-    const o = [...company.state.backlog.order];
-    const moved = [o[3]!, ...o.filter((_, i) => i !== 3)];
-    company.reorder(moved);
-    expect(company.state.decisions[0]!.title).toBe(`Você moveu a #${o[3]}`);
-  });
-
+describe('as vagas', () => {
   it('a semana respeita as vagas', async () => {
     const { company } = await setup();
     expect(() => company.setWeek([33, 22, 40, 26, 32])).toThrow(/4 vagas/);
@@ -257,6 +175,38 @@ describe('portas 2 e 3 · do plano ao PR', () => {
     await expect(company.openPR(33)).rejects.toThrow(/já tem PR/);
     expect(company.state.runs[33]!.phase).toBe('done');
     expect(company.state.backlog.week).not.toContain(33);
+  });
+
+  it('o plano que ela editou é o que vale, e o título e os critérios mudam na issue', async () => {
+    const { company, github, runner } = await setup();
+    await toPlan(company, 33);
+    await company.sync(); // a descrição já é a que o PO escreveu no GitHub
+    await expect(company.approveEditedPlan(33, { title: 'Não vai' })).rejects.toThrow(/Falta responder/);
+    expect(company.state.issues.find(i => i.number === 33)!.title).not.toBe('Não vai');
+    answerAll(company, 'plan', 33);
+    const sent: string[] = [];
+    const run = runner.run.bind(runner);
+    runner.run = (async (req: Parameters<typeof run>[0]) => { sent.push(req.prompt); return run(req); }) as typeof runner.run;
+    await company.approveEditedPlan(33, { title: 'Timer novo', criteria: ['Toca em $1 s'], summary: 'Resumo dela', steps: [{ title: 'Passo dela', detail: 'Detalhe dela' }], outOfScope: ['Sons'] });
+    await company.idle();
+    const body = github.updates.at(-1)!.body!;
+    expect(github.updates.at(-1)!.title).toBe('Timer novo');
+    expect(body).toContain('### Pronto quando\n- [ ] Toca em $1 s\n');
+    expect(body.match(/Refinada com o cleandeski/g)).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+    for (const p of sent) for (const t of ['Timer novo', 'Toca em $1 s', 'Resumo dela', '1. Passo dela: Detalhe dela', '- Sons']) expect(p).toContain(t);
+    expect(company.state.decisions.find(d => d.title === 'Plano do Tech Lead')).toMatchObject({ choice: 'aprovou com edição', outcome: 'adjusted' });
+  });
+
+  it('ao pedir ajuste, o Tech Lead parte da versão que ela editou', async () => {
+    const { company } = await setup();
+    await toPlan(company, 33);
+    await company.changeEditedPlan(33, 'separe os testes', { summary: 'Resumo dela', outOfScope: ['Sons'] });
+    const text = PROMPT.plan(company.state.issues[0]!, undefined, company.state.plans[33]);
+    expect(text).toContain('Resumo dela');
+    expect(text).toContain('- Sons');
+    await company.idle();
+    expect(company.state.plans[33]!.status).toBe('pending');
   });
 
   it('depois de aprovar, a resposta do plano não muda mais', async () => {
@@ -351,12 +301,14 @@ describe('o que passa de um agente para o outro', () => {
     company.setWeek([33]); await company.idle();
     const q = company.state.proposals[33]!.questions[0]!;
     company.answerProposal(33, q.id, q.options[1]!);
-    await company.acceptProposal(33, { criteria: ['O timer toca ao zerar'] }); await company.idle();
+    await company.acceptProposal(33, { criteria: ['O timer toca ao zerar'], rules: ['Só um timer por vez'], scenarios: [{ given: 'o timer em 1 s', when: 'zera', then: 'toca' }] }); await company.idle();
     const t = company.state.plans[33]!.questions[0]!;
     company.answerPlan(33, t.id, t.options[1]!);
     company.approvePlan(33); await company.idle();
     for (const role of ['tl', 'dv', 'qa']) {
       expect(sent[role]).toContain('- O timer toca ao zerar');
+      expect(sent[role]).toContain('- Só um timer por vez');
+      expect(sent[role]).toContain('- Dado o timer em 1 s, quando zera, então toca');
       expect(sent[role]).toContain(`${q.text} → ${q.options[1]}`);
     }
     for (const role of ['dv', 'qa']) {
@@ -433,16 +385,15 @@ describe('o que passa de um agente para o outro', () => {
 
 describe('padrões do projeto', () => {
   const standards = { architecture: 'controller, service e repository', design: '', code: '', tests: '', avoid: 'não instalar bibliotecas' };
-  it('os quatro agentes recebem os padrões em toda issue, e a ordem do backlog não', async () => {
+  it('os quatro agentes recebem os padrões em toda issue', async () => {
     const { company, runner } = await setup();
     company.updateSettings({ standards });
     const seen: Array<[string, boolean]> = [];
     const run = runner.run.bind(runner);
     runner.run = async req => { seen.push([req.role, req.system.includes('Arquitetura:\ncontroller, service e repository') && req.system.includes('O que não fazer:\nnão instalar')]); expect(req.system).not.toContain('Design e interface'); return run(req); };
-    company.prioritize(); await company.idle();
     await toPlan(company, 33);
     answerAll(company, 'plan', 33); company.approvePlan(33); await company.idle();
-    expect(seen).toEqual([['po', false], ['po', true], ['tl', true], ['dv', true], ['qa', true]]);
+    expect(seen).toEqual([['po', true], ['tl', true], ['dv', true], ['qa', true]]);
   });
   it('sem nada escrito, o pedido não muda', () => { expect(standardsText({ ...standards, architecture: '', avoid: '' })).toBe(''); expect(standardsText()).toBe(''); });
 });
@@ -476,8 +427,9 @@ describe('utilitários', () => {
     expect(isShallow({ number: 1, title: 'x', body: 'Critérios de aceite: ...', labels: [], state: 'open', url: '', createdAt: '' })).toBe(false);
   });
   it('o markdown da issue refinada guarda a descrição original', () => {
-    const md = proposalMarkdown({ number: 1, title: 'x', body: 'texto antigo', labels: [], state: 'open', url: '', createdAt: '' }, { problem: 'P', criteria: ['a'], files: ['f.ts'], size: 'P', goal: null, answers: {}, questions: [] });
+    const md = proposalMarkdown({ number: 1, title: 'x', body: 'texto antigo', labels: [], state: 'open', url: '', createdAt: '' }, { problem: 'P', criteria: ['a'], rules: ['r'], scenarios: [{ given: 'g', when: 'w', then: 't' }], files: ['f.ts'], size: 'P', goal: null, answers: {}, questions: [] });
     expect(md).toContain('- [ ] a');
+    expect(md).toContain('- **Dado** g, **quando** w, **então** t');
     expect(md).toContain('<summary>Descrição original</summary>');
   });
 });
@@ -539,19 +491,13 @@ describe('consumo', () => {
     expect(company.state.usage.map(u => [u.issue, u.role])).toEqual([[33, 'po'], [33, 'tl'], [33, 'dv'], [33, 'qa'], [40, 'po']]);
     expect(company.state.usage[0]!.costUsd).toBeGreaterThan(0);
   });
-  it('a ordem do PO é do backlog, e não de uma issue', async () => {
-    const { company } = await setup();
-    company.prioritize(); await company.idle();
-    expect(company.state.usage).toMatchObject([{ issue: null, role: 'po' }]);
-  });
-  it('ordenar usa o modelo rápido, e refinar, o que a pessoa escolheu para o PO', async () => {
+  it('refinar usa o modelo que a pessoa escolheu para o PO', async () => {
     const { company, runner } = await setup();
     const models: string[] = [];
     const run = runner.run.bind(runner);
     runner.run = async req => { models.push(req.model); return run(req); };
-    company.prioritize(); await company.idle();
     company.setWeek([40]); await company.idle();
-    expect(models).toEqual(['fast', 'big']);
+    expect(models).toEqual(['big']);
   });
   it('um trabalho que para com erro também conta', async () => {
     const { company, runner } = await setup();
@@ -559,5 +505,53 @@ describe('consumo', () => {
     company.setWeek([40]); await company.idle();
     expect(company.state.runs[40]!.status).toBe('error');
     expect(company.state.usage).toMatchObject([{ issue: 40, costUsd: 0.5 }]);
+  });
+});
+
+describe('a gaveta', () => {
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000 - 1000).toISOString();
+
+  it('entra o que fica 2 dias sem ninguém mexer, e sai ao puxar de volta', async () => {
+    const { company, store } = await setup();
+    expect(inDrawer(company.state, 33)).toBe(false); // acabou de chegar
+    store.update(s => { s.touched[33] = daysAgo(1); s.touched[22] = daysAgo(DRAWER_DAYS); });
+    expect(inDrawer(company.state, 33)).toBe(false);
+    expect(inDrawer(company.state, 22)).toBe(true);
+    company.pullBack(22);
+    expect(inDrawer(company.state, 22)).toBe(false);
+    expect(company.state.decisions[0]).toMatchObject({ issue: 22, door: null, choice: 'puxou de volta para a Mesa' });
+    expect(() => company.pullBack(22)).toThrow(/já está na Mesa/);
+  });
+
+  it('uma resposta e o trabalho de um agente contam como mexer', async () => {
+    const { company, store } = await setup();
+    company.setWeek([33]);
+    store.update(s => { s.touched[33] = daysAgo(5); });
+    expect(inDrawer(company.state, 33)).toBe(false); // o PO está com ela
+    await company.idle();
+    expect(inDrawer(company.state, 33)).toBe(false);
+    store.update(s => { s.touched[33] = daysAgo(5); });
+    expect(inDrawer(company.state, 33)).toBe(true);
+    const q = company.state.proposals[33]!.questions[0]!;
+    company.answerProposal(33, q.id, q.options[0]!);
+    expect(inDrawer(company.state, 33)).toBe(false);
+  });
+
+  it('ler as issues de novo não mexe em nada, só na que mudou no GitHub', async () => {
+    const { company, store, github } = await setup();
+    store.update(s => { s.touched[33] = daysAgo(5); s.touched[22] = daysAgo(5); });
+    await github.updateIssue(22, { title: 'Outro título' });
+    await company.sync();
+    expect(inDrawer(company.state, 33)).toBe(true);
+    expect(inDrawer(company.state, 22)).toBe(false);
+  });
+
+  it('num estado antigo, vale a última mexida que ficou registrada', async () => {
+    const { company, store } = await setup();
+    company.setWeek([33]); await company.idle();
+    store.update(s => { s.touched = {}; s.decisions = []; s.runs[33]!.updatedAt = daysAgo(4); s.proposals[33]!.updatedAt = daysAgo(3); });
+    company.recover();
+    expect(idleDays(company.state, 33)).toBe(3);
+    expect(idleDays(company.state, 22)).toBe(0);
   });
 });

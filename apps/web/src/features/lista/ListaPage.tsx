@@ -47,7 +47,7 @@ function buildGroups(s: State): Group[] {
 }
 
 const DOORS = {
-  2: { label: 'Planos', groups: planGroups, waiting: (n: number) => `${plural(n, 'plano espera', 'planos esperam')} você`, none: 'Nenhum plano espera você', sub: 'O Tech Lead planeja as issues da fila. O Dev só começa depois do seu ok.', empty: 'Nenhum plano ainda. Ele começa quando você aceita o refinamento, ou quando a issue já entra clara na fila.', to: '/backlog', go: 'Ver o backlog' },
+  2: { label: 'Planos', groups: planGroups, waiting: (n: number) => `${plural(n, 'plano espera', 'planos esperam')} você`, none: 'Nenhum plano espera você', sub: 'O Tech Lead planeja as issues da fila. O Dev só começa depois do seu ok.', empty: 'Nenhum plano ainda. Ele começa quando você aceita o refinamento, ou quando a issue já entra clara na fila.', to: '/', go: 'Ver a Mesa' },
   3: { label: 'Construção', groups: buildGroups, waiting: (n: number) => `${plural(n, 'issue precisa', 'issues precisam')} de você`, none: 'O Dev e o QA trabalham sozinhos', sub: 'O Dev constrói e o QA revisa. O PR só abre com o seu ok.', empty: 'Nada em construção. O Dev começa quando você aprova um plano.', to: '/planos', go: 'Ver os planos' },
 };
 
@@ -62,9 +62,10 @@ export function ListaPage({ door }: { door: 2 | 3 }) {
   const title = (n: number) => s?.issues.find(i => i.number === n)?.title ?? 'issue fechada';
 
   return (
-    <Shell crumbs={['Mesa', stageCrumb(door)]} tabs={<DoorTabs active={door} />}>
+    <Shell crumbs={['Mesa', stageCrumb(door)]} tabs={<DoorTabs active={door} />} hero={
+      <Hero title={!s ? 'Carregando…' : waiting ? d.waiting(waiting) : d.none} sub={d.sub} />
+    }>
       <div className="col">
-        <Hero title={!s ? 'Carregando…' : waiting ? d.waiting(waiting) : d.none} sub={d.sub} />
         {s && !shown.length && <Panel title={d.label}><Empty>{d.empty}</Empty><div className="actions"><Button primary onClick={() => nav(d.to)}>{d.go}</Button></div></Panel>}
         {shown.map(g => (
           <Panel key={g.title} title={g.title} icon={g.icon} actions={g.rows.length}>

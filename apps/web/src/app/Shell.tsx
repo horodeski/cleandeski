@@ -1,4 +1,4 @@
-import { useState, type PointerEvent, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useOverview } from '../api/hooks';
@@ -9,65 +9,54 @@ import { useFocus } from '../lib/focus';
 import { useHotkeys } from '../lib/useHotkeys';
 import { useAvisos, type Aviso } from '../lib/avisos';
 import { UsageMenu } from '../features/consumo/UsageMenu';
+import { useTheme } from '../lib/theme';
 import { useTour } from '../features/tour/TourProvider';
 
 const RAIL = [
-  { to: '/', icon: 'bench', label: 'Mesa', end: true },
-  { to: '/documentacao', icon: 'book', label: 'Documentação' },
+  { to: '/', label: 'Mesa', end: true },
+  { to: '/documentacao', label: 'Documentação' },
 ];
 const CONFIG = [
-  { to: '/conectar', icon: 'branch', label: 'Projeto' },
-  { to: '/padroes', icon: 'rules', label: 'Padrões' },
-  { to: '/time', icon: 'people', label: 'Time' },
+  { to: '/conectar', label: 'Projeto' },
+  { to: '/padroes', label: 'Padrões' },
+  { to: '/time', label: 'Time' },
 ];
 
-/** Cada tela monta o próprio Shell. Guardar aqui evita que a barra feche e abra de novo quando você clica num item. */
-let railOpen = false;
-
-/** A barra lateral: só ícones, e abre por cima da tela com o mouse ou com o Tab. */
-function Rail() {
+/** A barra lateral: só o nome de cada tela, sempre à vista. */
+export function Rail() {
   const { data } = useOverview();
   const tour = useTour();
-  const [open, setOpen] = useState(railOpen);
-  // No toque não há "passar por cima": o ícone já leva direto.
-  const hover = (on: boolean) => (e: PointerEvent) => { if (e.pointerType !== 'touch') { railOpen = on; setOpen(on); } };
-  const item = (r: { to: string; icon: string; label: string; end?: boolean }) => (
-    <NavLink key={r.to} to={r.to} end={r.end} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={r.icon} size={17} /><span className="lbl">{r.label}</span></NavLink>
+  const { theme, toggle } = useTheme();
+  const item = (r: { to: string; label: string; end?: boolean }) => (
+    <NavLink key={r.to} to={r.to} end={r.end} className={({ isActive }) => (isActive ? 'active' : '')}>{r.label}</NavLink>
   );
-  const status = data?.agents === 'claude' ? 'Claude conectado' : 'Modo de exemplo';
   return (
     <nav className="rail" aria-label="Navegação" data-tour="rail">
-      <div className={`rail-panel${open ? ' open' : ''}`} onPointerEnter={hover(true)} onPointerLeave={hover(false)}>
-        <span className="brand">
-          <span className="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2 18 8.5 8l4 6 2.5-4 7 8z" /></svg></span>
-          <b className="lbl">Cleandeski</b>
-        </span>
-        {RAIL.map(item)}
-        <span className="rail-h lbl">Configurações</span>
-        {CONFIG.map(item)}
-        <button type="button" data-tour="tour-button" onClick={tour.startForPage}><Icon name="sparkle" size={17} /><span className="lbl">Tour desta tela</span><span className="lbl key" aria-hidden="true"><Kbd>?</Kbd></span></button>
-        {data && <span className="me">
-          <span className="face" aria-hidden="true">{data.repo.slice(0, 2).toUpperCase()}</span>
-          <span className="lbl who">
-            <span className="st"><i className="dot" style={{ background: data.agents === 'claude' ? '#4ade80' : '#fbbf24' }} />{status}</span>
-            <span className="faint" title={data.repo}>{data.repo}</span>
-          </span>
-        </span>}
-      </div>
+      <span className="brand">Cleandeski</span>
+      <span className="rail-h">Trabalho</span>
+      {RAIL.map(item)}
+      <span className="rail-h sec">Configurações</span>
+      {CONFIG.map(item)}
+      <button type="button" onClick={toggle}>{theme === 'dark' ? 'Modo claro' : 'Modo escuro'}</button>
+      <button type="button" data-tour="tour-button" onClick={tour.startForPage}>Tour desta tela<span aria-hidden="true"><Kbd>?</Kbd></span></button>
+      {data && <span className="me">
+        <span className="st"><i className="dot" style={{ background: data.agents === 'claude' ? 'var(--g)' : 'var(--a)' }} />{data.agents === 'claude' ? 'Claude conectado' : 'Modo de exemplo'}</span>
+        <span className="faint" title={data.repo}>{data.repo}</span>
+      </span>}
     </nav>
   );
 }
 
 /** Para onde cada porta leva. Planos e Construção abrem a lista; o detalhe fica a um clique dela. */
 export function doorHref(n: number, firstIssue?: number) {
-  if (n === 1) return firstIssue ? `/backlog/${firstIssue}` : '/backlog';
+  if (n === 1) return firstIssue ? `/refinar/${firstIssue}` : '/';
   return n === 2 ? '/planos' : '/construcao';
 }
 
 /** As etapas do topo: uma por porta. O Dev e o QA dividem a Construção. */
 export type Stage = 1 | 2 | 3;
 export const STAGES: { id: Stage; label: string; icon: string; role: RoleId }[] = [
-  { id: 1, label: 'Backlog', icon: 'list', role: 'po' },
+  { id: 1, label: 'Refinar', icon: 'list', role: 'po' },
   { id: 2, label: 'Planos', icon: 'check', role: 'tl' },
   { id: 3, label: 'Construção', icon: 'branch', role: 'dv' },
 ];
@@ -95,7 +84,7 @@ function Bell() {
   const error = avisos.some(a => a.kind === 'error');
   const lit = error || (!focusing && avisos.length > 0);
   return (
-    <Popover label={error ? 'Avisos: há um erro' : lit ? 'Avisos: algo espera você' : 'Avisos'} className="btn icon-btn" trigger={<><Icon name="bell" size={16} />{lit && <i className="bell-dot" style={{ background: error ? '#f87171' : '#fbbf24' }} />}</>}>
+    <Popover label={error ? 'Avisos: há um erro' : lit ? 'Avisos: algo espera você' : 'Avisos'} className="btn icon-btn" trigger={<><Icon name="bell" size={16} />{lit && <i className="bell-dot" style={{ background: error ? 'var(--r)' : 'var(--a)' }} />}</>}>
       {close => <BellMenu avisos={avisos} clear={clear} close={close} />}
     </Popover>
   );
@@ -121,29 +110,45 @@ function BellMenu({ avisos, clear, close }: { avisos: Aviso[]; clear: () => void
   );
 }
 
-export function Shell({ crumbs, tabs, right, children }: { crumbs: string[]; tabs?: ReactNode; right?: ReactNode; children: ReactNode }) {
+interface ShellProps {
+  /** O caminho até aqui. "Mesa" leva de volta. Com um nome só, não aparece. */
+  crumbs: string[];
+  /** O título da tela. */
+  hero?: ReactNode;
+  tabs?: ReactNode;
+  tools?: ReactNode;
+  /** Fica junto de "Nova tarefa", como a busca da Mesa. */
+  find?: ReactNode;
+  /** A tela desenha a própria base, como a Mesa. */
+  bare?: boolean;
+  children: ReactNode;
+}
+
+export function Shell({ crumbs, hero, tabs, tools, find, bare, children }: ShellProps) {
   const nav = useNavigate();
   // Sem tarefa não há fluxo: criar uma fica à mão em toda tela.
-  const newTask = () => nav('/backlog?nova=1');
+  const newTask = () => nav('/nova');
   useHotkeys({ n: newTask });
   return (
     <div className="app">
-      <div className="frame">
-        <Rail />
-        <div className="main">
-          <header className="top">
-            <button type="button" className="btn icon-btn" aria-label="Tela anterior" title="Tela anterior" onClick={() => nav(-1)}><Icon name="back" size={14} /></button>
-            <button type="button" className="fwd" aria-label="Próxima tela" title="Próxima tela" onClick={() => nav(1)}><Icon name="fwd" size={14} /></button>
-            <div className="crumbs">{crumbs.map((c, i) => <span key={c} style={{ display: 'contents' }}>{i > 0 && <Icon name="fwd" size={13} />}{i === crumbs.length - 1 ? <b>{c}</b> : <span>{c}</span>}</span>)}</div>
-            <span className="spacer" />
+      <Rail />
+      <main className="main">
+        <header className="top">
+          <div className="top-l">
+            {crumbs.length > 1 && <div className="crumbs">{crumbs.map((c, i) => <Fragment key={c}>{i > 0 && <span aria-hidden="true">/</span>}{c === 'Mesa' ? <Link to="/">{c}</Link> : <span>{c}</span>}</Fragment>)}</div>}
+            {hero}
+          </div>
+          <div className="tools">
+            {tools}
             <UsageMenu />
             <Bell />
-            <Button primary icon="plus" data-tour="nova-tarefa" title="Atalho: N" onClick={newTask}>Nova tarefa</Button>
-          </header>
-          {(tabs || right) && <div className="tabs">{tabs}<span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>{right}</span></div>}
-          <div className="content">{children}</div>
-        </div>
-      </div>
+            {find}
+            <Button className="new" icon="plus" data-tour="nova-tarefa" title="Atalho: N" onClick={newTask}>Nova tarefa</Button>
+          </div>
+        </header>
+        {tabs && <div className="tabs">{tabs}</div>}
+        {bare ? children : <div className="mat content">{children}</div>}
+      </main>
     </div>
   );
 }

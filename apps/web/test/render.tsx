@@ -25,8 +25,8 @@ export function fakeState(patch: Partial<State> = {}): State {
     proposals: {
       40: { issue: 40, status: 'pending', title: 'Campo de hora que só aceita horário válido', observation: 'Texto livre.', problem: 'Aceita 25:99.', criteria: ['Só aceita 00:00 a 23:59', 'Teclado numérico no celular'], files: ['ActivityForm.tsx'], size: 'P', goal: 'Acessibilidade', questions: [{ id: 'q1', text: 'Formato de 24 h?', options: ['Sim', 'Seguir o sistema'], recommended: 0 }], answers: {}, updatedAt: '' },
     },
-    backlog: { order: [22, 40, 23], reasons: { 23: 'treina E2E' }, goals: {}, sizes: {}, ordering: 'idle', suggestion: null, week: [40] },
-    plans: {}, runs: {}, reviews: {}, decisions: [], usage: [], syncedAt: '2026-12-24T10:00:00Z',
+    backlog: { order: [22, 40, 23], sizes: {}, week: [40] },
+    plans: {}, runs: {}, reviews: {}, decisions: [], usage: [], touched: {}, syncedAt: '2026-12-24T10:00:00Z',
     ...patch,
   };
 }

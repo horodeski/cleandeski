@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft, isResolved, measuredSize, suggestedOrder,
-  type Decision, type FollowUp, type Issue, type Phase, type Plan, type ReviewComment, type RoleId, type RunState, type Settings, type State,
+  BuildDraft, PlanDraft, ProposalDraft, ReviewDraft, inDrawer, isResolved,
+  type Decision, type FollowUp, type Issue, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
 } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM, standardsText } from '../agents/prompts';
@@ -61,14 +61,24 @@ export class Company {
 
   /** Ao iniciar, nenhum agente está rodando: o que ficou pela metade vira erro, em vez de esperar para sempre. */
   recover() {
+    this.startClocks();
     const s = this.state;
     const stuck = new Set([
       ...Object.values(s.runs).filter(r => r.status === 'working').map(r => r.issue),
       ...Object.values(s.proposals).filter(p => p.status === 'refining').map(p => p.issue),
       ...Object.values(s.plans).filter(p => p.status === 'planning').map(p => p.issue),
     ]);
-    if (s.backlog.ordering === 'working') this.store.update(st => { st.backlog.ordering = 'error'; });
     for (const n of stuck) this.fail(n, s.runs[n]?.status === 'error' ? s.runs[n]!.note : 'O cleandeski foi reiniciado no meio do trabalho.');
+  }
+
+  /** Um estado salvo antes de existir a gaveta: vale a última mexida que ficou registrada. Sem nenhuma, conta a partir de agora. */
+  private startClocks() {
+    const s = this.state;
+    const missing = s.issues.map(i => i.number).filter(n => !s.touched[n]);
+    if (!missing.length) return;
+    const last = (n: number) => [s.runs[n], s.proposals[n], s.plans[n], s.reviews[n]].map(x => x?.updatedAt ?? '')
+      .concat(s.decisions.filter(d => d.issue === n).map(d => d.at)).sort().at(-1) || now();
+    this.store.update(st => { for (const n of missing) st.touched[n] = last(n); });
   }
 
   /** Repete o passo que parou com erro. */
@@ -96,7 +106,11 @@ export class Company {
     return turn;
   }
 
-  private change(reason: string, issue?: number) { this.bus.emit({ topic: 'state', reason, issue }); }
+  /** Avisa a interface. Se foi numa tarefa, alguém mexeu nela: a conta da gaveta recomeça. */
+  private change(reason: string, issue?: number) {
+    if (issue !== undefined) this.store.update(s => { s.touched[issue] = now(); });
+    this.bus.emit({ topic: 'state', reason, issue });
+  }
 
   private issue(n: number): Issue {
     const i = this.state.issues.find(x => x.number === n);
@@ -120,14 +134,13 @@ export class Company {
 
   private model(role: RoleId) { return this.state.settings.roles[role]?.model ?? 'big'; }
   private enabled(role: RoleId) { return this.state.settings.roles[role]?.enabled !== false; }
-  /** Todo trabalho de agente passa por aqui: o que ele gastou fica guardado na issue, ou no backlog (null). */
-  private ask<T>(issue: number | null, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
-    // Ordenar o backlog compara títulos: os padrões do projeto só importam dentro de uma issue.
-    const system = issue === null ? req.system : req.system + standardsText(this.state.settings.standards);
+  /** Todo trabalho de agente passa por aqui: o que ele gastou fica guardado na issue. */
+  private ask<T>(issue: number, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
+    const system = req.system + standardsText(this.state.settings.standards);
     return this.agents.run({ ...req, system, onUsage: spent => {
       if (!spent.costUsd && !spent.inputTokens && !spent.outputTokens) return; // caiu antes de chamar o modelo
       this.store.update(s => { s.usage.push({ ...spent, id: randomUUID(), at: now(), issue, role: req.role }); });
-      this.change('usage', issue ?? undefined);
+      this.change('usage', issue);
     } });
   }
   private progress(issue: number, role: RoleId) {
@@ -138,6 +151,11 @@ export class Company {
   async sync() {
     const issues = await this.github.listIssues();
     this.store.update(s => {
+      // A que chegou agora, ou que a pessoa editou no GitHub, conta como mexida.
+      for (const i of issues) {
+        const old = s.issues.find(x => x.number === i.number);
+        if (!s.touched[i.number] || (old && (old.title !== i.title || old.body !== i.body))) s.touched[i.number] = now();
+      }
       s.issues = issues;
       const open = new Set(issues.map(i => i.number));
       s.backlog.order = [...s.backlog.order.filter(n => open.has(n)), ...issues.map(i => i.number).filter(n => !s.backlog.order.includes(n))];
@@ -162,6 +180,14 @@ export class Company {
     this.decide({ issue: created.number, door: null, title: 'Nova tarefa', choice: `criou a #${created.number}`, outcome: 'accepted' });
     this.change('issue', created.number);
     return created;
+  }
+
+  /** Puxa a tarefa da gaveta de volta para a Mesa. */
+  pullBack(n: number) {
+    this.issue(n);
+    if (!inDrawer(this.state, n)) throw new Conflict('Esta tarefa já está na Mesa.');
+    this.decide({ issue: n, door: null, title: 'Gaveta', choice: 'puxou de volta para a Mesa', outcome: 'accepted' });
+    this.change('drawer', n);
   }
 
   private addToBacklog(created: Issue) {
@@ -191,6 +217,7 @@ export class Company {
       if (target.answers[qid] === option) delete target.answers[qid];
     });
     this.decide({ issue: from, door, title: q.text, choice: `levou “${option}” para a #${created.number}`, outcome: 'adjusted' });
+    this.change('issue', from);
     this.change('issue', created.number);
     return created;
   }
@@ -200,68 +227,7 @@ export class Company {
     if (moved) throw new Conflict(`Esta opção já virou a #${moved.number}.`);
   }
 
-  /* ---------------- porta 1 · a ordem do backlog (PO) ---------------- */
-  prioritize() {
-    const s = this.state;
-    if (s.backlog.ordering === 'working') throw new Conflict('O PO já está montando a ordem.');
-    this.store.update(st => { st.backlog.ordering = 'working'; });
-    this.change('backlog');
-    const issues = s.backlog.order.map(n => s.issues.find(i => i.number === n)).filter((i): i is Issue => Boolean(i))
-      .map(i => ({ ...i, size: measuredSize(s.proposals[i.number]) }));
-    this.background(undefined, async () => {
-      try {
-        // Comparar títulos e descrições é leve: vai sempre no modelo rápido, seja qual for o do PO.
-        const draft = await this.ask(null, { role: 'po', mode: 'read', model: 'fast', system: SYSTEM.poOrder, prompt: PROMPT.prioritize(issues, s.settings, s.backlog.week), schema: RankDraft, context: { issues, goals: s.settings.goals, week: s.backlog.week, capacity: s.settings.capacity } });
-        const known = new Set(issues.map(i => i.number));
-        const order = [...new Set(draft.order.map(o => o.issue).filter(n => known.has(n)))];
-        for (const n of s.backlog.order) if (!order.includes(n)) order.push(n);
-        const h = draft.highlight && known.has(draft.highlight.issue) ? draft.highlight : null;
-        this.store.update(st => {
-          st.backlog.reasons = Object.fromEntries(draft.order.map(o => [String(o.issue), o.reason]));
-          st.backlog.goals = Object.fromEntries(draft.order.filter(o => o.goal).map(o => [String(o.issue), o.goal as string]));
-          st.backlog.sizes = Object.fromEntries(draft.order.map(o => [String(o.issue), o.size]));
-          st.backlog.ordering = 'idle';
-          st.backlog.suggestion = {
-            at: now(), order, weekNote: draft.weekNote, status: 'pending',
-            highlight: h ? { issue: h.issue, reason: h.reason, from: st.backlog.order.indexOf(h.issue) + 1, to: order.indexOf(h.issue) + 1 } : null,
-          };
-        });
-        this.change('suggestion');
-      } catch (e) {
-        this.store.update(st => { st.backlog.ordering = 'error'; });
-        throw e;
-      }
-    });
-  }
-
-  decideSuggestion(accept: boolean, reason?: string) {
-    const sug = this.state.backlog.suggestion;
-    if (!sug || sug.status !== 'pending') throw new Conflict('Nenhuma sugestão esperando você.');
-    this.store.update(s => {
-      if (accept) s.backlog.order = suggestedOrder(sug.order, s.backlog.order);
-      s.backlog.suggestion = { ...sug, status: accept ? 'accepted' : 'rejected' };
-    });
-    this.decide({ issue: sug.highlight?.issue ?? null, door: 1, title: sug.highlight ? `#${sug.highlight.issue} subir de ${sug.highlight.from}º para ${sug.highlight.to}º` : 'Nova ordem do backlog', choice: accept ? 'aceitou a ordem do PO' : 'manteve a ordem anterior', outcome: accept ? 'accepted' : 'rejected', reason });
-    this.change('backlog');
-  }
-
-  reorder(order: number[]) {
-    const current = this.state.backlog.order;
-    if (order.length !== current.length || order.some(n => !current.includes(n))) throw new Conflict('A nova ordem precisa ter as mesmas issues.');
-    const sug = this.state.backlog.suggestion;
-    if (sug?.status === 'pending') {
-      // A pessoa mexeu na sugestão do PO: vale a ordem dela, e a sugestão está respondida.
-      this.store.update(s => { s.backlog.order = order; s.backlog.suggestion = { ...sug, status: 'accepted' }; });
-      this.decide({ issue: sug.highlight?.issue ?? null, door: 1, title: 'Nova ordem do backlog', choice: 'ajustou a ordem do PO', outcome: 'adjusted' });
-      this.change('backlog');
-      return;
-    }
-    const moved = order.find((n, i) => current.indexOf(n) !== i && Math.abs(current.indexOf(n) - i) > 0);
-    this.store.update(s => { s.backlog.order = order; });
-    if (moved !== undefined) this.decide({ issue: moved, door: 1, title: `Você moveu a #${moved}`, choice: `de ${current.indexOf(moved) + 1}º para ${order.indexOf(moved) + 1}º`, outcome: 'adjusted' });
-    this.change('backlog');
-  }
-
+  /* ---------------- porta 1 · refinar (PO) ---------------- */
   /** Manda as issues da fila para a Mesa: as rasas vão para o PO, e as que já estão claras, direto para o Tech Lead. */
   setWeek(issues: number[]) {
     const cap = this.state.settings.capacity;
@@ -282,7 +248,6 @@ export class Company {
     else this.plan(n);
   }
 
-  /* ---------------- porta 1 · refinar (PO) ---------------- */
   private refine(n: number) {
     const i = this.issue(n);
     this.store.update(s => { s.proposals[n] = { issue: n, status: 'refining', title: i.title, observation: '', problem: '', criteria: ['…'], files: [], size: 'P', goal: null, questions: [], answers: {}, updatedAt: now() }; });
@@ -303,10 +268,11 @@ export class Company {
     this.change('proposal', n);
   }
 
-  async acceptProposal(n: number, edits: { title?: string; criteria?: string[] } = {}) {
+  async acceptProposal(n: number, edits: ProposalEdits = {}) {
     const p = this.state.proposals[n];
     if (!p || p.status !== 'pending') throw new Conflict('Esta proposta não está esperando você.');
     const final = { ...p, ...edits };
+    const edited = Object.keys(edits).length > 0;
     if (this.github.canWrite) await this.github.updateIssue(n, { title: final.title, body: proposalMarkdown(this.issue(n), final) });
     this.store.update(s => {
       s.proposals[n] = { ...final, status: 'accepted', updatedAt: now() };
@@ -319,13 +285,13 @@ export class Company {
       const rec = q.recommended !== undefined ? q.options[q.recommended] : undefined;
       this.decide({ issue: n, door: 1, title: q.text, choice: a, outcome: rec === undefined || rec === a ? 'followed' : 'different' });
     }
-    this.decide({ issue: n, door: 1, title: 'Refinamento do PO', choice: edits.title || edits.criteria ? 'aceitou com edição' : 'aceitou', outcome: edits.title || edits.criteria ? 'adjusted' : 'accepted' });
+    this.decide({ issue: n, door: 1, title: 'Refinamento do PO', choice: edited ? 'aceitou com edição' : 'aceitou', outcome: edited ? 'adjusted' : 'accepted' });
     this.setRun(n, { phase: 'refine', status: 'idle', note: 'Refinada' });
     // Está na fila: segue direto para o Tech Lead. Se saiu dela, fica refinada no backlog.
     if (this.state.backlog.week.includes(n) && !this.state.plans[n]) this.plan(n);
   }
 
-  /** Devolve a issue para o fim do backlog: ela sai da fila e libera a vaga. O tamanho que o PO mediu vale na próxima ordem. */
+  /** Devolve a issue para o fim do backlog: ela sai da fila e libera a vaga. */
   returnToBacklog(n: number, reason?: string) {
     const p = this.state.proposals[n];
     if (!p || p.status !== 'pending') throw new Conflict('Esta proposta não está esperando você.');
@@ -363,11 +329,55 @@ export class Company {
     this.change('plan', n);
   }
 
-  approvePlan(n: number) {
+  /** O plano que espera a pessoa. */
+  private pendingPlan(n: number) {
     const p = this.state.plans[n];
     if (!p || p.status !== 'pending') throw new Conflict('Este plano não está esperando você.');
+    return p;
+  }
+
+  /** O plano que ela já pode aprovar: sem pergunta aberta. */
+  private readyPlan(n: number) {
+    const p = this.pendingPlan(n);
     const open = p.questions.filter(q => !isResolved(q, p));
     if (open.length) throw new Conflict(`Falta responder: ${open.map(q => q.text).join('; ')}`);
+    return p;
+  }
+
+  /** Aprova com o que ela reescreveu na folha: é essa versão que o Dev e o QA recebem. */
+  async approveEditedPlan(n: number, edits: PlanEdits = {}) {
+    this.readyPlan(n);
+    this.approvePlan(n, await this.editPlan(n, edits));
+  }
+
+  /** O Tech Lead refaz a partir da versão dela, e não da que ele escreveu. */
+  async changeEditedPlan(n: number, feedback: string, edits: PlanEdits = {}) {
+    this.pendingPlan(n);
+    await this.editPlan(n, edits);
+    this.requestPlanChanges(n, feedback);
+  }
+
+  /** Guarda o que ela reescreveu. O título e os critérios são da issue, então mudam no GitHub também. */
+  private async editPlan(n: number, { title, criteria, ...plan }: PlanEdits) {
+    const i = this.issue(n), p = this.state.proposals[n];
+    const refined = criteria && p?.status === 'accepted' ? { ...p, criteria } : undefined;
+    if (title !== undefined || refined) {
+      const synced = i.body.includes(REFINED);
+      const body = refined && (synced ? replaceCriteria(i.body, refined.criteria) : proposalMarkdown(i, refined));
+      if (this.github.canWrite) await this.github.updateIssue(n, { ...(title !== undefined && { title }), ...(body !== undefined && { body }) });
+      this.pendingPlan(n);
+      this.store.update(s => {
+        s.issues = s.issues.map(x => (x.number === n ? { ...x, title: title ?? x.title, body: synced && body !== undefined ? body : x.body } : x));
+        const old = s.proposals[n];
+        if (old?.status === 'accepted') s.proposals[n] = { ...old, title: title ?? old.title, criteria: refined?.criteria ?? old.criteria };
+      });
+    }
+    this.store.update(s => { s.plans[n] = { ...s.plans[n]!, ...plan }; });
+    return title !== undefined || Boolean(refined) || Object.keys(plan).length > 0;
+  }
+
+  approvePlan(n: number, edited = false) {
+    const p = this.readyPlan(n);
     this.store.update(s => { s.plans[n] = { ...p, status: 'approved', updatedAt: now() }; });
     for (const q of p.questions) {
       const a = p.answers[q.id];
@@ -375,13 +385,12 @@ export class Company {
       const rec = q.recommended !== undefined ? q.options[q.recommended] : undefined;
       this.decide({ issue: n, door: 2, title: q.text, choice: a, outcome: rec === undefined || rec === a ? 'followed' : 'different' });
     }
-    this.decide({ issue: n, door: 2, title: 'Plano do Tech Lead', choice: 'aprovou', outcome: 'accepted' });
+    this.decide({ issue: n, door: 2, title: 'Plano do Tech Lead', choice: edited ? 'aprovou com edição' : 'aprovou', outcome: edited ? 'adjusted' : 'accepted' });
     this.build(n);
   }
 
   requestPlanChanges(n: number, feedback: string) {
-    const p = this.state.plans[n];
-    if (!p || p.status !== 'pending') throw new Conflict('Este plano não está esperando você.');
+    this.pendingPlan(n);
     this.decide({ issue: n, door: 2, title: 'Plano do Tech Lead', choice: 'pediu ajuste', outcome: 'adjusted', reason: feedback });
     this.plan(n, feedback);
   }
@@ -470,7 +479,7 @@ export class Company {
     return [
       ...(r.feedback ? [`- Ela pediu: ${r.feedback}`] : []),
       ...(r.comments ?? []).map(c => `- Ela comentou em ${c.path}, ${c.side === 'old' ? 'na linha removida' : 'linha'} ${c.line}${c.code.trim() ? ` (\`${c.code.trim()}\`)` : ''}: ${c.text}`),
-      ...r.suggestions.filter(x => x.decision === 'accepted').map(x => `- Sugestão aceita: ${x.text}`),
+      ...r.suggestions.filter(x => x.decision === 'accepted').map(x => `- Sugestão aceita: ${x.text}${x.why ? ` (${x.why})` : ''}`),
     ].join('\n') || undefined;
   }
 
@@ -496,7 +505,7 @@ function carried(old?: Plan): Pick<Plan, 'previous' | 'earlier'> {
   if (old.status !== 'pending') return { previous: old.previous, earlier: old.earlier };
   const answers = old.questions.filter(q => old.answers[q.id]).map(q => ({ question: q.text, answer: old.answers[q.id]! }));
   return {
-    previous: { summary: old.summary, steps: old.steps },
+    previous: { summary: old.summary, steps: old.steps, outOfScope: old.outOfScope },
     earlier: {
       decisions: [...(old.earlier?.decisions ?? []).filter(d => !answers.some(a => a.question === d.question)), ...answers],
       followUps: [...(old.earlier?.followUps ?? []), ...(old.followUps ?? [])],
@@ -514,19 +523,30 @@ export function isShallow(i: Issue) {
   return i.body.trim().length < 160 && !/pronto quando|crit[eé]rios? de aceite/i.test(i.body);
 }
 
-export function proposalMarkdown(i: Issue, p: { problem: string; criteria: string[]; files: string[]; size: string; goal: string | null; answers: Record<string, string>; followUps?: FollowUp[]; questions: Array<{ id: string; text: string }> }) {
+/** A última linha da descrição que o cleandeski escreve no GitHub. */
+const REFINED = '_Refinada com o cleandeski._';
+const criteriaText = (criteria: string[]) => ['### Pronto quando', ...criteria.map(c => `- [ ] ${c}`)].join('\n');
+
+/** Troca só os critérios numa descrição já refinada: o que ela escreveu à mão no GitHub continua lá. */
+function replaceCriteria(body: string, criteria: string[]) {
+  return body.replace(/### Pronto quando(\r?\n- \[.\] .*)*/, () => criteriaText(criteria));
+}
+
+export function proposalMarkdown(i: Issue, p: { problem: string; criteria: string[]; rules?: string[]; scenarios?: Scenario[]; files: string[]; size: string; goal: string | null; answers: Record<string, string>; followUps?: FollowUp[]; questions: Array<{ id: string; text: string }> }) {
   const answered = [
     ...p.questions.filter(q => p.answers[q.id]).map(q => `- ${q.text} **${p.answers[q.id]}**`),
     ...(p.followUps ?? []).map(f => `- “${f.option}” ficou para a #${f.number}`),
   ];
   return [
     p.problem,
-    '', '### Pronto quando', ...p.criteria.map(c => `- [ ] ${c}`),
+    '', criteriaText(p.criteria),
+    p.rules?.length ? `\n### Regras de negócio\n${p.rules.map(r => `- ${r}`).join('\n')}` : '',
+    p.scenarios?.length ? `\n### Cenários de teste\n${p.scenarios.map(c => `- **Dado** ${c.given}, **quando** ${c.when}, **então** ${c.then}`).join('\n')}` : '',
     p.files.length ? `\n**Arquivos prováveis:** ${p.files.map(f => `\`${f}\``).join(', ')}` : '',
     `**Tamanho:** ${p.size}${p.goal ? ` · **Treina:** ${p.goal}` : ''}`,
     answered.length ? `\n### Decisões\n${answered.join('\n')}` : '',
     i.body ? `\n<details><summary>Descrição original</summary>\n\n${i.body}\n</details>` : '',
-    '\n_Refinada com o cleandeski._',
+    `\n${REFINED}`,
   ].filter(x => x !== '').join('\n');
 }
 

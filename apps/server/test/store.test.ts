@@ -49,6 +49,15 @@ describe('StateStore', () => {
     writeFileSync(file, JSON.stringify({ ...initialState('r', '/p'), version: 3, decisions: [d(1), d(2), d(3), d(4)] }));
     expect(new StateStore(file, initialState('r', '/p')).get().decisions.map(x => x.door)).toEqual([1, 1, 2, 3]);
   });
+  it('um estado de quando o PO ordenava o backlog abre inteiro, sem a ordem sugerida', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'cleandeski-')), 'state.json');
+    const old = initialState('antigo', '/p');
+    const suggestion = { order: [2, 1], highlight: null, weekNote: '', status: 'pending' };
+    writeFileSync(file, JSON.stringify({ ...old, backlog: { order: [1, 2], reasons: { 1: 'bug' }, goals: {}, sizes: { 1: 'M' }, ordering: 'idle', suggestion, week: [1] } }));
+    const s = new StateStore(file, initialState('novo', '/p')).get();
+    expect(s.settings.repo).toBe('antigo');
+    expect(s.backlog).toEqual({ order: [1, 2], sizes: { 1: 'M' }, week: [1] });
+  });
   it('update não muda o estado antigo por referência', () => {
     const s = new StateStore(null, initialState('r', '/p'));
     const before = s.get();

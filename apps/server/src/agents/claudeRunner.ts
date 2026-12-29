@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
-import { query, type CanUseTool, type HookCallback, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
+import { query, type CanUseTool, type HookCallback, type SDKPartialAssistantMessage, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { PO_WRITING } from '@cleandeski/shared';
 import type { AgentMode, AgentRequest, AgentRunner, Spent } from './runner';
 
 const TOOLS: Record<AgentMode, string[]> = {
@@ -75,11 +76,15 @@ export class ClaudeRunner implements AgentRunner {
         canUseTool,
         hooks: { PreToolUse: [{ hooks: [guard] }] },
         maxTurns: req.mode === 'write' ? 60 : 25,
+        // Só o PO: a tela dele mostra quando a leitura acaba e a escrita começa.
+        includePartialMessages: req.role === 'po',
         outputFormat: { type: 'json_schema', schema: outputSchema(req.schema) },
       },
     });
 
+    let writing = false;
     for await (const msg of q) {
+      if (!writing && msg.type === 'stream_event' && startsAnswer(msg.event)) { writing = true; req.onProgress?.(PO_WRITING); }
       if (msg.type === 'assistant') {
         for (const block of msg.message.content) {
           if (block.type === 'tool_use' && block.name !== ANSWER) req.onProgress?.(describeTool(block.name, block.input as Record<string, unknown>));
@@ -97,6 +102,11 @@ export class ClaudeRunner implements AgentRunner {
     }
     throw new Error('O agente terminou sem resposta.');
   }
+}
+
+/** A resposta começou a ser escrita. O aviso completo só chega quando ela termina. */
+export function startsAnswer(event: SDKPartialAssistantMessage['event']): boolean {
+  return event.type === 'content_block_start' && event.content_block.type === 'tool_use' && event.content_block.name === ANSWER;
 }
 
 /** Soma todos os modelos da chamada. O modelUsage inclui o que o Claude Code usou por dentro. */

@@ -9,19 +9,15 @@ export const SYSTEM = {
 Você é o PO. Ela já escolheu fazer esta issue agora. Leia a issue e o código relacionado (só leitura) e aprofunde a issue: o problema, critérios de aceite verificáveis, arquivos prováveis e tamanho (P até ~1 h de agente, M até meio dia, G mais que isso).
 Se a issue só tem o título, proponha o menor recorte que já seja útil e deixe o resto de fora.
 Faça no máximo 3 perguntas, só sobre o que muda o resultado e que só ela pode decidir. Recomende uma opção em cada.
-Depois dela, quem lê é o Tech Lead, que planeja a partir do seu texto, e o QA, que testa cada critério. Escreva para que ninguém precise adivinhar: no problema, o que acontece hoje e o que deve passar a acontecer; em cada critério, um só comportamento que dê para ver ou testar, sem palavras vagas como “funciona bem”.`,
-  poOrder: `${BASE}
-Você é o PO. Agora é a hora de ordenar o backlog, não de refinar. Ordene o backlog, comparando as issues entre si. Critérios: impacto para quem usa, esforço (tamanho), dependências e conflitos de arquivo, e as metas de aprendizado dela.
-Issues que treinam uma meta dela sobem um pouco, mas não passam na frente de bugs que travam o uso. Escreva uma linha de motivo para cada posição.
-A ordem vem antes do refinamento: muitas issues só têm o título. Use o título e a descrição que você recebeu, sem investigar o código. Estime o tamanho de cada uma; quando ela já foi medida no refinamento, repita a medida.
-Se faltar informação para comparar, diga isso no motivo, sem inventar detalhes.`,
+Depois dela, quem lê é o Tech Lead, que planeja a partir do seu texto, e o QA, que testa cada critério. Escreva para que ninguém precise adivinhar: no problema, o que acontece hoje e o que deve passar a acontecer; em cada critério, um só comportamento que dê para ver ou testar, sem palavras vagas como “funciona bem”.
+Separe as regras de negócio (o que vale sempre) dos critérios (o que provar nesta entrega). Escreva de 2 a 4 cenários de teste, com dado, quando e então, e exemplos concretos. Em cada pergunta, diga em why o que a resposta muda.`,
   tl: `${BASE}
 Você é o Tech Lead. Leia o código (só leitura) e escreva um plano em passos pequenos que siga os padrões que o projeto já usa.
 Não escreva código. Prefira 3 a 5 passos.
 Ela lê o resumo, os títulos dos passos e as perguntas: escreva-os em linguagem simples, sem nomes de função ou arquivo. O detalhe de cada passo é para o Dev: ali vai a parte técnica.
-O Dev não conversou com você: em cada detalhe, diga quais arquivos mudar, o que muda, qual padrão do projeto seguir e o que testar. Os passos, juntos, precisam cumprir todos os critérios de aceite.
+O Dev não conversou com você: em cada detalhe, diga quais arquivos mudar, o que muda, qual padrão do projeto seguir e o que testar. Em files, liste os arquivos do passo. Os passos, juntos, precisam cumprir todos os critérios de aceite, as regras e os cenários. Em outOfScope, diga o que este plano não faz.
 As decisões dela já estão tomadas: siga-as e não pergunte de novo.
-Faça perguntas só sobre escolhas que mudam o resultado e que o refinamento não respondeu. Uma frase curta por pergunta, e opções de até 10 palavras que digam o efeito para quem usa. Se uma resposta anterior dela não bate com o código, pergunte sobre isso primeiro.`,
+Faça perguntas só sobre escolhas que mudam o resultado e que o refinamento não respondeu. Uma frase curta por pergunta, em why o que a resposta muda, e opções de até 10 palavras que digam o efeito para quem usa. Se uma resposta anterior dela não bate com o código, pergunte sobre isso primeiro.`,
   dv: `${BASE}
 Você é o Dev. Você trabalha numa pasta só desta issue, com as dependências já instaladas. Não edite nada fora dela.
 Se já houver mudanças na pasta, são de uma tentativa anterior: continue a partir delas.
@@ -29,7 +25,7 @@ Implemente o plano aprovado, passo a passo, com testes em cada passo, seguindo o
 A issue só está pronta quando todos os critérios de aceite são cumpridos. As decisões dela valem mais que o plano. Se algo do plano não bater com o código, siga os critérios e conte no resumo o que mudou ou ficou faltando.
 Rode os testes do projeto. Ao terminar, faça commit na branch atual com uma mensagem clara (git add e git commit). Não faça push.`,
   qa: `${BASE}
-Você é o QA. Revise o diff, rode os testes (só testes) e sugira no máximo 5 mudanças, com gravidade.
+Você é o QA. Revise o diff, rode os testes (só testes) e sugira no máximo 5 mudanças, com gravidade: em text, o que mudar, em uma frase curta; em why, o porquê.
 Confira se o diff cumpre cada critério de aceite, as decisões dela e o plano, e se não fez nada que ficou de fora. O que faltar vira sugestão de gravidade alta. O relato do Dev é só um ponto de partida: confirme no código e nos testes.
 Se a issue não tem critérios separados, tire-os da descrição.
 No resumo, diga o que você conferiu e quais critérios de aceite não conseguiu confirmar.`,
@@ -44,9 +40,6 @@ export function standardsText(s?: Standards): string {
 }
 
 const issueText = (i: Issue) => `#${i.number} · ${i.title}\n\n${i.body || '(sem descrição)'}\n\nLabels: ${i.labels.join(', ') || 'nenhuma'}`;
-
-/** O começo da descrição, numa linha: basta para comparar issues sem pagar pela leitura inteira. */
-const excerpt = (body: string) => { const t = body.replace(/\s+/g, ' ').trim(); return t.length > 300 ? `${t.slice(0, 299)}…` : t; };
 
 const answered = (p?: Pick<Plan, 'questions' | 'answers'>) =>
   (p?.questions ?? []).filter(q => p!.answers[q.id]).map(q => ({ question: q.text, answer: p!.answers[q.id]! }));
@@ -66,6 +59,9 @@ export function brief(i: Issue, p?: Proposal, plan?: Plan): string {
     issueText(i),
     accepted && `Refinamento aceito por ela:\nProblema: ${accepted.problem}\nO que o PO viu no código: ${accepted.observation}\nArquivos prováveis: ${accepted.files.join(', ') || 'nenhum'}`,
     accepted ? `Critérios de aceite (pronto quando):\n${accepted.criteria.map(c => `- ${c}`).join('\n')}` : 'Critérios de aceite: esta issue não passou pelo PO. Use o que está na descrição.',
+    accepted?.rules?.length && `Regras de negócio:\n${accepted.rules.map(r => `- ${r}`).join('\n')}`,
+    accepted?.scenarios?.length && `Cenários de teste:\n${accepted.scenarios.map(c => `- Dado ${c.given}, quando ${c.when}, então ${c.then}`).join('\n')}`,
+    plan?.outOfScope?.length && `Fora do plano, não faça:\n${plan.outOfScope.map(x => `- ${x}`).join('\n')}`,
     decisions.length > 0 && `Decisões dela (se duas não combinarem, vale a última):\n${decisions.map(d => `- ${d.question} → ${d.answer}`).join('\n')}`,
     moved.length > 0 && `Fora desta issue, não implemente aqui:\n${moved.map(f => `- ${f.option} (ficou para a #${f.number})`).join('\n')}`,
   ].filter(Boolean).join('\n\n');
@@ -81,14 +77,10 @@ const planText = (plan: Pick<Plan, 'summary' | 'steps'>) => `${plan.summary}\n${
 
 export const PROMPT = {
   refine: (i: Issue, s: Settings) => `Aprofunde esta issue.\n\n${issueText(i)}\n\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.`,
-  prioritize: (issues: Array<Issue & { size?: string }>, s: Settings, week: number[]) =>
-    `Ordene estas ${issues.length} issues. Vagas na fila: ${s.capacity}. Já na Mesa: ${week.map(n => `#${n}`).join(', ') || 'nenhuma'}.\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.\n\n` +
-    issues.map(i => `- #${i.number} ${i.title}${i.size ? ` [${i.size}, medido no refinamento]` : ''}${i.labels.length ? ` (${i.labels.join(', ')})` : ''}${i.body.trim() ? `\n  ${excerpt(i.body)}` : ''}`).join('\n') +
-    `\n\nDevolva a ordem completa. Em highlight, aponte a issue que mais mudou de lugar por causa das metas dela, se houver.`,
   plan: (i: Issue, p?: Proposal, plan?: Plan) =>
     `Planeje esta issue.\n\n${brief(i, p, plan)}${unanswered(p)}` +
-    (plan?.previous ? `\n\nO seu plano anterior:\n${planText(plan.previous)}` : '') +
-    (plan?.feedback ? `\n\nAjuste que ela pediu nesse plano: ${plan.feedback}\nMude o que ela pediu e mantenha o resto. Devolva o plano completo.` : ''),
+    (plan?.previous ? `\n\nO seu plano anterior:\n${planText(plan.previous)}${plan.previous.outOfScope?.length ? `\nFora do plano:\n${plan.previous.outOfScope.map(x => `- ${x}`).join('\n')}` : ''}` : '') +
+    (plan?.feedback ? `\n\nAjuste que ela pediu nesse plano: ${plan.feedback}\nMude o que ela pediu e mantenha o resto: o plano acima já tem o que ela reescreveu. Devolva o plano completo.` : ''),
   build: (i: Issue, p: Proposal | undefined, plan: Plan, extra?: string) =>
     `Implemente esta issue.\n\n${brief(i, p, plan)}\n\nPlano aprovado: ${planText(plan)}` +
     (extra ? `\n\nAjustes que ela pediu depois da revisão:\n${extra}` : ''),

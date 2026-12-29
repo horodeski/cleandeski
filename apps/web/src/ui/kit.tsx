@@ -34,11 +34,9 @@ export function Button({ primary, icon, children, className, ...rest }: ButtonHT
   return <button type="button" className={cx('btn', primary && 'btn-p', className)} {...rest}>{icon && <Icon name={icon} size={14} />}{children}</button>;
 }
 
-const COLORS: Record<RoleId | 'you', string> = { po: '#FBBF24', tl: '#60A5FA', dv: '#4ADE80', qa: '#C084FC', you: '#EDEDEF' };
 const SHORT: Record<RoleId | 'you', string> = { po: 'PO', tl: 'TL', dv: 'DV', qa: 'QA', you: 'VC' };
 export function Avatar({ role, size = 24 }: { role: RoleId | 'you'; size?: number }) {
-  const c = COLORS[role];
-  return <span className="av" aria-label={role === 'you' ? 'Você' : ROLE_INFO[role].name} style={{ width: size, height: size, color: c, background: `${c}1A`, borderColor: `${c}55` }}>{SHORT[role]}</span>;
+  return <span className={`av av-${role}`} aria-label={role === 'you' ? 'Você' : ROLE_INFO[role].name} style={{ width: size, height: size }}>{SHORT[role]}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) { return <div className="empty">{children}</div>; }

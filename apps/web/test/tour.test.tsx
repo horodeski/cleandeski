@@ -76,7 +76,7 @@ describe('tour', () => {
     const targets = TOURS.flatMap(t => t.steps.map(s => s.target)).filter(Boolean) as string[];
     for (const t of targets) {
       const literal = src.includes(`"${t}"`) || src.includes(`'${t}'`);
-      const templated = /^porta-\d$/.test(t) && src.includes('data-tour={`porta-${d.n}`}');
+      const templated = /^porta-\d$/.test(t) && src.includes("'data-tour': `porta-${l.n}`");
       expect(literal || templated, t).toBe(true);
     }
   });

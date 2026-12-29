@@ -1,4 +1,4 @@
-import type { Changes, Issue, Overview, ReviewComment, Settings, State } from '@cleandeski/shared';
+import type { Changes, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -22,19 +22,18 @@ export const api = {
 
   createTask: (title: string, body: string) => call<Issue>('POST', '/tasks', { title, body }),
   createIssue: (p: { door: 1 | 2; from: number; qid: string; option: string; title: string }) => call<Issue>('POST', '/issues', p),
+  /** Tira a tarefa da gaveta. */
+  pull: (n: number) => call('POST', `/tasks/${n}/pull`),
   retry: (n: number) => call('POST', `/runs/${n}/retry`),
   answerProposal: (n: number, qid: string, answer: string) => call('POST', `/proposals/${n}/answer`, { qid, answer }),
-  acceptProposal: (n: number, edits: { title?: string; criteria?: string[] } = {}) => call('POST', `/proposals/${n}/accept`, edits),
+  acceptProposal: (n: number, edits: ProposalEdits = {}) => call('POST', `/proposals/${n}/accept`, edits),
   returnToBacklog: (n: number, reason?: string) => call('POST', `/proposals/${n}/return`, { reason }),
 
-  prioritize: () => call('POST', '/backlog/prioritize'),
-  decideSuggestion: (accept: boolean, reason?: string) => call('POST', '/backlog/suggestion', { accept, reason }),
-  reorder: (order: number[]) => call('PUT', '/backlog/order', { order }),
   setWeek: (issues: number[]) => call('POST', '/week', { issues }),
 
   answerPlan: (n: number, qid: string, answer: string) => call('POST', `/plans/${n}/answer`, { qid, answer }),
-  approvePlan: (n: number) => call('POST', `/plans/${n}/approve`),
-  planChanges: (n: number, feedback: string) => call('POST', `/plans/${n}/changes`, { feedback }),
+  approvePlan: (n: number, edits: PlanEdits = {}) => call('POST', `/plans/${n}/approve`, edits),
+  planChanges: (n: number, feedback: string, edits: PlanEdits = {}) => call('POST', `/plans/${n}/changes`, { feedback, edits }),
 
   reviewSuggestion: (n: number, i: number, decision: 'accepted' | 'rejected') => call('POST', `/reviews/${n}/suggestions/${i}`, { decision }),
   changes: (n: number) => call<Changes>('GET', `/changes/${n}`),

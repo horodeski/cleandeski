@@ -1,6 +1,6 @@
 # cleandeski
 
-Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do GitHub (PO, Tech Lead, Dev e QA), e a pessoa decide em 3 portas: Backlog, Aprovar o plano e Construção (a revisão do QA e o PR). Interface e textos em português do Brasil.
+Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do GitHub (PO, Tech Lead, Dev e QA), e a pessoa decide em 3 portas: Refinar, Aprovar o plano e Construção (a revisão do QA e o PR). Interface e textos em português do Brasil.
 
 ## Comandos
 
@@ -12,7 +12,7 @@ Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do
 
 ## Arquitetura
 
-- `packages/shared/src/schemas.ts`: todos os tipos em zod. O mesmo schema valida o JSON que o Claude devolve (`ProposalDraft`, `RankDraft`, `PlanDraft`, `BuildDraft`, `ReviewDraft`) e o estado que a tela usa. Para mudar um formato, comece aqui.
+- `packages/shared/src/schemas.ts`: todos os tipos em zod. O mesmo schema valida o JSON que o Claude devolve (`ProposalDraft`, `PlanDraft`, `BuildDraft`, `ReviewDraft`) e o estado que a tela usa. Para mudar um formato, comece aqui.
 - `apps/server` (Fastify):
   - `services/company.ts`: os casos de uso. Cada ação da pessoa chama `decide()` (diário). Cada trabalho de agente roda em `background()`, e o Tech Lead, o Dev e o QA passam por `atDesk()`: cada issue tem a sua pasta (`git worktree`), e várias andam em paralelo.
   - `services/overview.ts`: calcula as 3 portas a partir do estado. É uma função pura.
@@ -25,12 +25,18 @@ Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do
   - `features/<tela>/`: uma pasta por tela.
   - `features/tour/tours.ts`: os tours guiados. Cada passo aponta para um `data-tour="…"`.
   - `ui/kit.tsx` e `ui/app.css`: o kit visual (Panel, Well, KV, Pill, Chip, Button, Avatar). Use-os em vez de estilos soltos.
+  - O estilo é o de uma mesa: a base de corte azul (`.mat`) com folhas de papel em cima. Toda cor é uma variável em `app.css`, com o par claro e escuro (`light-dark()`); nenhuma cor solta nas telas. O tema fica em `lib/theme.ts`.
+  - Na Mesa (`features/portas`), cada etapa é uma coluna e cada tarefa é uma `Folha`: cheia espera a pessoa, apagada anda sozinha. `mesa.ts` (`useMesa()`) separa o que está em cada etapa e o que está na gaveta; `Quadro` desenha as colunas, `Pastas` a vista Lista e `Gaveta` a faixa de baixo. A busca é o `matcher()`.
+  - Refinar (`/refinar/:n`), Plano e Construção (`/issue/:n`) são uma folha aberta (`features/folha`): `FolhaShell` cresce da Mesa (`Quadro still`, desfocado atrás) e `Papel` é o papel. As etapas já decididas ficam na mesma pilha (`behind`): PO, plano e construção só trocam de lugar, e um clique traz qualquer uma para a frente. O que a pessoa escreve por cima vai em `ProposalEdits` (no plano, `PlanEdits`; o título e os critérios mudam também na issue). As animações ficam em `lib/motion.ts` e respeitam `prefers-reduced-motion`.
 
 ## Regras do projeto
 
-- **O Backlog é uma porta só, com dois momentos do PO.** Priorizar vem antes de refinar: ordenar (`prioritize()`, sem ler o código, sempre no modelo rápido) e refinar. Ele só refina uma issue rasa que entrou na fila (`start()` em `company.ts`). A que já está clara, ou já foi refinada, vai direto para o Tech Lead. Criar uma tarefa não chama nenhum agente. A tela sempre diz de quem é a ordem (`OrdemDoPO.tsx`) e marca o que a pessoa mudou.
+- **O backlog é a coluna do PO na Mesa.** Toda tarefa que ainda não começou é uma folha ali, e começa pela própria folha (`/refinar/:n`). A tela não mostra fila nem posição. `/backlog` leva à vista Lista.
+- **A gaveta guarda o que parou.** Uma tarefa que fica `DRAWER_DAYS` dias (em `schemas.ts`) sem ninguém mexer sai da Mesa. `state.touched` guarda a última mexida, e quem o atualiza é o `change()` em `company.ts`: toda ação numa tarefa precisa passar por ele com o número dela.
+- **Na Mesa, é “tarefa”, e não “issue”.**
+- **O PO refina, e não ordena.** Ele só refina uma tarefa rasa que a pessoa mandou (`start()` em `company.ts`). A que já está clara, ou já foi refinada, vai direto para o Tech Lead. Criar uma tarefa não chama nenhum agente.
 - **A decisão é sempre da pessoa.** Nenhum fluxo novo pode fazer push, mesclar ou fechar issue sem uma ação dela numa porta. PRs são sempre em rascunho.
-- **Todo trabalho de agente passa por `ask()`** em `company.ts`: é ele que guarda o consumo em `state.usage`, na issue ou no backlog (`null`). O topo da tela soma todas as tarefas; o painel da issue mostra só ela.
+- **Todo trabalho de agente passa por `ask()`** em `company.ts`: é ele que guarda o consumo em `state.usage`, na issue (`null` é gasto antigo, de quando o PO ordenava). O topo da tela soma todas as tarefas; o rodapé da folha da Construção mostra só a issue.
 - **O código que mudou aparece na porta 3** (`Arquivos.tsx`, lido por `git.changes()` e `git/patch.ts`). O comentário numa linha fica em `review.comments` e só vai para o Dev quando a pessoa manda os ajustes.
 - **Os padrões do projeto** (`settings.standards`, tela `/padroes`) entram no `system` de todo agente que trabalha numa issue, dentro de `ask()`.
 - **Nada se perde entre os agentes.** Cada um começa do zero. O `brief()` em `prompts.ts` é o resumo único da issue (descrição, critérios, decisões dela, o que ficou de fora) e vai para o Tech Lead, o Dev e o QA. O que um papel novo precisar saber entra ali. Num ajuste de plano, `previous` e `earlier` guardam o plano anterior e o que ela já decidiu.

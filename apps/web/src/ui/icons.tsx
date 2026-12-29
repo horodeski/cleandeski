@@ -14,7 +14,8 @@ const P: Record<string, string> = {
   edit: 'M4 20h4L19 9l-4-4L4 16z', x: 'M6 6l12 12M18 6 6 18', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01', refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
   pr: 'M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 7v10M18 17V9a3 3 0 0 0-3-3h-4M13 3l-3 3 3 3',
   ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5', fwd: 'M9 18l6-6-6-6',
-  back: 'M15 18l-6-6 6-6', down: 'M6 9l6 6 6-6', bars: 'M5 20V10M12 20V4M19 20v-7M3 20h18', timer: 'M12 6a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10v4M9 2h6',
+  arrow: 'M5 12h14M13 6l6 6-6 6', back: 'M15 18l-6-6 6-6', down: 'M6 9l6 6 6-6', bars: 'M5 20V10M12 20V4M19 20v-7M3 20h18', timer: 'M12 6a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10v4M9 2h6',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', board: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z', up: 'M12 19V5M6 11l6-6 6 6', cima: 'M6 15l6-6 6 6',
   bell: 'M18 9a6 6 0 0 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9zM10 20a2.2 2.2 0 0 0 4 0',
 };
 export type IconName = keyof typeof P;

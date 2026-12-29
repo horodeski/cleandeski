@@ -2,8 +2,9 @@ import { useState } from 'react';
 import type { DiffLine, FileChange, ReviewComment } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction, useChanges } from '../../api/hooks';
-import { Button, Empty, ErrorNote, Pill, SecLabel, Well } from '../../ui/kit';
+import { Button, Empty, ErrorNote, Pill } from '../../ui/kit';
 import { Icon } from '../../ui/icons';
+import { plural } from '../../lib/format';
 
 const STATUS = { added: 'novo', deleted: 'apagado', renamed: 'renomeado', modified: null } as const;
 
@@ -17,21 +18,29 @@ export function Arquivos({ n, comments, canComment }: { n: number; comments: Rev
   const [opened, setOpened] = useState<string[]>([]);
   const files = data?.files ?? [];
   const all = files.length > 0 && files.every(f => opened.includes(f.path));
+  const sum = (k: 'additions' | 'deletions') => files.reduce((a, f) => a + f[k], 0);
   const toggle = (path: string) => setOpened(o => o.includes(path) ? o.filter(p => p !== path) : [...o, path]);
   return (
-    <div className="files" data-tour="issue-arquivos">
-      <SecLabel right={files.length > 0 && <Button className="sm" onClick={() => setOpened(all ? [] : files.map(f => f.path))}>{all ? 'Fechar todos' : 'Abrir todos'}</Button>}>
-        O que mudou{files.length > 0 && ` · ${files.length} ${files.length === 1 ? 'arquivo' : 'arquivos'}`}
-      </SecLabel>
+    <section className="parte files" data-tour="issue-arquivos">
+      <h3>O que mudou{files.length > 0 && <span>{plural(files.length, 'arquivo', 'arquivos')} · +{sum('additions')} −{sum('deletions')}</span>}
+        {files.length > 1 && <button type="button" className="chg" onClick={() => setOpened(all ? [] : files.map(f => f.path))}>{all ? 'Fechar todos' : 'Abrir todos'}</button>}
+      </h3>
       <ErrorNote error={error} />
       {data?.uncommitted && <div role="alert" className="alert">O Dev deixou mudanças sem commit. Elas não aparecem aqui e não entram no PR.</div>}
-      {canComment && files.length > 0 && <p className="faint" style={{ fontSize: 13 }}>Viu algo estranho? Clique no número da linha e diga o que ajustar.</p>}
-      <Well>
+      <div>
         {!files.length && !error && <Empty>{isLoading ? 'Lendo as mudanças…' : 'Nenhum arquivo mudou.'}</Empty>}
         {files.map(f => <File key={f.path} n={n} file={f} open={opened.includes(f.path)} onToggle={() => toggle(f.path)} comments={comments.filter(c => c.path === f.path)} canComment={canComment} />)}
-      </Well>
-    </div>
+      </div>
+      {canComment && files.length > 0 && <p className="hint">{comments.length > 0 ? `O Dev ainda não viu ${comments.length === 1 ? 'o seu comentário' : `os seus ${comments.length} comentários`}.` : 'Viu algo estranho? Clique numa linha e diga o que ajustar.'}</p>}
+    </section>
   );
+}
+
+/** Dez quadradinhos: a parte que entrou e a que saiu. */
+function Barra({ add, del }: { add: number; del: number }) {
+  const total = add + del;
+  const green = !total ? 0 : !del ? 10 : !add ? 0 : Math.min(9, Math.max(1, Math.round(add / total * 10)));
+  return <span className="barra" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <i key={i} className={!total ? '' : i < green ? 'add' : 'del'} />)}</span>;
 }
 
 function File({ n, file: f, open, onToggle, comments, canComment }: { n: number; file: FileChange; open: boolean; onToggle: () => void; comments: ReviewComment[]; canComment: boolean }) {
@@ -43,10 +52,9 @@ function File({ n, file: f, open, onToggle, comments, canComment }: { n: number;
     <div>
       <button type="button" className="fhead" aria-expanded={open} onClick={onToggle} title={f.from ? `${f.from} → ${f.path}` : f.path}>
         <Icon name="fwd" size={13} />
-        <span className="fname mono">{f.path}</span>
+        <span className="fname mono">{f.path}{label && <Pill dot={false}>{label}</Pill>}</span>
         {comments.length > 0 && <Pill tone="a" dot={false}>{comments.length} {comments.length === 1 ? 'comentário' : 'comentários'}</Pill>}
-        {label && <Pill dot={false}>{label}</Pill>}
-        <span className="mono plus">+{f.additions}</span><span className="mono minus">−{f.deletions}</span>
+        <span className="mono plus">+{f.additions}</span><span className="mono minus">−{f.deletions}</span><Barra add={f.additions} del={f.deletions} />
       </button>
       {open && <div className="diff">
         {comments.filter(c => !shown(c)).map(c => <Comment key={c.id} n={n} c={c} canRemove={canComment} />)}
@@ -57,7 +65,7 @@ function File({ n, file: f, open, onToggle, comments, canComment }: { n: number;
           const spot = spotOf(f.path, l);
           return (
             <div key={i}>
-              <div className={`dl ${l.kind}`}>
+              <div className={`dl ${l.kind} ${canComment ? 'can' : ''}`} onClick={() => { if (canComment && !window.getSelection()?.toString()) setWriting(spot); }}>
                 {canComment ? <button type="button" className="ln" aria-label={`Comentar a linha ${spot.line}${l.kind === 'del' ? ' removida' : ''}`} onClick={() => setWriting(spot)}>{spot.line}</button> : <span className="ln">{spot.line}</span>}
                 <span aria-hidden>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ''}</span>
                 <code>{l.text}</code>
@@ -91,7 +99,7 @@ function CommentForm({ n, spot, code, onClose }: { n: number; spot: Spot; code: 
   return (
     <div className="dcomment form">
       <label htmlFor="line-comment">O que ajustar na linha {spot.line}</label>
-      <textarea id="line-comment" autoFocus value={text} onChange={e => setText(e.target.value)}
+      <textarea id="line-comment" data-unsaved={Boolean(text.trim())} autoFocus value={text} onChange={e => setText(e.target.value)}
         onKeyDown={e => { if (e.key === 'Escape') onClose(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); }} />
       <ErrorNote error={add.error} />
       <div className="actions"><span className="grow">Fica guardado até você mandar tudo para o Dev.</span><Button onClick={onClose}>Cancelar</Button><Button primary disabled={!ready} onClick={save}>Comentar</Button></div>

@@ -2,49 +2,63 @@ import { useState } from 'react';
 import type { Proposal, Question as Q } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction } from '../../api/hooks';
-import { Button, ErrorNote } from '../../ui/kit';
+import { Icon } from '../../ui/icons';
+import { Button, ErrorNote, Rich } from '../../ui/kit';
 
 type Source = Pick<Proposal, 'issue' | 'answers' | 'followUps'>;
+interface Props { n: number; door: 1 | 2; source: Source; q: Q; locked?: boolean; onAnswer: (a: string) => void }
 
-/** Uma pergunta para a pessoa: o texto em cima e uma opção por linha. Cada opção pode virar uma issue separada. Com `locked`, só mostra o que foi escolhido. */
-export function Question({ door, source, q, locked = false, onAnswer }: { door: 1 | 2; source: Source; q: Q; locked?: boolean; onAnswer: (a: string) => void }) {
+/** Uma pergunta para a pessoa: escolher uma opção, escrever outra resposta ou levar uma opção para outra issue. Com `locked`, só mostra o que foi escolhido. */
+export function Question({ n, door, source, q, locked = false, onAnswer }: Props) {
+  const [mode, setMode] = useState<'pick' | 'other' | 'issue' | null>(null);
+  const [own, setOwn] = useState('');
+  const moved = (source.followUps ?? []).filter(f => f.qid === q.id);
+  const free = q.options.filter(o => !moved.some(f => f.option === o));
+  const answer = source.answers[q.id];
+  const send = (a: string) => { onAnswer(a); setMode(null); };
+  // Opções compridas não cabem lado a lado: vão uma por linha, embaixo da pergunta.
+  const long = q.options.join('').length > 46;
+  const shown = locked || (answer && mode === null);
+
   return (
-    <div className="q" role="group" aria-label={q.text}>
-      <p>{q.text}</p>
-      {q.options.map((o, i) => <Option key={o} door={door} source={source} qid={q.id} text={o} recommended={q.recommended === i} locked={locked} onPick={() => onAnswer(o)} />)}
+    <div className={`q ${long ? 'long' : ''}`} role="group" aria-label={q.text}>
+      <span className="q-n">{n}</span>
+      <div className="q-t"><p><Rich>{q.text}</Rich></p>{q.why && <small>{q.why}</small>}</div>
+      <div className="q-a">
+        {shown ? <span className="got">{answer ? <><Icon name="check" size={15} stroke={2.2} />{answer}</> : <span className="faint">{moved.length ? 'virou issue' : 'sem resposta'}</span>}{!locked && <button type="button" className="chg" aria-label={`Mudar a resposta de “${q.text}”`} onClick={() => setMode('pick')}>mudar</button>}</span>
+          : mode === 'other' ? (
+            <form className="typed" onSubmit={e => { e.preventDefault(); if (own.trim()) send(own.trim()); }}>
+              <input type="text" autoFocus aria-label="Sua resposta" data-unsaved={Boolean(own.trim())} placeholder="Escreva a sua resposta" maxLength={400} value={own} onChange={e => setOwn(e.target.value)} />
+              <button type="submit" disabled={!own.trim()}>Salvar</button>
+              <button type="button" aria-label="Cancelar" onClick={() => setMode(null)}><Icon name="x" size={13} /></button>
+            </form>
+          ) : (
+            <div className="picks">
+              {free.map(o => <button type="button" key={o} aria-pressed={answer === o} onClick={() => send(o)}>{o}{q.options[q.recommended ?? -1] === o && <> <small>recomendada</small></>}</button>)}
+              <button type="button" onClick={() => setMode('other')}><Icon name="edit" size={13} />Outra</button>
+            </div>
+          )}
+        {moved.map(f => <a key={f.number} className="q-moved" href={f.url} target="_blank" rel="noreferrer" title={f.title}>“{f.option}” virou a #{f.number} ↗</a>)}
+        {!shown && mode !== 'issue' && free.length > 0 && <button type="button" className="chg" onClick={() => setMode('issue')}>levar para outra issue</button>}
+      </div>
+      {mode === 'issue' && !locked && <ToIssue door={door} from={source.issue} qid={q.id} options={free} onClose={() => setMode(null)} />}
     </div>
   );
 }
 
-function Option({ door, source, qid, text, recommended, locked, onPick }: { door: 1 | 2; source: Source; qid: string; text: string; recommended: boolean; locked: boolean; onPick: () => void }) {
+/** A opção merece um trabalho à parte: vira uma issue nova, no fim do backlog. */
+function ToIssue({ door, from, qid, options, onClose }: { door: 1 | 2; from: number; qid: string; options: string[]; onClose: () => void }) {
   const create = useAction(api.createIssue);
-  const [title, setTitle] = useState<string | null>(null);
-  const moved = source.followUps?.find(f => f.qid === qid && f.option === text);
-  const on = !moved && source.answers[qid] === text;
-
-  if (moved) return (
-    <div className="opt moved">
-      <button type="button" className="opt-pick" disabled><i className="opt-mark" /><span className="opt-text">{text}</span></button>
-      <a className="opt-new" href={moved.url} target="_blank" rel="noreferrer" title={moved.title}>virou a #{moved.number} ↗</a>
-    </div>
-  );
-
-  // Enquanto a pessoa escreve o título, a opção não pode ser escolhida.
-  if (title !== null && !locked) return (
-    <form className="opt opt-form" onSubmit={e => { e.preventDefault(); if (title.trim().length >= 3 && !create.isPending) create.mutate([{ door, from: source.issue, qid, option: text, title: title.trim() }]); }}>
-      <input type="text" autoFocus onFocus={e => e.target.select()} maxLength={200} aria-label="Título da nova issue" value={title} onChange={e => setTitle(e.target.value)} />
-      <Button disabled={create.isPending} onClick={() => { setTitle(null); create.reset(); }}>Cancelar</Button>
-      <Button primary type="submit" disabled={title.trim().length < 3 || create.isPending}>{create.isPending ? 'Criando…' : 'Criar no GitHub'}</Button>
+  const [option, setOption] = useState(options[0]!);
+  const [title, setTitle] = useState(options[0]!.slice(0, 200));
+  const ready = title.trim().length >= 3 && !create.isPending;
+  return (
+    <form className="q-issue" onSubmit={e => { e.preventDefault(); if (ready) create.mutate([{ door, from, qid, option, title: title.trim() }], { onSuccess: onClose }); }}>
+      <select aria-label="Qual opção vira issue" value={option} onChange={e => { setOption(e.target.value); setTitle(e.target.value.slice(0, 200)); }}>{options.map(o => <option key={o}>{o}</option>)}</select>
+      <input type="text" autoFocus onFocus={e => e.target.select()} maxLength={200} aria-label="Título da nova issue" data-unsaved={title !== option.slice(0, 200)} value={title} onChange={e => setTitle(e.target.value)} />
+      <Button disabled={create.isPending} onClick={onClose}>Cancelar</Button>
+      <Button primary type="submit" disabled={!ready}>{create.isPending ? 'Criando…' : 'Criar no GitHub'}</Button>
       <ErrorNote error={create.error} />
     </form>
-  );
-
-  return (
-    <div className={`opt ${on ? 'on' : ''} ${locked ? 'locked' : ''}`}>
-      <button type="button" className="opt-pick" aria-pressed={on} disabled={locked} onClick={onPick}>
-        <i className="opt-mark" /><span className="opt-text">{text}</span>{' '}{recommended && <span className="opt-rec">recomendada</span>}
-      </button>
-      {!locked && <button type="button" className="opt-new" aria-label={`Criar uma issue para “${text}”`} title="Levar para uma issue separada" onClick={() => setTitle(text.slice(0, 200))}>+ Issue</button>}
-    </div>
   );
 }

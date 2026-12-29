@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { ProposalDraft, RankDraft, ROLE_INFO } from './schemas';
+import { PlanDraft, ProposalDraft, ROLE_INFO } from './schemas';
 
 describe('schemas', () => {
   it('aceita uma proposta completa do PO', () => {
@@ -23,9 +23,9 @@ describe('schemas', () => {
   });
 
   it('gera JSON Schema para mandar ao Claude', () => {
-    const schema = z.toJSONSchema(RankDraft) as { type: string; properties: Record<string, unknown> };
+    const schema = z.toJSONSchema(PlanDraft) as { type: string; properties: Record<string, unknown> };
     expect(schema.type).toBe('object');
-    expect(Object.keys(schema.properties)).toEqual(['order', 'highlight', 'weekNote']);
+    expect(Object.keys(schema.properties)).toEqual(['summary', 'steps', 'questions', 'outOfScope', 'filesRead']);
   });
 
   it('cada papel tem a sua porta, e o Dev e o QA dividem a Construção', () => {

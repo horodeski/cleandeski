@@ -16,12 +16,13 @@ export function initialState(repo: string, repoPath: string): State {
     },
     issues: [],
     proposals: {},
-    backlog: { order: [], reasons: {}, goals: {}, sizes: {}, ordering: 'idle', suggestion: null, week: [] },
+    backlog: { order: [], sizes: {}, week: [] },
     plans: {},
     runs: {},
     reviews: {},
     decisions: [],
     usage: [],
+    touched: {},
     syncedAt: null,
   };
 }

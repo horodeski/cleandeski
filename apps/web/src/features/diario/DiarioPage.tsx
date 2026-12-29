@@ -8,7 +8,7 @@ const OUTCOME = {
   followed: ['seguiu a recomendação', 'g'], different: ['diferente da recomendação', 'a'], accepted: ['aceitou', 'g'],
   rejected: ['recusou', 'n'], adjusted: ['ajustou', 'b'],
 } as const;
-const DOORS = ['Backlog', 'Plano', 'Construção'];
+const DOORS = ['Refinar', 'Plano', 'Construção'];
 
 /** A Documentação do projeto. Por enquanto, é o diário: o porquê de cada escolha sua, por issue e por porta. */
 export function DiarioPage() {
@@ -18,9 +18,10 @@ export function DiarioPage() {
   const list = door ? all.filter(d => d.door === door) : all;
   const title = (n: number | null) => (n === null ? '' : s?.issues.find(i => i.number === n)?.title ?? '');
   return (
-    <Shell crumbs={['Documentação']}>
+    <Shell crumbs={['Documentação']} hero={
+      <Hero title="Documentação" sub="O que o time perguntou, o que você escolheu e por quê. Vai junto na descrição do PR." />
+    }>
       <div className="col">
-        <Hero title="Documentação" sub="O que o time perguntou, o que você escolheu e por quê. Vai junto na descrição do PR." />
         <div className="actions">{[null, 1, 2, 3].map(d => <button key={String(d)} className={`btn sm ${door === d ? 'on' : ''}`} aria-pressed={door === d} onClick={() => setDoor(d)}>{d ? `${DOORS[d - 1]} · ${all.filter(x => x.door === d).length}` : `Tudo · ${all.length}`}</button>)}</div>
         <Panel title="Diário de decisões" icon="book">
           <Well>

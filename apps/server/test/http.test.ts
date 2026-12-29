@@ -49,7 +49,7 @@ describe('API', () => {
   it('400 quando o corpo vem errado', async () => {
     const { company, bus } = await setup();
     const app = buildApp(company, bus);
-    const res = await app.inject({ method: 'PUT', url: '/api/backlog/order', payload: { order: 'x' } });
+    const res = await app.inject({ method: 'POST', url: '/api/week', payload: { issues: 'x' } });
     expect(res.statusCode).toBe(400);
   });
 });

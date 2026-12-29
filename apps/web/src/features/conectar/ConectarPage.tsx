@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useAction, useAppState, useOverview } from '../../api/hooks';
 import { Shell } from '../../app/Shell';
-import { Button, Chip, Code, ErrorNote, KVs, Panel, Pill, Well } from '../../ui/kit';
+import { Button, Chip, Code, ErrorNote, Hero, KVs, Panel, Pill, Well } from '../../ui/kit';
 import { isShallow, rel } from '../../lib/format';
 
 /** Conectar o projeto: ler as issues e saber o que o time vai fazer. */
@@ -14,7 +14,7 @@ export function ConectarPage() {
   const issues = s?.issues ?? [];
   const shallow = issues.filter(i => isShallow(i.body)).length;
   return (
-    <Shell crumbs={['Projeto', 'Conectar']}>
+    <Shell crumbs={['Configurações', 'Projeto']} hero={<Hero title="Projeto" sub="O repositório que o time lê e o Claude que ele usa." />}>
       <div className="col">
         <Panel title="Conectar um projeto" icon="branch">
           <ErrorNote error={sync.error} />
@@ -32,7 +32,7 @@ export function ConectarPage() {
           <div className="actions">
             <span className="grow">Nada muda no repositório sem o seu ok. PRs sempre em rascunho.</span>
             <Button icon="refresh" onClick={() => sync.mutate([])} disabled={sync.isPending}>{o?.syncedAt ? 'Ler de novo' : 'Ler as issues'}</Button>
-            <Button primary icon="list" disabled={!issues.length} onClick={() => nav('/backlog')}>Ver o backlog</Button>
+            <Button primary icon="list" disabled={!issues.length} onClick={() => nav('/')}>Ver na Mesa</Button>
           </div>
         </Panel>
         <Panel title="Como ligar o seu Claude" icon="gear">

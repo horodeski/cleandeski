@@ -21,6 +21,7 @@ export type Issue = z.infer<typeof Issue>;
 export const Question = z.object({
   id: z.string(),
   text: z.string(),
+  why: z.string().optional().describe('O que a resposta muda, numa frase curta'),
   options: z.array(z.string()).min(2).max(3),
   recommended: z.number().int().min(0).optional(),
 });
@@ -34,6 +35,10 @@ export type FollowUp = z.infer<typeof FollowUp>;
 export const isResolved = (q: Question, p: { answers: Record<string, string>; followUps?: FollowUp[] }) =>
   Boolean(p.answers[q.id]) || q.options.every(o => p.followUps?.some(f => f.qid === q.id && f.option === o));
 
+/** Um cenário de teste: dado, quando, então. */
+export const Scenario = z.object({ given: z.string(), when: z.string(), then: z.string() });
+export type Scenario = z.infer<typeof Scenario>;
+
 /* ---------- Porta 1 · Backlog: refinar (PO) ---------- */
 /** O que o agente devolve: é o schema enviado ao Claude. */
 export const ProposalDraft = z.object({
@@ -41,12 +46,21 @@ export const ProposalDraft = z.object({
   observation: z.string().describe('O que o PO percebeu ao ler a issue e o código, em 1 ou 2 frases'),
   problem: z.string().describe('O problema e a ideia, em 1 ou 2 frases'),
   criteria: z.array(z.string()).min(1).max(6).describe('Critérios de aceite: "Pronto quando"'),
+  rules: z.array(z.string()).max(6).optional().describe('Regras de negócio: o que vale sempre, uma por item'),
+  scenarios: z.array(Scenario).max(6).optional().describe('Cenários de teste que provam os critérios'),
   files: z.array(z.string()).max(6).describe('Arquivos prováveis, caminhos relativos'),
   size: Size,
   goal: z.string().nullable().describe('Qual meta da pessoa a issue treina, ou null'),
   questions: z.array(Question).max(3).describe('Só o que a pessoa precisa decidir'),
 });
 export type ProposalDraft = z.infer<typeof ProposalDraft>;
+
+/** O aviso de que o PO parou de ler e começou a escrever a folha. A tela usa para saber a etapa. */
+export const PO_WRITING = 'Escrevendo as regras';
+
+/** O que a pessoa pode reescrever na folha antes de aceitar. */
+export const ProposalEdits = ProposalDraft.pick({ title: true, problem: true, criteria: true, rules: true, scenarios: true }).partial();
+export type ProposalEdits = z.infer<typeof ProposalEdits>;
 
 export const Proposal = ProposalDraft.extend({
   issue: z.number().int(),
@@ -62,45 +76,16 @@ export type Proposal = z.infer<typeof Proposal>;
 export const measuredSize = (p?: Proposal): Size | undefined =>
   p && p.status !== 'refining' && p.status !== 'error' ? p.size : undefined;
 
-/* ---------- Porta 1 · Backlog: a ordem (PO) ---------- */
-export const RankDraft = z.object({
-  order: z.array(z.object({
-    issue: z.number().int(),
-    reason: z.string().describe('Uma linha: por que está nesta posição'),
-    goal: z.string().nullable(),
-    size: Size.describe('Tamanho estimado, sem ler o código: P até ~1 h de agente, M até meio dia, G mais que isso'),
-  })),
-  highlight: z.object({
-    issue: z.number().int(),
-    reason: z.string().describe('Por que esta issue mudou de posição, em 1 ou 2 frases'),
-  }).nullable(),
-  weekNote: z.string().describe('Uma frase sobre o que cabe na fila e o que fica de fora, sem falar em semana ou prazo'),
-});
-export type RankDraft = z.infer<typeof RankDraft>;
-
+/* ---------- Porta 1 · Backlog ---------- */
 export const Backlog = z.object({
+  /** As tarefas da coluna do PO, na ordem em que aparecem. */
   order: z.array(z.number().int()),
-  reasons: z.record(z.string(), z.string()).default({}),
-  goals: z.record(z.string(), z.string()).default({}),
-  /** O palpite do PO ao ordenar, sem ler o código. Quando ele refina, vale a medida. */
+  /** Palpites de tamanho de quando o PO ordenava o backlog. Ninguém escreve mais aqui: depois de refinar, vale a medida. */
   sizes: z.record(z.string(), Size).default({}),
-  /** O PO está comparando as issues agora, ou parou com erro. */
-  ordering: z.enum(['idle', 'working', 'error']).default('idle'),
-  /** A última ordem que o PO montou. Depois de respondida, fica guardada para mostrar o que a pessoa mudou. */
-  suggestion: z.object({
-    at: z.string().optional(),
-    order: z.array(z.number().int()),
-    highlight: z.object({ issue: z.number().int(), reason: z.string(), from: z.number().int(), to: z.number().int() }).nullable(),
-    weekNote: z.string(),
-    status: z.enum(['pending', 'accepted', 'rejected']),
-  }).nullable(),
+  /** As que a pessoa mandou para o time e ainda não têm PR. */
   week: z.array(z.number().int()).default([]),
 });
 export type Backlog = z.infer<typeof Backlog>;
-
-/** A ordem sugerida, só com o que ainda está no backlog. O que chegou depois da sugestão vai para o fim. */
-export const suggestedOrder = (suggested: number[], current: number[]) =>
-  [...suggested.filter(n => current.includes(n)), ...current.filter(n => !suggested.includes(n))];
 
 /* ---------- Porta 2 · Aprovar o plano (Tech Lead) ---------- */
 export const PlanDraft = z.object({
@@ -108,11 +93,18 @@ export const PlanDraft = z.object({
   steps: z.array(z.object({
     title: z.string().describe('O resultado do passo, em até 8 palavras simples, sem número e sem nomes de código'),
     detail: z.string().describe('O detalhe técnico para o Dev: arquivos, funções e casos de teste, entre crases'),
+    files: z.array(z.string()).max(6).optional().describe('Arquivos que o passo muda, caminhos relativos'),
   })).min(1).max(8),
   questions: z.array(Question).max(3),
+  outOfScope: z.array(z.string()).max(4).optional().describe('O que fica fora deste plano, em linguagem simples'),
   filesRead: z.number().int().describe('Quantos arquivos foram lidos'),
 });
 export type PlanDraft = z.infer<typeof PlanDraft>;
+
+/** O que a pessoa pode reescrever na folha do plano. O título e os critérios são da issue: mudam nela também. */
+export const PlanEdits = PlanDraft.pick({ summary: true, steps: true, outOfScope: true })
+  .extend(ProposalDraft.pick({ title: true, criteria: true }).shape).partial();
+export type PlanEdits = z.infer<typeof PlanEdits>;
 
 export const Plan = PlanDraft.extend({
   issue: z.number().int(),
@@ -121,7 +113,7 @@ export const Plan = PlanDraft.extend({
   followUps: z.array(FollowUp).optional(),
   feedback: z.string().optional(),
   /** O plano que a pessoa pediu para ajustar, enquanto o Tech Lead refaz. */
-  previous: PlanDraft.pick({ summary: true, steps: true }).optional(),
+  previous: PlanDraft.pick({ summary: true, steps: true, outOfScope: true }).optional(),
   /** O que ela decidiu nas versões anteriores deste plano: continua valendo para o Tech Lead, o Dev e o QA. */
   earlier: z.object({
     decisions: z.array(z.object({ question: z.string(), answer: z.string() })),
@@ -159,7 +151,11 @@ export type BuildDraft = z.infer<typeof BuildDraft>;
 
 export const ReviewDraft = z.object({
   summary: z.string(),
-  suggestions: z.array(z.object({ text: z.string(), severity: z.enum(['baixa', 'media', 'alta']) })).max(5),
+  suggestions: z.array(z.object({
+    text: z.string().describe('O que mudar, em uma frase curta'),
+    why: z.string().optional().describe('Por que vale a pena, em uma frase'),
+    severity: z.enum(['baixa', 'media', 'alta']),
+  })).max(5),
 });
 export type ReviewDraft = z.infer<typeof ReviewDraft>;
 
@@ -211,7 +207,7 @@ export type ReviewComment = z.infer<typeof ReviewComment>;
 export const Review = z.object({
   issue: z.number().int(),
   summary: z.string(),
-  suggestions: z.array(z.object({ text: z.string(), severity: z.enum(['baixa', 'media', 'alta']), decision: z.enum(['accepted', 'rejected']).optional() })),
+  suggestions: z.array(z.object({ text: z.string(), why: z.string().optional(), severity: z.enum(['baixa', 'media', 'alta']), decision: z.enum(['accepted', 'rejected']).optional() })),
   /** O ajuste que a pessoa pediu ao Dev, com as palavras dela. */
   feedback: z.string().optional(),
   /** Comentários nas linhas, que ainda não foram para o Dev. */
@@ -241,7 +237,7 @@ export type Decision = z.infer<typeof Decision>;
 export const Usage = z.object({
   id: z.string(),
   at: z.string(),
-  /** null: o trabalho é do backlog inteiro, e não de uma issue (a ordem do PO). */
+  /** null: um trabalho antigo do backlog inteiro, de quando o PO montava a ordem. O gasto continua contando. */
   issue: z.number().int().nullable(),
   role: RoleId,
   costUsd: z.number(),
@@ -292,9 +288,25 @@ export const State = z.object({
   decisions: z.array(Decision),
   // O padrão mantém válido um state.json salvo antes de existir a contagem.
   usage: z.array(Usage).default([]),
+  /** Quando alguém mexeu em cada tarefa pela última vez: a pessoa ou um agente. É o que decide a gaveta. */
+  touched: z.record(z.string(), z.string()).default({}),
   syncedAt: z.string().nullable(),
 });
 export type State = z.infer<typeof State>;
+
+/* ---------- A gaveta ---------- */
+/** Quantos dias uma tarefa fica na Mesa sem ninguém mexer. Depois disso, ela vai para a gaveta. */
+export const DRAWER_DAYS = 2;
+
+/** Há quantos dias inteiros ninguém mexe na tarefa. */
+export const idleDays = (s: Pick<State, 'touched'>, n: number, now = Date.now()) => {
+  const at = Date.parse(s.touched[n] ?? '');
+  return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now - at) / 86_400_000));
+};
+
+/** A tarefa está na gaveta. A que está com um agente, ou já tem PR, nunca está. */
+export const inDrawer = (s: Pick<State, 'touched' | 'runs'>, n: number, now = Date.now()) =>
+  s.runs[n]?.status !== 'working' && s.runs[n]?.phase !== 'done' && idleDays(s, n, now) >= DRAWER_DAYS;
 
 /* ---------- As 3 portas ---------- */
 export const DoorItem = z.object({ issue: z.number().int(), title: z.string(), sub: z.string() });
@@ -319,7 +331,7 @@ export const Overview = z.object({
 export type Overview = z.infer<typeof Overview>;
 
 export const ROLE_INFO: Record<RoleId, { name: string; doors: number[]; does: string; short: string }> = {
-  po: { name: 'PO', doors: [1], does: 'Sugere a ordem do backlog, sempre com o modelo rápido, e aprofunda as issues rasas da fila. Desligado, a fila pula o refinamento.', short: 'Sugere a ordem e deixa cada issue da fila clara' },
+  po: { name: 'PO', doors: [1], does: 'Aprofunda as tarefas que você manda refinar. Desligado, elas vão direto para o Tech Lead.', short: 'Deixa cada tarefa clara antes do plano' },
   tl: { name: 'Tech Lead', doors: [2], does: 'Lê o código e escreve o plano em passos.', short: 'Planeja como fazer, antes do código' },
   dv: { name: 'Dev', doors: [3], does: 'Implementa o plano em passos pequenos, com testes.', short: 'Escreve o código e os testes' },
   qa: { name: 'QA', doors: [3], does: 'Revisa o que o Dev fez, roda os testes e sugere ajustes.', short: 'Revisa e testa, antes de você abrir o PR' },

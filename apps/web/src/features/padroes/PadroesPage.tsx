@@ -18,9 +18,10 @@ const EMPTY: Standards = { architecture: '', design: '', code: '', tests: '', av
 export function PadroesPage() {
   const { data: s } = useAppState();
   return (
-    <Shell crumbs={['Projeto', 'Padrões']}>
+    <Shell crumbs={['Configurações', 'Padrões']} hero={
+      <Hero title="Padrões do projeto" sub="Escreva uma vez, do seu jeito. O PO, o Tech Lead, o Dev e o QA seguem em toda issue." right={s && <Chip>{s.settings.repo}</Chip>} />
+    }>
       <div className="col">
-        <Hero title="Padrões do projeto" sub="Escreva uma vez, do seu jeito. O PO, o Tech Lead, o Dev e o QA seguem em toda issue." right={s && <Chip>{s.settings.repo}</Chip>} />
         {s && <Form settings={s.settings} />}
       </div>
     </Shell>

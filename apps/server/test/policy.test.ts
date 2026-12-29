@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bashPolicy, describeTool } from '../src/agents/claudeRunner';
-import { explainFailure, outputSchema, spentOf, toolPolicy } from '../src/agents/claudeRunner';
-import { BuildDraft, PlanDraft, ProposalDraft, RankDraft, ReviewDraft } from '@cleandeski/shared';
+import { explainFailure, outputSchema, spentOf, startsAnswer, toolPolicy } from '../src/agents/claudeRunner';
+import { BuildDraft, PlanDraft, ProposalDraft, ReviewDraft } from '@cleandeski/shared';
 
 describe('o que cada papel pode rodar', () => {
   it('ninguém faz push nem acessa a rede', () => {
@@ -24,11 +24,16 @@ describe('o que cada papel pode rodar', () => {
   it('descreve as ferramentas em português curto', () => {
     expect(describeTool('Read', { file_path: '/a/b/src/x.ts' })).toBe('Leu src/x.ts');
   });
+  it('percebe quando a resposta começa a ser escrita, e não confunde com uma leitura', () => {
+    const start = (name: string) => ({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't', name, input: {} } }) as unknown as Parameters<typeof startsAnswer>[0];
+    expect(startsAnswer(start('StructuredOutput'))).toBe(true);
+    expect(startsAnswer(start('Read'))).toBe(false);
+  });
 });
 
 describe('formato enviado ao Claude', () => {
   it('usa o draft-07: o Claude Code recusa o 2020-12', () => {
-    for (const schema of [ProposalDraft, RankDraft, PlanDraft, BuildDraft, ReviewDraft]) {
+    for (const schema of [ProposalDraft, PlanDraft, BuildDraft, ReviewDraft]) {
       expect(outputSchema(schema)).toMatchObject({ $schema: 'http://json-schema.org/draft-07/schema#', type: 'object' });
     }
   });

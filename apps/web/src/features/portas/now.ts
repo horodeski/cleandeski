@@ -19,6 +19,6 @@ export function roleNow(role: RoleId, s: State, doors: Door[]): string {
   const door = doors.find(d => d.role === role && d.count > 0);
   if (!door) return 'livre';
   const first = door.items[0]?.issue;
-  if (!first) return role === 'po' ? 'sugeriu uma ordem' : 'esperando você';
+  if (!first) return 'esperando você';
   return role === 'po' ? `refinou a #${first}` : `esperando você na #${first}`;
 }

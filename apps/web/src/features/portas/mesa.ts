@@ -1,0 +1,80 @@
+import { idleDays, inDrawer, isResolved, measuredSize, type Door, type RoleId, type RunState } from '@cleandeski/shared';
+import { useAppState, useOverview } from '../../api/hooks';
+import { SIZE_NAME, goesToPO, plural } from '../../lib/format';
+import { useNow } from '../../lib/useNow';
+import { runLabel } from './now';
+
+export interface Sheet {
+  /** 0: não é uma tarefa, como o convite para conectar o repositório. */
+  issue: number;
+  title: string;
+  note: string;
+  /** O motivo inteiro, quando `note` é só o resumo dele. */
+  why?: string;
+  role: RoleId;
+  to: string;
+  /** mine: espera a pessoa. error: parou. away: um agente está com ela. todo: ainda não começou. */
+  kind: 'mine' | 'error' | 'away' | 'todo';
+  action: string;
+  size?: string;
+  /** Ocupa uma vaga agora. */
+  onDesk?: boolean;
+}
+/** Uma etapa: a coluna na Mesa e a pasta na Lista. */
+export interface Lane { n: number; name: string; who: string; none: string; all: Sheet[] }
+export interface Parked { lane: Lane; sheet: Sheet; days: number }
+
+const LANES: Record<number, Pick<Lane, 'name' | 'who' | 'none'>> = {
+  1: { name: 'Refinar', who: 'PO', none: 'Nenhuma tarefa aqui.' },
+  2: { name: 'Plano', who: 'Tech Lead', none: 'Nenhum plano na mesa.' },
+  3: { name: 'Construção', who: 'Dev e QA', none: 'Nada em construção.' },
+};
+/** A porta em que o trabalho de um agente aparece. */
+const doorOf = (r: RunState) => (r.role === 'po' ? 1 : r.role === 'tl' ? 2 : 3);
+const href = (door: number, n: number) => (door === 1 ? `/refinar/${n}` : `/issue/${n}?aba=${door === 2 ? 'plano' : 'andamento'}`);
+
+/** Esta folha espera uma decisão da pessoa. */
+export const isYours = (x: Sheet) => x.kind === 'mine' || x.kind === 'error';
+
+/** As três etapas, com as folhas de cada uma, e o que está na gaveta. */
+export function useMesa(): { lanes: Lane[]; drawer: Parked[] } {
+  const { data: o } = useOverview();
+  const { data: s } = useAppState();
+  const now = useNow();
+  // Sem o estado, não dá para saber o que está na gaveta: as folhas não podem aparecer e sumir.
+  if (!o || !s) return { lanes: [], drawer: [] };
+
+  const base = (n: number) => {
+    const size = measuredSize(s.proposals[n]) ?? s.backlog.sizes[n];
+    return { issue: n, title: s.issues.find(i => i.number === n)?.title ?? 'tarefa fechada', size: size && SIZE_NAME[size], onDesk: s.backlog.week.includes(n) };
+  };
+  const ofRun = (d: Door, r: RunState): Sheet => (r.status === 'error'
+    ? { ...base(r.issue), role: r.role, kind: 'error', note: 'parou num erro', why: r.note, action: 'Ver o erro', to: href(d.n === 1 ? 1 : 3, r.issue) }
+    : { ...base(r.issue), role: r.role, kind: 'away', note: r.note || runLabel(r), action: 'andando sozinha', to: href(d.n, r.issue) });
+  const waiting = (d: Door, i: Door['items'][number]): Sheet => {
+    const p = d.n === 1 ? s.proposals[i.issue] : d.n === 2 ? s.plans[i.issue] : undefined;
+    const open = p?.questions.filter(q => !isResolved(q, p)).length ?? 0;
+    const note = open ? `${plural(open, 'pergunta', 'perguntas')} para você` : d.n === 1 ? 'proposta esperando seu ok' : d.n === 2 ? 'plano esperando seu ok' : i.sub;
+    return { ...base(i.issue), title: i.title, note, role: d.n === 3 ? 'qa' : d.role, kind: 'mine', action: ['Refinar', 'Ver o plano', 'Abrir o PR'][d.n - 1]!, to: href(d.n, i.issue) };
+  };
+
+  const lanes = o.doors.map((d): Lane => {
+    const runs = o.running.filter(r => doorOf(r) === d.n).map(r => ofRun(d, r));
+    // Primeiro o que parou, depois o que espera a pessoa, e por fim o que anda sozinho.
+    return { n: d.n, ...LANES[d.n]!, all: [...runs.filter(isYours), ...d.items.map(i => waiting(d, i)), ...runs.filter(x => !isYours(x))] };
+  });
+  // O que ainda não começou mora na coluna do PO.
+  const placed = new Set(lanes.flatMap(l => l.all.map(x => x.issue)));
+  const todo = s.backlog.order.flatMap((n): Sheet[] => {
+    const issue = s.issues.find(i => i.number === n);
+    if (!issue || placed.has(n) || s.plans[n] || s.runs[n]?.phase === 'done') return [];
+    const note = s.proposals[n]?.status === 'accepted' ? 'refinada' : goesToPO(issue, s) ? 'ainda não refinada' : 'já está clara';
+    return [{ ...base(n), note, role: 'po', kind: 'todo', action: 'Refinar', to: `/refinar/${n}` }];
+  });
+  lanes.find(l => l.n === 1)?.all.push(...todo);
+
+  // O que ninguém mexe há dias sai da Mesa. A gaveta começa pelo que parou há menos tempo.
+  const parked = (x: Sheet) => x.kind !== 'away' && inDrawer(s, x.issue, now);
+  const drawer = lanes.flatMap(lane => lane.all.filter(parked).map(sheet => ({ lane, sheet, days: idleDays(s, sheet.issue, now) }))).sort((a, b) => a.days - b.days);
+  return { lanes: lanes.map(l => ({ ...l, all: l.all.filter(x => !parked(x)) })), drawer };
+}

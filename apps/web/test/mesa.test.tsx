@@ -219,6 +219,28 @@ describe('a gaveta', () => {
     } finally { frames.mockRestore(); cancel.mockRestore(); delete proto.animate; delete proto.getAnimations; }
   });
 
+  it('arrastar da gaveta para a Mesa puxa a tarefa de volta; soltar fora não muda nada', async () => {
+    api.state.mockResolvedValue(fakeState({ shelved: { 23: new Date().toISOString() } }));
+    mesa();
+    await userEvent.click(await screen.findByRole('button', { name: /1 tarefa guardada/ }));
+    const card = within(screen.getByRole('region', { name: 'Na gaveta' })).getByRole('article');
+    const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn() };
+    fireEvent.dragStart(card, { dataTransfer });
+    expect(await screen.findByText('Solte aqui para pôr na mesa')).toBeInTheDocument();
+    expect(card).toHaveClass('dragging');
+    fireEvent.dragEnd(card);
+    await waitFor(() => expect(card).not.toHaveClass('dragging'));
+    expect(api.pull).not.toHaveBeenCalled();
+    fireEvent.dragStart(card, { dataTransfer });
+    const target = await screen.findByTestId('solte');
+    api.state.mockResolvedValue(fakeState());
+    fireEvent.drop(target, { dataTransfer });
+    await waitFor(async () => expect(await sheet('Testes E2E com Playwright')).toHaveClass('found'));
+    expect(api.pull).toHaveBeenCalledExactlyOnceWith(23);
+    expect(api.shelve).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('solte')).not.toBeInTheDocument();
+  });
+
   it('se guardar falha, a folha volta ao lugar e o erro aparece', async () => {
     mesa();
     const link = await screen.findByRole('link', { name: 'Testes E2E com Playwright' });

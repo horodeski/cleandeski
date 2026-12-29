@@ -32,7 +32,7 @@ Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do
 ## Regras do projeto
 
 - **O backlog é a coluna do PO na Mesa.** Toda tarefa que ainda não começou é uma folha ali, e começa pela própria folha (`/refinar/:n`). A tela não mostra fila nem posição. `/backlog` leva à vista Lista.
-- **A gaveta guarda o que parou.** Uma tarefa que fica `DRAWER_DAYS` dias (em `schemas.ts`) sem ninguém mexer sai da Mesa. A pessoa também pode guardar antes, arrastando a folha até a gaveta (`shelve()`, em `state.shelved`). `state.touched` guarda a última mexida, e quem o atualiza é o `change()` em `company.ts`: toda ação numa tarefa precisa passar por ele com o número dela.
+- **A gaveta guarda o que parou.** Uma tarefa que fica `DRAWER_DAYS` dias (em `schemas.ts`) sem ninguém mexer sai da Mesa. A pessoa também pode guardar antes, arrastando a folha até a gaveta (`shelve()`, em `state.shelved`), e arrastar da gaveta para a Mesa (`pullBack()`). `state.touched` guarda a última mexida, e quem o atualiza é o `change()` em `company.ts`: toda ação numa tarefa precisa passar por ele com o número dela.
 - **Na Mesa, é “tarefa”, e não “issue”.**
 - **O PO refina, e não ordena.** Ele só refina uma tarefa rasa que a pessoa mandou (`start()` em `company.ts`). A que já está clara, ou já foi refinada, vai direto para o Tech Lead. Criar uma tarefa não chama nenhum agente.
 - **A decisão é sempre da pessoa.** Nenhum fluxo novo pode fazer push, mesclar ou fechar issue sem uma ação dela numa porta. PRs são sempre em rascunho.

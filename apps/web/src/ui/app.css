@@ -86,7 +86,8 @@ a { color: inherit; }
 a.lane-h:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
 .lane-h:focus-visible { outline-color: var(--mat-ink); outline-offset: -4px; }
 .lane-h b { padding: 1px 8px; border-radius: 999px; background: rgba(234, 240, 247, .18); color: var(--mat-ink); font-size: 11.5px; font-weight: 500; }
-.sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 14px; padding: 14px 18px 24px; }
+/* Cada folha tem a altura do que está escrito nela. */
+.sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); align-items: start; gap: 14px; padding: 14px 18px 24px; }
 .sheets > .none { color: var(--mat-ink2); font-size: 13px; }
 .sheet { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 16px 14px 13px; border-radius: 2px; background: var(--panel); box-shadow: 0 1px 1px rgba(0, 0, 0, .08), 0 10px 18px -10px rgba(10, 20, 35, .6); transition: transform .15s ease, box-shadow .15s ease, opacity .2s ease; }
 .sheet:is(:hover, :focus-within) { transform: translateY(-3px); box-shadow: 0 2px 2px rgba(0, 0, 0, .08), 0 18px 26px -12px rgba(10, 20, 35, .65); }
@@ -111,26 +112,30 @@ a.lane-h:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
 /* Só na Mesa: os chips dos papéis e o erro, um pouco mais vivos no escuro. */
 .mesa, .na-mao { --p: light-dark(#7250a0, #c4a6f0); --p-bg: light-dark(#eee8f7, #2e2640); --g-bg: light-dark(#e2f0e5, #1f3527); --r-bg: light-dark(#fbeae3, #3e241d); --anel: light-dark(#a9c6ea, #7fa0c9); }
 .mesa { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 14px; box-shadow: 0 14px 30px -18px rgba(29, 38, 51, .5); }
-.mesa .desk { border-radius: 14px 14px 0 0; box-shadow: none; }
+/* z-index: as abas das pastas e os títulos das colunas ficam sempre por baixo da gaveta aberta. */
+.mesa .desk { z-index: 0; border-radius: 14px 14px 0 0; box-shadow: none; }
 .failed .w .av { background: var(--r-bg); color: var(--r); }
 /* A busca, e a folha que acabou de sair da gaveta. */
 .mesa .found { box-shadow: 0 0 0 1.5px var(--anel), 0 0 0 4px color-mix(in srgb, var(--anel) 25%, transparent), 0 10px 18px -10px rgba(10, 20, 35, .6); }
 .mesa .dim { opacity: .25; } .mesa .dim:is(:hover, :focus-within) { opacity: .6; }
 /* Guardar na gaveta: arrastando a folha, ou pelo botão no canto dela. */
-[data-guarda] { cursor: grab; } .mesa .dragging { opacity: .3; transform: scale(.96); }
+[data-guarda], [data-guardada] { cursor: grab; } .mesa .dragging { opacity: .3; transform: scale(.96); }
 /* A cópia da folha que está na mão da pessoa (mao.ts), solta por cima da página toda. */
 .voo.na-mao { position: fixed; z-index: 60; } .na-mao > * { box-shadow: 0 4px 6px rgba(0, 0, 0, .12), 0 30px 40px -14px rgba(10, 20, 35, .75); }
-/* A cópia que voa da gaveta para a Mesa (voo.ts). O corte evita que ela crie rolagem na página ao passar da borda. */
-.mesa:has(> .voo) { overflow: clip; overflow-clip-margin: 24px; }
+/* A cópia que voa da gaveta para a Mesa (voo.ts). O corte evita que ela, ou a faixa de soltar, crie rolagem na página ao passar da borda. */
+.mesa:has(> .voo, > .solte) { overflow: clip; overflow-clip-margin: 24px; }
 .voo { position: absolute; z-index: 8; pointer-events: none; will-change: transform; } .voo > * { height: 100%; margin: 0; will-change: transform; } .voo > .sheet { transform: none; box-shadow: 0 2px 2px rgba(0, 0, 0, .08), 0 22px 30px -12px rgba(10, 20, 35, .7); } .voo .guarda { display: none; }
 .mesa [data-folha] { scroll-margin: 62px 0 24px; } .gaveta-aberta [data-folha] { scroll-margin-bottom: 260px; }
 .guarda { position: absolute; z-index: 1; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--t2); opacity: 0; transition: opacity .15s; }
 .sheet:is(:hover, :focus-within) .guarda { opacity: 1; } .guarda:hover { background: var(--hover); color: var(--t1); }
 @media (hover: none) { .guarda { opacity: 1; } }
 .solte { position: absolute; z-index: 9; inset: auto 0 0; height: 104px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1.5px dashed var(--anel); border-radius: 12px 12px 14px 14px; background: light-dark(rgba(223, 230, 238, .94), rgba(26, 34, 45, .92)); color: var(--t1); font-size: 14px; font-weight: 500; animation: solte-sobe .32s cubic-bezier(.25, 1.3, .4, 1); transition: background .15s, transform .25s cubic-bezier(.25, 1.6, .4, 1); transform-origin: 50% 100%; }
-@keyframes solte-sobe { from { transform: translateY(40px); opacity: 0; } }
+@keyframes solte-sobe { from { transform: translateY(22px); opacity: 0; } }
 .solte svg { transition: transform .25s cubic-bezier(.25, 1.6, .4, 1); } .solte.over svg { transform: translateY(3px) scale(1.25); }
 .solte > * { pointer-events: none; } .solte.over { transform: scaleY(1.06); border-style: solid; background: var(--soft); color: var(--soft-ink); } .gaveta-aberta .solte { height: 286px; }
+/* Da gaveta para a Mesa: a área é a Mesa toda, que continua à vista por baixo. */
+.gaveta-aberta .solte.fora { inset: 0 0 286px; height: auto; align-items: flex-end; padding-bottom: 18px; border-radius: 14px 14px 10px 10px; background: color-mix(in srgb, var(--anel) 8%, transparent); transform: none; } .gaveta-aberta .solte.fora.over { background: color-mix(in srgb, var(--anel) 18%, transparent); color: var(--t1); }
+.solte.fora > span { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px; background: var(--panel); box-shadow: 0 8px 18px -8px rgba(10, 20, 35, .6); }
 
 .top:has(.busca) { flex-wrap: wrap; gap: 12px 24px; } .top:has(.busca) .top-l { flex-basis: 250px; } .top:has(.busca) .tools { margin-left: auto; }
 .busca { width: 230px; height: 36px; padding: 0 8px 0 12px; display: flex; align-items: center; gap: 9px; border: 1px solid var(--pb); border-radius: 8px; background: var(--field); color: var(--t3); }
@@ -202,13 +207,13 @@ a.lane-h:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
 .gaveta-aberta :is(.lane, .pastas) { padding-bottom: 250px; }
 .bandeja header { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 16px 21px 12px; font-size: 13px; color: var(--t2); } .bandeja header b { font-weight: 500; color: var(--t1); }
 .bandeja h2 { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.bandeja-b { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; gap: 14px; padding: 6px 21px 20px; }
-.guardada { min-height: 138px; display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: 3px; background: var(--panel); box-shadow: 0 1px 1px rgba(0, 0, 0, .08); }
+.bandeja-b { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; align-items: start; gap: 14px; padding: 6px 21px 20px; }
+.guardada { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: 3px; background: var(--panel); box-shadow: 0 1px 1px rgba(0, 0, 0, .08); }
 .onde-esta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--t3); } .onde-esta span { font-size: 11.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--a); white-space: nowrap; }
 .guardada .t { font-size: 14px; font-weight: 500; line-height: 1.3; color: var(--t1); text-decoration: none; overflow-wrap: anywhere; } .guardada .t:hover { text-decoration: underline; text-underline-offset: 3px; }
 .guardada .w { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; line-height: 1.4; color: var(--t2); }
 .guardada .w .av { width: auto !important; height: auto !important; margin-top: 1px; padding: 1px 4px; border-radius: 3px; font-size: 10px; line-height: 1.3; }
-.guardada .btn { margin-top: auto; align-self: flex-start; background: none; }
+.guardada .btn { margin-top: 10px; align-self: flex-start; background: none; }
 @media (prefers-reduced-motion: reduce) { .pasta *, .bandeja, .gaveta .chev, .sheet { transition: none !important; } .solte, .solte svg { animation: none; transition: none; } .linhas-p { transform: none; } }
 
 /* ---------- a folha aberta: cresce da Mesa, que fica desfocada atrás ---------- */

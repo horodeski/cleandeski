@@ -10,7 +10,7 @@ Uma mini empresa de agentes para quem trabalha sozinha. Quatro papéis trabalham
 
 O fluxo é de Kanban, com um limite de tarefas ao mesmo tempo (em Time). Uma **tarefa nova** só precisa de um título e entra na coluna do PO, na Mesa, onde ficam todas as tarefas que ainda não começaram. O PO aprofunda apenas as tarefas rasas que você manda refinar; as que já têm critérios ou uma boa descrição vão direto para o Tech Lead. Se o PO descobrir que uma issue é maior do que valia, você a deixa para depois e a vaga fica livre.
 
-A Mesa tem duas vistas, em colunas ou em pastas (**Lista**), e uma busca por título ou número. O que fica 2 dias sem ninguém mexer vai para a **gaveta**, embaixo da Mesa, e volta com um clique. Para guardar antes disso, arraste a folha até ela.
+A Mesa tem duas vistas, em colunas ou em pastas (**Lista**), e uma busca por título ou número. O que fica 2 dias sem ninguém mexer vai para a **gaveta**, embaixo da Mesa, e volta com um clique. Para guardar antes disso, arraste a folha até ela; para tirar, arraste de volta.
 
 Na Construção, o Dev escreve o código e o QA revisa, sem precisar de você. Eles só chamam se der erro ou quando falta abrir o PR. Tudo que você decide vai para o **Diário de decisões**, na tela Documentação, e entra na descrição do PR.
 

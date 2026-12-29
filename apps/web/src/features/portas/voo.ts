@@ -31,7 +31,7 @@ export function copy(root: HTMLElement, el: HTMLElement, at: Place) {
   box.inert = true;
   Object.assign(box.style, { left: `${at.left - base.left}px`, top: `${at.top - base.top}px`, width: `${at.width}px`, height: `${at.height}px` });
   const sheet = el.cloneNode(true) as HTMLElement;
-  for (const a of ['data-folha', 'data-guarda', 'data-guardada', 'inert']) sheet.removeAttribute(a);
+  for (const a of ['data-folha', 'data-guarda', 'data-guardada', 'draggable', 'inert']) sheet.removeAttribute(a);
   sheet.classList.remove('dragging', 'dim');
   box.append(sheet);
   root.append(box);
@@ -48,7 +48,7 @@ function bump(bar: HTMLElement) {
 }
 
 /** A folha voa de onde estava até o lugar novo, passa um pouco dele e assenta. */
-function landOn(root: HTMLElement, el: HTMLElement, from: Place) {
+function landOn(root: HTMLElement, el: HTMLElement, from: Place, solid?: boolean) {
   const to = el.getBoundingClientRect();
   if (!to.width) return;
   const c = copy(root, el, to);
@@ -56,7 +56,7 @@ function landOn(root: HTMLElement, el: HTMLElement, from: Place) {
   const scale = Math.max(.3, Math.min(1.15, from.width / to.width)), tilt = tiltFor(to, 4) * (x > 0 ? -1 : 1);
   const a = c.box.animate([{ transform: `translateX(${x}px)` }, { transform: 'none' }], { duration: FLIGHT, easing: 'cubic-bezier(.4, 0, .3, 1)', fill: 'both' });
   c.sheet.animate([
-    { transform: `translateY(${y}px) scale(${scale})`, opacity: .5, easing: 'cubic-bezier(.3, .4, .3, 1)' },
+    { transform: `translateY(${y}px) scale(${scale})`, opacity: solid ? 1 : .5, easing: 'cubic-bezier(.3, .4, .3, 1)' },
     { opacity: 1, offset: .2 },
     { transform: `translateY(${y > 0 ? -12 : 8}px) rotate(${tilt}deg) scale(1.04)`, opacity: 1, offset: .7, easing: 'ease-in-out' },
     { transform: 'none', opacity: 1 },
@@ -84,8 +84,11 @@ function slide(now: Map<string, HTMLElement>, before: ReturnType<typeof measure>
   }
 }
 
+/** A folha que a pessoa soltou na Mesa, onde ela ficou, e como tirar da tela a que estava na mão. */
+export interface Dropped { issue: number; at?: Place; done: () => void }
+
 /** Quando a gaveta muda, as folhas deslizam até o lugar novo, e a que foi puxada de volta voa até a Mesa. */
-export function useVoo(root: RefObject<HTMLElement | null>, drawer: Parked[], open: boolean, off?: boolean) {
+export function useVoo(root: RefObject<HTMLElement | null>, drawer: Parked[], open: boolean, dropped: RefObject<Dropped | undefined>, off?: boolean) {
   const key = drawer.map(x => x.sheet.issue).join();
   const last = useRef(key);
   // Lido durante o render, com a tela ainda como estava: depois, as folhas já trocaram de lugar.
@@ -105,7 +108,9 @@ export function useVoo(root: RefObject<HTMLElement | null>, drawer: Parked[], op
     for (const n of back) {
       const card = now.get(`m${n}`)!, bar = el.querySelector<HTMLElement>('.gaveta')!;
       // Numa pasta fechada a linha não aparece: a pasta abre e a mostra.
-      if (!card.closest('.pasta:not(.aberta)')) landOn(el, card, (open && before.get(`g${n}`)?.at) || bar.getBoundingClientRect());
+      const mine = dropped.current?.issue === Number(n) ? dropped.current : undefined;
+      if (!card.closest('.pasta:not(.aberta)')) landOn(el, card, mine?.at ?? ((open && before.get(`g${n}`)?.at) || bar.getBoundingClientRect()), Boolean(mine?.at));
+      if (mine) { mine.done(); dropped.current = undefined; }
       bump(bar);
     }
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps

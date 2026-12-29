@@ -64,7 +64,7 @@ export function PortasPage() {
     <Shell crumbs={['Mesa']} tools={<FocusPill />} find={<><Busca q={q} onChange={setQ} /><Alternador view={view} onChange={show} /></>} bare
       hero={<Hero tour="mesa-hero" title="Mesa" sub={sub} />}>
       <ErrorNote error={pull.error ?? shelve.error} />
-      <Quadro q={q} landed={landed} onShelve={async n => { if (!shelve.isPending) await shelve.mutateAsync([n]); }} onPull={n => { if (!pull.isPending) pull.mutate([n], { onSuccess: () => setLanded(n) }); }}>
+      <Quadro q={q} landed={landed} onShelve={async n => { if (!shelve.isPending) await shelve.mutateAsync([n]); }} onPull={async n => { if (pull.isPending) return; await pull.mutateAsync([n]); setLanded(n); }}>
         {view === 'lista' ? <Pastas q={q} landed={landed} /> : undefined}
       </Quadro>
     </Shell>

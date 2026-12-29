@@ -1,11 +1,13 @@
 import { lessMotion } from '../../lib/motion';
-import { copy } from './voo';
+import { copy, type Place } from './voo';
 
 /** A folha que está na mão da pessoa. */
 export interface Hand {
   /** Está em cima da gaveta: encolhe um pouco, pronta para caber. */
   over: (yes: boolean) => void;
-  /** Soltou na gaveta: some na hora. */
+  /** Soltou na Mesa: espera parada no lugar, até a tela mudar. Diz onde ficou. */
+  hold: () => Place | undefined;
+  /** Some na hora. */
   drop: () => void;
   /** Soltou em outro lugar: a folha volta para onde estava. */
   back: () => Promise<void>;
@@ -23,7 +25,7 @@ const spring = (v: { at: number; speed: number }, to: number, pull: number, brak
 
 /** Pega a folha pelo ponto do clique. Ela segue o mouse com um pouco de peso e pende para o lado do movimento. */
 export function pick(el: HTMLElement, data: DataTransfer, x: number, y: number): Hand {
-  const nothing = { over: () => {}, drop: () => {}, back: () => Promise.resolve() };
+  const nothing = { over: () => {}, hold: () => undefined, drop: () => {}, back: () => Promise.resolve() };
   if (!empty || !el.animate) return nothing; // sem animação no navegador, fica a foto dele
   data.setDragImage(empty, 0, 0);
 
@@ -69,6 +71,7 @@ export function pick(el: HTMLElement, data: DataTransfer, x: number, y: number):
 
   return {
     over: yes => { to.size = yes ? size * .88 : size; },
+    hold: () => { stop(); return box.getBoundingClientRect(); },
     drop: () => { stop(); box.remove(); },
     back: async () => {
       stop();

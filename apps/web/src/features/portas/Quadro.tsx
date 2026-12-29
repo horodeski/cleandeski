@@ -9,7 +9,7 @@ import { Folha } from './Folha';
 import { Gaveta } from './Gaveta';
 import { useMesa, type Sheet } from './mesa';
 import { pick, type Hand } from './mao';
-import { useVoo } from './voo';
+import { useVoo, type Dropped } from './voo';
 
 interface Props {
   /** É só o fundo de uma folha aberta, e nada nela responde. */
@@ -17,7 +17,8 @@ interface Props {
   q?: string;
   /** A tarefa que acabou de sair da gaveta. */
   landed?: number;
-  onPull?: (n: number) => void;
+  /** Tira da gaveta: arrastando a folha até a Mesa, ou pelo botão dela. Termina quando a tela já tem a resposta. */
+  onPull?: (n: number) => Promise<unknown>;
   /** Guarda uma tarefa na gaveta: arrastando a folha até ela, ou pelo botão da folha. Termina quando a tela já tem a resposta. */
   onShelve?: (n: number) => Promise<unknown>;
   /** A vista Lista, no lugar das colunas. */
@@ -37,7 +38,8 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
   const tour = (id: string) => (still ? undefined : id);
   const showing = open && drawer.length > 0;
   const root = useRef<HTMLElement>(null);
-  useVoo(root, drawer, open, still);
+  const landing = useRef<Dropped>(undefined);
+  useVoo(root, drawer, open, landing, still);
   // Esvaziou: fecha, para não abrir sozinha quando outra tarefa entrar.
   useEffect(() => { if (!drawer.length) setOpen(false); }, [drawer.length]);
   useHotkeys({ escape: () => setOpen(false) }, !still);
@@ -46,16 +48,17 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
   const view = children ? 'lista' : 'mesa';
   useLayoutEffect(() => { const el = desk.current?.firstElementChild; if (el) el.scrollTop = rolled[view]; }, [view]);
 
-  // A folha que a pessoa está arrastando. Vale para as colunas e para as linhas da Lista.
-  const [dragging, setDragging] = useState<number>();
+  // A folha que a pessoa está arrastando: da Mesa (ou da Lista) para a gaveta, ou da gaveta para a Mesa.
+  const [dragging, setDragging] = useState<{ issue: number; from: 'mesa' | 'gaveta' }>();
   const [over, setOver] = useState(false);
   /** Já soltou: o lugar dela na Mesa continua apagado até ela sair dali, ou voltar. */
   const [dropped, setDropped] = useState(false);
   const hand = useRef<Hand>(undefined);
   const lift = (e: DragEvent) => {
-    const el = (e.target as Element).closest<HTMLElement>('[data-folha]');
+    const el = (e.target as Element).closest<HTMLElement>('[data-folha], [data-guardada]');
     if (!el) return;
-    const n = Number(el.dataset.guarda);
+    const from = el.dataset.guardada ? 'gaveta' : 'mesa';
+    const n = Number(el.dataset.guardada ?? el.dataset.guarda);
     if (!n) { e.preventDefault(); return; } // está com um agente: não sai do lugar
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', `#${n}`);
@@ -63,21 +66,32 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
     hand.current = pick(el, e.dataTransfer, e.clientX, e.clientY);
     setOver(false);
     // O Chrome desiste do arrasto se a tela muda no mesmo instante em que ele começa.
-    setTimeout(() => { setDropped(false); setDragging(n); });
+    setTimeout(() => { setDropped(false); setDragging({ issue: n, from }); });
   };
-  const hover = (yes: boolean) => { setOver(yes); hand.current?.over(yes); };
+  const held = (x: Sheet, from: 'mesa' | 'gaveta') => dragging?.issue === x.issue && dragging.from === from;
+  const hover = (yes: boolean) => { setOver(yes); if (dragging?.from === 'mesa') hand.current?.over(yes); };
   const clear = (h?: Hand) => { if (hand.current === h) { hand.current = undefined; setDragging(undefined); setDropped(false); } };
   const drop = (e: DragEvent) => {
     e.preventDefault();
     const h = hand.current;
     if (!dragging || !h) return;
     setDropped(true);
-    h.drop();
-    // Se deu certo, a folha sai da Mesa logo em seguida. Se não, ela volta a aparecer no lugar dela.
-    const done = () => { setTimeout(() => clear(h), 80); };
-    void onShelve?.(dragging).then(done, done);
+    // Se deu certo, a tela muda logo em seguida. Se não, a folha volta para o lugar dela.
+    if (dragging.from === 'mesa') {
+      h.drop();
+      const done = () => { setTimeout(() => clear(h), 80); };
+      void onShelve?.(dragging.issue).then(done, done);
+    } else {
+      landing.current = { issue: dragging.issue, at: h.hold(), done: h.drop };
+      const done = () => { setTimeout(() => {
+        if (hand.current !== h) return;
+        landing.current = undefined;
+        void h.back().then(() => clear(h));
+      }, 80); };
+      void onPull?.(dragging.issue).then(done, done);
+    }
   };
-  /** Soltou fora da gaveta. */
+  /** Soltou fora do lugar. */
   const cancel = () => {
     const h = hand.current;
     if (dropped || !h) return;
@@ -85,8 +99,8 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
     setTimeout(() => { setDropped(true); void h.back().then(() => clear(h)); });
   };
   // A tarefa mudou de lugar no meio do arrasto: o navegador não avisa que ele acabou.
-  const here = dragging === undefined || lanes.some(l => l.all.some(x => x.issue === dragging));
-  useEffect(() => { if (!here) { hand.current?.drop(); clear(hand.current); } }, [here]); // eslint-disable-line react-hooks/exhaustive-deps
+  const here = dragging === undefined || (dragging.from === 'mesa' ? lanes.flatMap(l => l.all) : drawer.map(x => x.sheet)).some(x => x.issue === dragging.issue);
+  useEffect(() => { if (!here) { landing.current = undefined; hand.current?.drop(); clear(hand.current); } }, [here]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => hand.current?.drop(), []);
 
   return (
@@ -101,7 +115,7 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
                 <section className="lane" key={l.n} data-testid={tour(`porta-${l.n}`)} {...(!still && { 'data-tour': `porta-${l.n}` })}>
                   {l.n === 1 ? <div className="lane-h">{head}</div> : <Link className="lane-h" to={doorHref(l.n)} title={`Atalho: ${l.n}`}>{head}</Link>}
                   <div className="sheets">
-                    {l.all.map(sheet => <Folha key={sheet.issue} sheet={sheet} mark={sheet.issue === dragging ? 'dragging' : mark(sheet)} onShelve={onShelve && (n => { onShelve(n).catch(() => {}); })} />)}
+                    {l.all.map(sheet => <Folha key={sheet.issue} sheet={sheet} mark={held(sheet, 'mesa') ? 'dragging' : mark(sheet)} onShelve={onShelve && (n => { onShelve(n).catch(() => {}); })} />)}
                     {!l.all.length && (l.n === 1 && !o?.syncedAt
                       ? <Folha sheet={{ issue: 0, title: 'Conecte o repositório', note: 'para o time ler as suas tarefas', role: 'po', to: '/conectar', kind: 'mine', action: 'Conectar' }} />
                       : <span className="none">{l.none}</span>)}
@@ -112,8 +126,8 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
           </div>}
         </div>
       </div>
-      <Gaveta parked={drawer} open={showing} onToggle={() => setOpen(!showing)} mark={mark} hits={searching ? drawer.filter(x => hit(x.sheet)).length : undefined} onPull={n => onPull?.(n)} tour={tour('gaveta')} />
-      {dragging !== undefined && !dropped && <div className={`solte ${over ? 'over' : ''}`} data-testid="solte" onDragEnter={e => { e.preventDefault(); hover(true); }} onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDragLeave={() => hover(false)} onDrop={drop}><Icon name="guardar" size={16} />Solte aqui para guardar na gaveta</div>}
+      <Gaveta parked={drawer} open={showing} onToggle={() => setOpen(!showing)} mark={x => (held(x, 'gaveta') ? 'dragging' : mark(x))} hits={searching ? drawer.filter(x => hit(x.sheet)).length : undefined} onPull={n => { onPull?.(n).catch(() => {}); }} tour={tour('gaveta')} />
+      {dragging !== undefined && !dropped && <div className={`solte ${dragging.from === 'gaveta' ? 'fora' : ''} ${over ? 'over' : ''}`} data-testid="solte" onDragEnter={e => { e.preventDefault(); hover(true); }} onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDragLeave={() => hover(false)} onDrop={drop}>{dragging.from === 'mesa' ? <><Icon name="guardar" size={16} />Solte aqui para guardar na gaveta</> : <span><Icon name="cima" size={16} />Solte aqui para pôr na mesa</span>}</div>}
     </section>
   );
 }

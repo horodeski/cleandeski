@@ -48,7 +48,7 @@ export function PortasPage() {
   const arrived = landed !== undefined && all.some(x => x.issue === landed);
   useEffect(() => {
     if (!arrived) return;
-    document.querySelector(`.mesa [data-folha="${landed}"]`)?.scrollIntoView?.({ block: 'center', behavior: lessMotion() ? 'auto' : 'smooth' });
+    document.querySelector(`.mesa [data-folha="${landed}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: lessMotion() ? 'auto' : 'smooth' });
     const t = setTimeout(() => setLanded(undefined), RING_MS);
     return () => clearTimeout(t);
   }, [arrived, landed]);
@@ -64,7 +64,7 @@ export function PortasPage() {
     <Shell crumbs={['Mesa']} tools={<FocusPill />} find={<><Busca q={q} onChange={setQ} /><Alternador view={view} onChange={show} /></>} bare
       hero={<Hero tour="mesa-hero" title="Mesa" sub={sub} />}>
       <ErrorNote error={pull.error ?? shelve.error} />
-      <Quadro q={q} landed={landed} onShelve={n => { if (!shelve.isPending) shelve.mutate([n]); }} onPull={n => { if (!pull.isPending) pull.mutate([n], { onSuccess: () => setLanded(n) }); }}>
+      <Quadro q={q} landed={landed} onShelve={async n => { if (!shelve.isPending) await shelve.mutateAsync([n]); }} onPull={n => { if (!pull.isPending) pull.mutate([n], { onSuccess: () => setLanded(n) }); }}>
         {view === 'lista' ? <Pastas q={q} landed={landed} /> : undefined}
       </Quadro>
     </Shell>

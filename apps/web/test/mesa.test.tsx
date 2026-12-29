@@ -121,16 +121,14 @@ describe('a gaveta', () => {
     await waitFor(async () => expect(await sheet('Melhorar o campo de hora')).not.toHaveClass('found'), { timeout: 3000 });
   });
 
-  it('com a Mesa aberta, a folha desce para a gaveta quando passa do prazo', async () => {
+  it('com a Mesa aberta, a folha vai para a gaveta quando passa do prazo', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       parked({ 40: new Date(Date.now() - 2 * 86_400_000 + 30_000).toISOString() });
       mesa();
       await sheet('Melhorar o campo de hora');
       act(() => { vi.advanceTimersByTime(60_000); });
-      expect(await sheet('Melhorar o campo de hora')).toHaveClass('leaving');
       expect(screen.getByRole('button', { name: /1 tarefa espera/ })).toBeInTheDocument();
-      act(() => { vi.advanceTimersByTime(600); });
       expect(screen.queryByRole('link', { name: 'Melhorar o campo de hora' })).not.toBeInTheDocument();
     } finally { vi.useRealTimers(); }
   });
@@ -162,6 +160,73 @@ describe('a gaveta', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Guardar a #23 na gaveta' }));
     expect(api.shelve).toHaveBeenCalledExactlyOnceWith(23);
     expect(screen.queryByRole('button', { name: 'Guardar a #22 na gaveta' })).not.toBeInTheDocument();
+  });
+
+  it('guardar é direto, e a que volta voa até a Mesa; a cópia some no fim', async () => {
+    // O jsdom não anima: estas funções só contam o que foi pedido e terminam quando o teste manda.
+    const ends: Array<() => void> = [];
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    proto.animate = vi.fn(() => ({ finished: new Promise<void>(r => ends.push(r)) }));
+    proto.getAnimations = () => [];
+    proto.scrollIntoView = vi.fn();
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 100, height: 80 } as DOMRect);
+    const flying = () => document.querySelectorAll('.voo');
+    try {
+      mesa();
+      await sheet('Testes E2E com Playwright');
+      api.state.mockResolvedValue(fakeState({ shelved: { 23: new Date().toISOString() } }));
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar a #23 na gaveta' }));
+      await userEvent.click(await screen.findByRole('button', { name: /1 tarefa guardada/ }));
+      expect(flying()).toHaveLength(0);
+      api.state.mockResolvedValue(fakeState());
+      await userEvent.click(screen.getByRole('button', { name: 'Puxar a #23 para a mesa' }));
+      await waitFor(() => expect(flying()).toHaveLength(1));
+      expect(flying()[0]).toHaveAttribute('aria-hidden', 'true');
+      await act(async () => { ends.forEach(f => f()); });
+      expect(flying()).toHaveLength(0);
+    } finally { rect.mockRestore(); delete proto.animate; delete proto.getAnimations; delete proto.scrollIntoView; }
+  });
+
+  it('durante o arrasto, a folha na mão segue o mouse, e some ao soltar', async () => {
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    proto.animate = vi.fn(() => ({ finished: Promise.resolve() }));
+    proto.getAnimations = () => [];
+    // O jsdom para de desenhar quadros depois de um teste com relógio simulado.
+    const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(f => Number(setTimeout(() => f(performance.now()), 5)));
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => clearTimeout(id));
+    const held = () => document.querySelector<HTMLElement>('body > .na-mao');
+    try {
+      mesa();
+      const link = await screen.findByRole('link', { name: 'Testes E2E com Playwright' });
+      const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn() };
+      // O jsdom não põe a posição do mouse nos eventos de arrasto.
+      const start = () => fireEvent(link, Object.assign(new MouseEvent('dragstart', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }), { dataTransfer }));
+      start();
+      expect(held()).toHaveTextContent('Testes E2E com Playwright');
+      const target = await screen.findByTestId('solte');
+      const over = new MouseEvent('dragover', { bubbles: true, cancelable: true, clientX: 300, clientY: 200 });
+      document.body.dispatchEvent(over);
+      expect(over.defaultPrevented).toBe(true);
+      await waitFor(() => expect(parseFloat(held()!.style.transform.replace('translate(', ''))).toBeGreaterThan(200));
+      fireEvent.drop(target, { dataTransfer });
+      expect(held()).not.toBeInTheDocument();
+      await waitFor(() => expect(link.closest('article')).not.toHaveClass('dragging'));
+      start();
+      await screen.findByTestId('solte');
+      fireEvent.dragEnd(link);
+      await waitFor(() => expect(held()).not.toBeInTheDocument());
+      expect(api.shelve).toHaveBeenCalledOnce();
+    } finally { frames.mockRestore(); cancel.mockRestore(); delete proto.animate; delete proto.getAnimations; }
+  });
+
+  it('se guardar falha, a folha volta ao lugar e o erro aparece', async () => {
+    mesa();
+    const link = await screen.findByRole('link', { name: 'Testes E2E com Playwright' });
+    fireEvent.dragStart(link, { dataTransfer: { setData: vi.fn() } });
+    api.shelve.mockRejectedValue(new Error('Um agente está com esta tarefa.'));
+    fireEvent.drop(await screen.findByTestId('solte'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Um agente está com esta tarefa.');
+    await waitFor(() => expect(link.closest('article')).not.toHaveClass('dragging'));
   });
 
   it('diz há quanto tempo parou', () => {

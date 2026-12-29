@@ -523,6 +523,24 @@ describe('a gaveta', () => {
     expect(() => company.pullBack(22)).toThrow(/já está na Mesa/);
   });
 
+  it('a pessoa guarda quando quiser, e a tarefa volta na próxima mexida', async () => {
+    const { company } = await setup();
+    company.shelve(22);
+    expect(inDrawer(company.state, 22)).toBe(true);
+    expect(company.state.decisions[0]).toMatchObject({ issue: 22, door: null, choice: 'guardou na gaveta' });
+    expect(() => company.shelve(22)).toThrow(/já está na gaveta/);
+    await company.sync();
+    expect(inDrawer(company.state, 22)).toBe(true); // ler as issues de novo não tira dali
+    company.pullBack(22);
+    expect(inDrawer(company.state, 22)).toBe(false);
+    company.shelve(40);
+    company.setWeek([40]);
+    expect(inDrawer(company.state, 40)).toBe(false);
+    expect(() => company.shelve(40)).toThrow(/Um agente está/);
+    await company.idle();
+    expect(inDrawer(company.state, 40)).toBe(false);
+  });
+
   it('uma resposta e o trabalho de um agente contam como mexer', async () => {
     const { company, store } = await setup();
     company.setWeek([33]);

@@ -106,9 +106,9 @@ export class Company {
     return turn;
   }
 
-  /** Avisa a interface. Se foi numa tarefa, alguém mexeu nela: a conta da gaveta recomeça. */
+  /** Avisa a interface. Se foi numa tarefa, alguém mexeu nela: ela volta para a Mesa, e a conta da gaveta recomeça. */
   private change(reason: string, issue?: number) {
-    if (issue !== undefined) this.store.update(s => { s.touched[issue] = now(); });
+    if (issue !== undefined) this.store.update(s => { s.touched[issue] = now(); delete s.shelved[issue]; });
     this.bus.emit({ topic: 'state', reason, issue });
   }
 
@@ -154,7 +154,7 @@ export class Company {
       // A que chegou agora, ou que a pessoa editou no GitHub, conta como mexida.
       for (const i of issues) {
         const old = s.issues.find(x => x.number === i.number);
-        if (!s.touched[i.number] || (old && (old.title !== i.title || old.body !== i.body))) s.touched[i.number] = now();
+        if (!s.touched[i.number] || (old && (old.title !== i.title || old.body !== i.body))) { s.touched[i.number] = now(); delete s.shelved[i.number]; }
       }
       s.issues = issues;
       const open = new Set(issues.map(i => i.number));
@@ -180,6 +180,19 @@ export class Company {
     this.decide({ issue: created.number, door: null, title: 'Nova tarefa', choice: `criou a #${created.number}`, outcome: 'accepted' });
     this.change('issue', created.number);
     return created;
+  }
+
+  /** Guarda a tarefa na gaveta sem esperar os dias. A que está com um agente anda sozinha, e fica na Mesa. */
+  shelve(n: number) {
+    this.issue(n);
+    const run = this.state.runs[n];
+    if (run?.status === 'working') throw new Conflict('Um agente está com esta tarefa. Guarde quando ele terminar.');
+    if (run?.phase === 'done') throw new Conflict('Esta tarefa já tem PR.');
+    if (inDrawer(this.state, n)) throw new Conflict('Esta tarefa já está na gaveta.');
+    this.decide({ issue: n, door: null, title: 'Gaveta', choice: 'guardou na gaveta', outcome: 'accepted' });
+    this.store.update(s => { s.shelved[n] = now(); });
+    // Sem o número: guardar não é mexer na tarefa.
+    this.change('drawer');
   }
 
   /** Puxa a tarefa da gaveta de volta para a Mesa. */

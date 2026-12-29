@@ -22,6 +22,8 @@ export const api = {
 
   createTask: (title: string, body: string) => call<Issue>('POST', '/tasks', { title, body }),
   createIssue: (p: { door: 1 | 2; from: number; qid: string; option: string; title: string }) => call<Issue>('POST', '/issues', p),
+  /** Guarda a tarefa na gaveta. */
+  shelve: (n: number) => call('POST', `/tasks/${n}/shelve`),
   /** Tira a tarefa da gaveta. */
   pull: (n: number) => call('POST', `/tasks/${n}/pull`),
   retry: (n: number) => call('POST', `/runs/${n}/retry`),

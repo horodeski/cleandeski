@@ -22,7 +22,9 @@ export interface Sheet {
 }
 /** Uma etapa: a coluna na Mesa e a pasta na Lista. */
 export interface Lane { n: number; name: string; who: string; none: string; all: Sheet[] }
-export interface Parked { lane: Lane; sheet: Sheet; days: number }
+export interface Parked { lane: Lane; sheet: Sheet; days: number; /** A pessoa guardou, em vez de ter parado sozinha. */ byYou: boolean }
+/** Dá para guardar na gaveta: é uma tarefa, e nenhum agente está com ela. */
+export const canShelve = (x: Sheet) => x.issue > 0 && x.kind !== 'away';
 
 const LANES: Record<number, Pick<Lane, 'name' | 'who' | 'none'>> = {
   1: { name: 'Refinar', who: 'PO', none: 'Nenhuma tarefa aqui.' },
@@ -73,8 +75,8 @@ export function useMesa(): { lanes: Lane[]; drawer: Parked[] } {
   });
   lanes.find(l => l.n === 1)?.all.push(...todo);
 
-  // O que ninguém mexe há dias sai da Mesa. A gaveta começa pelo que parou há menos tempo.
+  // O que ninguém mexe há dias sai da Mesa. A gaveta começa pelo que a pessoa guardou, e depois pelo que parou há menos tempo.
   const parked = (x: Sheet) => x.kind !== 'away' && inDrawer(s, x.issue, now);
-  const drawer = lanes.flatMap(lane => lane.all.filter(parked).map(sheet => ({ lane, sheet, days: idleDays(s, sheet.issue, now) }))).sort((a, b) => a.days - b.days);
+  const drawer = lanes.flatMap(lane => lane.all.filter(parked).map(sheet => ({ lane, sheet, days: idleDays(s, sheet.issue, now), byYou: Boolean(s.shelved[sheet.issue]) }))).sort((a, b) => Number(b.byYou) - Number(a.byYou) || a.days - b.days);
   return { lanes: lanes.map(l => ({ ...l, all: l.all.filter(x => !parked(x)) })), drawer };
 }

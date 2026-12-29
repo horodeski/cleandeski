@@ -5,6 +5,9 @@ import { Rail } from '../../app/Shell';
 import { Avatar, Button } from '../../ui/kit';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { zoomIn, zoomOut } from '../../lib/motion';
+import { useStored } from '../../lib/useStored';
+import type { View } from '../portas/Busca';
+import { Pastas } from '../portas/Pastas';
 import { Quadro } from '../portas/Quadro';
 import { Capa } from './Capa';
 
@@ -39,10 +42,12 @@ interface Props {
   children: ReactNode;
 }
 
-/** Uma folha aberta: ela cresce da Mesa, que continua atrás, desfocada. */
+/** Uma folha aberta: ela cresce da Mesa (ou da Lista), que continua atrás, desfocada. */
 export function FolhaShell({ issue, crumb, title, sub, actions, behind = [], back: backLabel = 'Voltar ao plano', start = FRENTE, noBack, leaving, children }: Props) {
   const nav = useNavigate();
   const slid = (useLocation().state as { from?: string } | null)?.from === FROM_REFINAR.from;
+  // A folha abre por cima da vista em que a pessoa estava, e volta para ela.
+  const [view] = useStored<View>('vista', 'mesa');
   const front = useRef<HTMLDivElement>(null);
   const [wanted, setWanted] = useState(start);
   // Depois da primeira troca, as folhas só andam de um lugar para o outro: a entrada não se repete.
@@ -70,13 +75,13 @@ export function FolhaShell({ issue, crumb, title, sub, actions, behind = [], bac
     <div className="app">
       <Rail />
       <main className={`main folha-main ${closing ? 'closing' : ''}`} onMouseDown={e => { pressed.current = onDesk(e); }} onClick={clickDesk}>
-        <div className="folha-bg"><Quadro still /></div>
+        <div className="folha-bg"><Quadro still>{view === 'lista' ? <Pastas q="" /> : undefined}</Quadro></div>
         <header className="folha-head">
           <div className="top-l">
             <div className="crumbs"><Link to="/">Mesa</Link><span aria-hidden="true">/</span><span>{crumb}</span></div>
             <div className="hero"><div><h1>{title}</h1><p>{typeof sub === 'function' ? sub(sheets[at]?.id ?? FRENTE, go) : sub}</p></div></div>
           </div>
-          <div className="tools">{!noBack && <Button onClick={close} title="Atalho: Esc">Voltar à mesa</Button>}{actions}</div>
+          <div className="tools">{!noBack && <Button onClick={close} title="Atalho: Esc">{view === 'lista' ? 'Voltar à lista' : 'Voltar à mesa'}</Button>}{actions}</div>
         </header>
         <div className={`stage ${slid && !moved ? 'slid' : ''}`}>
           {sheets.map((x, i) => {

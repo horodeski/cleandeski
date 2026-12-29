@@ -53,6 +53,7 @@ export function buildApp(company: Company, bus: EventBus) {
     return ok(reply, await company.createTask(b.title, b.body), 201);
   });
 
+  app.post('/api/tasks/:n/shelve', async (req, reply) => { company.shelve(N.parse(req.params).n); return ok(reply); });
   app.post('/api/tasks/:n/pull', async (req, reply) => { company.pullBack(N.parse(req.params).n); return ok(reply); });
 
   // porta 1: refinar

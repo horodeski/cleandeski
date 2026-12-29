@@ -7,6 +7,8 @@ function fromDesk(el: HTMLElement, issue: number): Keyframe {
   const to = el.getBoundingClientRect();
   const from = document.querySelector(`[data-folha="${issue}"]`)?.getBoundingClientRect();
   if (!from?.width || !to.width) return { transform: 'scale(.94)', opacity: 0 };
+  // Uma linha da Lista é mais larga que a folha: ela sai pequena, do meio da linha.
+  if (from.width > to.width / 2) return { transform: `translate(${from.left + (from.width - to.width * .3) / 2 - to.left}px, ${from.top - to.top}px) scale(.3)`, opacity: 0 };
   return { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`, opacity: .3 };
 }
 

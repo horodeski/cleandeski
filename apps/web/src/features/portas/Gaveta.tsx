@@ -27,11 +27,11 @@ export function Gaveta({ parked, open, onToggle, onPull, mark, hits, tour }: Pro
   return <>
     <div className="bandeja-clip">
       <div className="bandeja" id="gaveta" inert={!open} aria-hidden={!open} role="region" aria-label="Na gaveta">
-        <header><h2>Na gaveta</h2><p>Entra aqui o que fica <b>{plural(DRAWER_DAYS, 'dia', 'dias')}</b> sem ninguém mexer. Nada se perde: é só puxar de volta.</p></header>
+        <header><h2>Na gaveta</h2><p>Entra aqui o que fica <b>{plural(DRAWER_DAYS, 'dia', 'dias')}</b> sem ninguém mexer, e o que você guardar. Nada se perde: é só puxar de volta.</p></header>
         <div className="bandeja-b">
-          {parked.map(({ lane, sheet: x, days }) => (
+          {parked.map(({ lane, sheet: x, days, byYou }) => (
             <article key={x.issue} className={`guardada ${x.kind === 'error' ? 'failed' : ''} ${mark(x) ?? ''}`}>
-              <span className="onde-esta">{lane.name}<span>{stopped(days)}</span></span>
+              <span className="onde-esta">{lane.name}<span>{byYou ? 'guardada por você' : stopped(days)}</span></span>
               <Link className="t" to={x.to}>#{x.issue} · {x.title}</Link>
               <span className="w" title={x.why}><Avatar role={x.role} /><span>{x.kind === 'error' ? 'erro esperando você' : x.note}</span></span>
               <Button className="sm" icon="up" aria-label={`Puxar a #${x.issue} para a mesa`} onClick={() => onPull(x.issue)}>Puxar para a mesa</Button>
@@ -43,7 +43,7 @@ export function Gaveta({ parked, open, onToggle, onPull, mark, hits, tour }: Pro
     <button type="button" className="gaveta" data-tour={tour} disabled={!n} aria-expanded={open} aria-controls="gaveta" onClick={onToggle}>
       <span className="gaveta-n">Gaveta{n > 0 && <b>{hits === undefined ? n : `${hits} de ${n}`}</b>}</span>
       <i className="puxador" aria-hidden="true" />
-      <span className="gaveta-t">{!n ? 'Gaveta vazia' : open ? 'Fechar a gaveta' : `${plural(n, 'tarefa espera', 'tarefas esperam')} você há dias`}{n > 0 && <span className="chev"><Icon name="cima" size={14} /></span>}</span>
+      <span className="gaveta-t">{!n ? 'Gaveta vazia' : open ? 'Fechar a gaveta' : parked.some(x => x.byYou) ? plural(n, 'tarefa guardada', 'tarefas guardadas') : `${plural(n, 'tarefa espera', 'tarefas esperam')} você há dias`}{n > 0 && <span className="chev"><Icon name="cima" size={14} /></span>}</span>
     </button>
   </>;
 }

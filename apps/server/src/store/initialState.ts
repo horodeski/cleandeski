@@ -23,6 +23,7 @@ export function initialState(repo: string, repoPath: string): State {
     decisions: [],
     usage: [],
     touched: {},
+    shelved: {},
     syncedAt: null,
   };
 }

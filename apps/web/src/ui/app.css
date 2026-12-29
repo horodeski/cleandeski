@@ -116,6 +116,13 @@ a.lane-h:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
 /* A busca, e a folha que acabou de sair da gaveta. */
 .mesa .found { box-shadow: 0 0 0 1.5px var(--anel), 0 0 0 4px color-mix(in srgb, var(--anel) 25%, transparent), 0 10px 18px -10px rgba(10, 20, 35, .6); }
 .mesa .dim { opacity: .25; } .mesa .dim:is(:hover, :focus-within) { opacity: .6; }
+/* Guardar na gaveta: arrastando a folha, ou pelo botão no canto dela. */
+[data-guarda] { cursor: grab; } .mesa .dragging { opacity: .35; }
+.guarda { position: absolute; z-index: 1; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--t2); opacity: 0; transition: opacity .15s; }
+.sheet:is(:hover, :focus-within) .guarda { opacity: 1; } .guarda:hover { background: var(--hover); color: var(--t1); }
+@media (hover: none) { .guarda { opacity: 1; } }
+.solte { position: absolute; z-index: 9; inset: auto 0 0; height: 104px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1.5px dashed var(--anel); border-radius: 12px 12px 14px 14px; background: light-dark(rgba(223, 230, 238, .94), rgba(26, 34, 45, .92)); color: var(--t1); font-size: 14px; font-weight: 500; }
+.solte > * { pointer-events: none; } .solte.over { border-style: solid; background: var(--soft); color: var(--soft-ink); } .gaveta-aberta .solte { height: 286px; }
 .sheet.leaving { animation: guarda .5s ease-in both; }
 @keyframes guarda { to { transform: translateY(90px); opacity: 0; } }
 

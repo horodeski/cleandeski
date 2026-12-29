@@ -18,7 +18,7 @@ export const TOURS: Tour[] = [
       { target: 'porta-3', title: 'Porta 3 · Construção', body: 'Com o plano aprovado, o Dev constrói e o QA revisa, sozinhos. Você volta quando o PR está pronto para abrir, sempre em rascunho, ou se der erro.' },
       { target: 'busca', title: 'A busca', body: 'Procure pelo título ou pelo número. As outras folhas ficam apagadas. Atalho: /.' },
       { target: 'vista', title: 'Mesa ou Lista', body: 'As mesmas tarefas, em colunas ou em pastas. Na Lista, cada etapa é uma pasta que abre e fecha.' },
-      { target: 'gaveta', title: 'A gaveta', body: 'O que fica 2 dias sem ninguém mexer sai da Mesa e vem para cá. Nada se perde: abra a gaveta e puxe de volta. E a tecla R abre a próxima folha que espera você.' },
+      { target: 'gaveta', title: 'A gaveta', body: 'O que fica 2 dias sem ninguém mexer sai da Mesa e vem para cá. Para guardar antes disso, arraste a folha até aqui. Nada se perde: abra a gaveta e puxe de volta. E a tecla R abre a próxima folha que espera você.' },
       { target: 'consumo', title: 'O consumo', body: 'Quanto todas as tarefas gastaram hoje, somadas. Clique para ver a semana e quanto foi de cada tarefa. O detalhe de uma issue fica dentro dela.' },
       { target: 'foco', title: 'O foco', body: '4 ciclos de 25 minutos, com pausas de 5. No foco, só um erro acende o sino. Atalho: F.' },
       { target: 'rail', title: 'Navegação', body: 'A Documentação guarda o porquê de cada escolha sua e vai junto no PR. Em Time, você vê o que cada papel está fazendo, escolhe o modelo de cada um e define as suas metas.' },

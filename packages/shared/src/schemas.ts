@@ -290,6 +290,8 @@ export const State = z.object({
   usage: z.array(Usage).default([]),
   /** Quando alguém mexeu em cada tarefa pela última vez: a pessoa ou um agente. É o que decide a gaveta. */
   touched: z.record(z.string(), z.string()).default({}),
+  /** As que a pessoa guardou na gaveta, e quando. Saem daqui na próxima mexida. */
+  shelved: z.record(z.string(), z.string()).default({}),
   syncedAt: z.string().nullable(),
 });
 export type State = z.infer<typeof State>;
@@ -304,9 +306,9 @@ export const idleDays = (s: Pick<State, 'touched'>, n: number, now = Date.now())
   return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now - at) / 86_400_000));
 };
 
-/** A tarefa está na gaveta. A que está com um agente, ou já tem PR, nunca está. */
-export const inDrawer = (s: Pick<State, 'touched' | 'runs'>, n: number, now = Date.now()) =>
-  s.runs[n]?.status !== 'working' && s.runs[n]?.phase !== 'done' && idleDays(s, n, now) >= DRAWER_DAYS;
+/** A tarefa está na gaveta: a pessoa guardou, ou ninguém mexe nela há dias. A que está com um agente, ou já tem PR, nunca está. */
+export const inDrawer = (s: Pick<State, 'touched' | 'shelved' | 'runs'>, n: number, now = Date.now()) =>
+  s.runs[n]?.status !== 'working' && s.runs[n]?.phase !== 'done' && (Boolean(s.shelved[n]) || idleDays(s, n, now) >= DRAWER_DAYS);
 
 /* ---------- As 3 portas ---------- */
 export const DoorItem = z.object({ issue: z.number().int(), title: z.string(), sub: z.string() });

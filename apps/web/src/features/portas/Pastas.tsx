@@ -4,7 +4,7 @@ import { Icon } from '../../ui/icons';
 import { Button, Pill } from '../../ui/kit';
 import { useStored } from '../../lib/useStored';
 import { matcher } from './matcher';
-import { isYours, useMesa, type Lane, type Sheet } from './mesa';
+import { canShelve, isYours, useMesa, type Lane, type Sheet } from './mesa';
 
 /** A vista Lista: uma pasta por etapa, sobre a mesma base de corte. */
 export function Pastas({ q, landed }: { q: string; landed?: number }) {
@@ -58,7 +58,7 @@ function Pasta({ lane, q, landed, open, onToggle }: { lane: Lane; q: string; lan
 function Linha({ sheet: x, found }: { sheet: Sheet; found: boolean }) {
   const meta: ReactNode[] = [<span key="n" className="mono">#{x.issue}</span>, x.size ?? 'a definir', x.note];
   return (
-    <Link className={`linha-p ${found ? 'found' : ''}`} to={x.to} data-folha={x.issue}>
+    <Link className={`linha-p ${found ? 'found' : ''}`} to={x.to} data-folha={x.issue} data-guarda={canShelve(x) ? x.issue : undefined}>
       <span className="grow"><span className="t">{x.title}</span><span className="meta-p" title={x.why}>{meta.flatMap((m, i) => (i ? [' · ', m] : [m]))}</span></span>
       {isYours(x) ? <Pill tone="a">é com você</Pill> : x.kind === 'todo' && x.onDesk && <Pill tone="g" dot={false}>na Mesa</Pill>}
       <span className="acao">{x.action}{x.kind !== 'away' && ' →'}</span>

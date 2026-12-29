@@ -31,6 +31,8 @@ export function PortasPage() {
   // O endereço da antiga tela Ordenar abre direto na Lista.
   const asked = params.get('vista') === 'lista';
   const view: View = asked ? 'lista' : saved;
+  // Sem guardar, a folha aberta daqui teria a Mesa atrás.
+  useEffect(() => { if (asked && saved !== 'lista') setSaved('lista'); }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
   const show = (v: View) => { setSaved(v); if (asked) setParams({}, { replace: true }); };
 
   const all = lanes.flatMap(l => l.all);
@@ -41,6 +43,7 @@ export function PortasPage() {
   useHotkeys({ '1': first, '2': () => nav(doorHref(2)), '3': () => nav(doorHref(3)), r: ronda, f: focus.toggle });
 
   const pull = useAction(api.pull);
+  const shelve = useAction(api.shelve);
   const [landed, setLanded] = useState<number>();
   const arrived = landed !== undefined && all.some(x => x.issue === landed);
   useEffect(() => {
@@ -55,13 +58,13 @@ export function PortasPage() {
   const sub = isLoading ? 'Carregando…'
     : q.trim() ? <><b>{found + stored ? `${plural(found + stored, 'tarefa encontrada', 'tarefas encontradas')}.` : 'Nenhuma tarefa encontrada.'}</b>{stored > 0 ? ` ${stored} na gaveta.` : view === 'mesa' && ' As outras ficam apagadas.'}</>
     : <><b>{mine.length ? `${plural(mine.length, 'folha', 'folhas')} com você.` : 'Nada espera você agora.'}</b>{' '}
-      {drawer.length ? `${plural(drawer.length, 'parada', 'paradas')} na gaveta.` : all.length > 0 && `${plural(all.length, 'tarefa', 'tarefas')} na mesa.`}</>;
+      {drawer.length ? `${drawer.some(x => x.byYou) ? plural(drawer.length, 'guardada', 'guardadas') : plural(drawer.length, 'parada', 'paradas')} na gaveta.` : all.length > 0 && `${plural(all.length, 'tarefa', 'tarefas')} na mesa.`}</>;
 
   return (
     <Shell crumbs={['Mesa']} tools={<FocusPill />} find={<><Busca q={q} onChange={setQ} /><Alternador view={view} onChange={show} /></>} bare
       hero={<Hero tour="mesa-hero" title="Mesa" sub={sub} />}>
-      <ErrorNote error={pull.error} />
-      <Quadro q={q} landed={landed} onPull={n => { if (!pull.isPending) pull.mutate([n], { onSuccess: () => setLanded(n) }); }}>
+      <ErrorNote error={pull.error ?? shelve.error} />
+      <Quadro q={q} landed={landed} onShelve={n => { if (!shelve.isPending) shelve.mutate([n]); }} onPull={n => { if (!pull.isPending) pull.mutate([n], { onSuccess: () => setLanded(n) }); }}>
         {view === 'lista' ? <Pastas q={q} landed={landed} /> : undefined}
       </Quadro>
     </Shell>

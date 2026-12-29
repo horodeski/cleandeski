@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { State } from '@cleandeski/shared';
 import { fakeOverview, fakeState, renderAt } from './render';
 
-const api = vi.hoisted(() => ({ overview: vi.fn(), state: vi.fn(), pull: vi.fn(), retry: vi.fn() }));
+const api = vi.hoisted(() => ({ overview: vi.fn(), state: vi.fn(), pull: vi.fn(), shelve: vi.fn(), retry: vi.fn() }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
+import { NovaPage } from '../src/features/folha/NovaPage';
 import { PortasPage } from '../src/features/portas/PortasPage';
 import { matcher } from '../src/features/portas/matcher';
 import { stopped } from '../src/features/portas/Gaveta';
@@ -63,6 +64,16 @@ describe('a Lista em pastas', () => {
     mesa();
     expect(await screen.findByTestId('pasta-1')).toBeInTheDocument();
     expect(screen.queryByTestId('porta-1')).not.toBeInTheDocument();
+  });
+
+  it.each([['/?vista=lista', '.pastas', '.lanes', 'Voltar à lista'], ['/', '.lanes', '.pastas', 'Voltar à mesa']])('a folha aberta de %s mantém a mesma vista atrás', async (path, behind, other, back) => {
+    const first = mesa(path);
+    await waitFor(() => expect(first.container.querySelector(behind)).toBeInTheDocument());
+    first.unmount();
+    const { container } = renderAt('/nova', '/nova', <NovaPage />);
+    expect(await screen.findByRole('button', { name: back })).toBeInTheDocument();
+    expect(container.querySelector(`.folha-bg ${behind}`)).toBeInTheDocument();
+    expect(container.querySelector(`.folha-bg ${other}`)).not.toBeInTheDocument();
   });
 
   it('abre e fecha pela abinha e pela frente, e todas de uma vez', async () => {
@@ -122,6 +133,35 @@ describe('a gaveta', () => {
       act(() => { vi.advanceTimersByTime(600); });
       expect(screen.queryByRole('link', { name: 'Melhorar o campo de hora' })).not.toBeInTheDocument();
     } finally { vi.useRealTimers(); }
+  });
+
+  it('arrastar a folha até a gaveta guarda na hora; a que está com um agente não sai do lugar', async () => {
+    mesa();
+    const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn() };
+    const away = await sheet('PUT de anexos');
+    expect(fireEvent.dragStart(away, { dataTransfer })).toBe(false);
+    fireEvent.dragStart(screen.getByRole('link', { name: 'Testes E2E com Playwright' }), { dataTransfer });
+    const target = await screen.findByTestId('solte');
+    fireEvent.dragOver(target, { dataTransfer });
+    api.state.mockResolvedValue(fakeState({ shelved: { 23: new Date().toISOString() } }));
+    fireEvent.drop(target, { dataTransfer });
+    await waitFor(() => expect(api.shelve).toHaveBeenCalledExactlyOnceWith(23));
+    await userEvent.click(await screen.findByRole('button', { name: /1 tarefa guardada/ }));
+    expect(within(screen.getByRole('region', { name: 'Na gaveta' })).getByText('guardada por você')).toBeInTheDocument();
+    expect(screen.queryByTestId('solte')).not.toBeInTheDocument();
+  });
+
+  it('soltar fora da gaveta não guarda, e o botão da folha faz o mesmo sem arrastar', async () => {
+    mesa();
+    const link = await screen.findByRole('link', { name: 'Testes E2E com Playwright' });
+    fireEvent.dragStart(link, { dataTransfer: { setData: vi.fn() } });
+    await screen.findByTestId('solte');
+    fireEvent.dragEnd(link);
+    await waitFor(() => expect(screen.queryByTestId('solte')).not.toBeInTheDocument());
+    expect(api.shelve).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar a #23 na gaveta' }));
+    expect(api.shelve).toHaveBeenCalledExactlyOnceWith(23);
+    expect(screen.queryByRole('button', { name: 'Guardar a #22 na gaveta' })).not.toBeInTheDocument();
   });
 
   it('diz há quanto tempo parou', () => {

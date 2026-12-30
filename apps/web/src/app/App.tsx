@@ -7,7 +7,10 @@ import { IssuePage } from '../features/issue/IssuePage';
 import { NovaPage } from '../features/folha/NovaPage';
 import { RefinarPage } from '../features/folha/RefinarPage';
 import { TimePage } from '../features/time/TimePage';
-import { DiarioPage } from '../features/diario/DiarioPage';
+import { DadosPage } from '../features/dados/DadosPage';
+import { DocsPage } from '../features/docs/DocsPage';
+import { PreferenciasPage } from '../features/preferencias/PreferenciasPage';
+import { TarefasPage } from '../features/tarefas/TarefasPage';
 import { ConectarPage } from '../features/conectar/ConectarPage';
 import { PadroesPage } from '../features/padroes/PadroesPage';
 import { TourProvider } from '../features/tour/TourProvider';
@@ -22,17 +25,20 @@ export function AppRoutes() {
       <Route path="/padroes" element={<PadroesPage />} />
       <Route path="/nova" element={<NovaPage />} />
       <Route path="/refinar/:n" element={<RefinarPage />} />
-      {/* Endereços de telas que mudaram. A antiga ordem de prioridade virou a Lista da Mesa. */}
-      <Route path="/backlog/:n?" element={<Navigate to="/?vista=lista" replace />} />
+      {/* Endereços de telas que mudaram. A antiga ordem de prioridade virou o quadro do backlog. */}
+      <Route path="/backlog/:n?" element={<Navigate to="/?quadro=aberto" replace />} />
       <Route path="/refinar" element={<Navigate to="/" replace />} />
-      <Route path="/priorizar" element={<Navigate to="/?vista=lista" replace />} />
+      <Route path="/priorizar" element={<Navigate to="/?quadro=aberto" replace />} />
       <Route path="/planos" element={<ListaPage door={2} />} />
       <Route path="/construcao" element={<ListaPage door={3} />} />
       <Route path="/previas" element={<Navigate to="/construcao" replace />} />
       <Route path="/issue/:n" element={<IssuePage />} />
       <Route path="/time" element={<TimePage />} />
-      <Route path="/documentacao" element={<DiarioPage />} />
-      <Route path="/diario" element={<Navigate to="/documentacao" replace />} />
+      <Route path="/tarefas" element={<TarefasPage />} />
+      <Route path="/documentacao" element={<DocsPage />} />
+      <Route path="/dados" element={<DadosPage />} />
+      <Route path="/diario" element={<Navigate to="/dados" replace />} />
+      <Route path="/preferencias" element={<PreferenciasPage />} />
     </Routes>
   );
 }

@@ -10,7 +10,7 @@ const FIELDS: Array<{ id: keyof Standards; hint: string; example: string }> = [
   { id: 'design', hint: 'Cores, componentes, espaçamento e o tom dos textos.', example: 'Ex.: usar os componentes de src/ui. Nada de cor solta no CSS. Textos curtos, em português.' },
   { id: 'code', hint: 'Nomes, idioma, bibliotecas e o que você prefere.', example: 'Ex.: nomes em inglês, funções pequenas, sem any. Datas com date-fns.' },
   { id: 'tests', hint: 'O que testar e com o quê.', example: 'Ex.: Vitest. Todo caso de uso novo tem teste, e bug corrigido também.' },
-  { id: 'avoid', hint: 'O que você não quer ver num PR.', example: 'Ex.: não instalar bibliotecas novas nem mudar arquivos fora da issue.' },
+  { id: 'avoid', hint: 'O que você não quer ver num PR.', example: 'Ex.: não instalar bibliotecas novas nem mudar arquivos fora da tarefa.' },
 ];
 const EMPTY: Standards = { architecture: '', design: '', code: '', tests: '', avoid: '' };
 
@@ -19,7 +19,7 @@ export function PadroesPage() {
   const { data: s } = useAppState();
   return (
     <Shell crumbs={['Configurações', 'Padrões']} hero={
-      <Hero title="Padrões do projeto" sub="Escreva uma vez, do seu jeito. O PO, o Tech Lead, o Dev e o QA seguem em toda issue." right={s && <Chip>{s.settings.repo}</Chip>} />
+      <Hero title="Padrões do projeto" sub="Escreva uma vez, do seu jeito. O PO, o Tech Lead, o Dev e o QA seguem em toda tarefa." right={s && <Chip>{s.settings.repo}</Chip>} />
     }>
       <div className="col">
         {s && <Form settings={s.settings} />}

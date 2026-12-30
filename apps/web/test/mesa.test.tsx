@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { State } from '@cleandeski/shared';
-import { fakeOverview, fakeState, renderAt } from './render';
+import { fakeOverview, fakeState as emptyState, renderAt } from './render';
 
-const api = vi.hoisted(() => ({ overview: vi.fn(), state: vi.fn(), pull: vi.fn(), shelve: vi.fn(), retry: vi.fn() }));
+const api = vi.hoisted(() => ({ overview: vi.fn(), state: vi.fn(), pull: vi.fn(), shelve: vi.fn(), retry: vi.fn(), takeToRefine: vi.fn(), setWeek: vi.fn() }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
 import { NovaPage } from '../src/features/folha/NovaPage';
@@ -12,6 +12,12 @@ import { PortasPage } from '../src/features/portas/PortasPage';
 import { matcher } from '../src/features/portas/matcher';
 import { stopped } from '../src/features/portas/Gaveta';
 
+/** A #23 já foi refinada: é uma folha na Mesa, e não um cartão do backlog. */
+function fakeState(patch: Partial<State> = {}): State {
+  const s = emptyState(patch);
+  return { ...s, proposals: { ...s.proposals, 23: { ...s.proposals[40]!, issue: 23, status: 'accepted', questions: [] } } };
+}
+const lista = () => localStorage.setItem('cleandeski.vista', '"lista"');
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000 - 1000).toISOString();
 const mesa = (path = '/') => renderAt(path, '/', <PortasPage />);
 const sheet = async (name: string) => (await screen.findByRole('link', { name })).closest('article')!;
@@ -46,7 +52,8 @@ describe('a busca', () => {
   });
 
   it('na Lista, some com as outras linhas e avisa na pasta vazia', async () => {
-    mesa('/?vista=lista');
+    lista();
+    mesa();
     const p1 = within(await screen.findByTestId('pasta-1'));
     await userEvent.type(screen.getByRole('textbox'), 'playwright');
     expect(p1.getAllByRole('link')).toHaveLength(1);
@@ -66,8 +73,9 @@ describe('a Lista em pastas', () => {
     expect(screen.queryByTestId('porta-1')).not.toBeInTheDocument();
   });
 
-  it.each([['/?vista=lista', '.pastas', '.lanes', 'Voltar à lista'], ['/', '.lanes', '.pastas', 'Voltar à mesa']])('a folha aberta de %s mantém a mesma vista atrás', async (path, behind, other, back) => {
-    const first = mesa(path);
+  it.each([['lista', '.pastas', '.lanes', 'Voltar à lista'], ['mesa', '.lanes', '.pastas', 'Voltar à mesa']])('a folha aberta da %s mantém a mesma vista atrás', async (view, behind, other, back) => {
+    if (view === 'lista') lista();
+    const first = mesa();
     await waitFor(() => expect(first.container.querySelector(behind)).toBeInTheDocument());
     first.unmount();
     const { container } = renderAt('/nova', '/nova', <NovaPage />);
@@ -77,7 +85,8 @@ describe('a Lista em pastas', () => {
   });
 
   it('abre e fecha pela abinha e pela frente, e todas de uma vez', async () => {
-    mesa('/?vista=lista');
+    lista();
+    mesa();
     const pasta = await screen.findByTestId('pasta-1');
     const [tab, front] = within(pasta).getAllByRole('button') as [HTMLElement, HTMLElement];
     const content = pasta.querySelector('.pasta-m')!;
@@ -110,7 +119,7 @@ describe('a gaveta', () => {
     const front = await screen.findByRole('button', { name: /1 tarefa espera você há dias/ });
     expect(screen.queryByRole('link', { name: 'Melhorar o campo de hora' })).not.toBeInTheDocument();
     expect(await sheet('PUT de anexos')).toHaveClass('away');
-    expect(screen.getByText(/1 parada na gaveta\./)).toBeInTheDocument();
+    expect(screen.getByText(/1 na gaveta\./)).toBeInTheDocument();
     await userEvent.click(front);
     const tray = within(screen.getByRole('region', { name: 'Na gaveta' }));
     expect(tray.getByRole('article')).toHaveTextContent('Refinarparada há 3 dias#40 · Melhorar o campo de horaPO1 pergunta para você');
@@ -253,5 +262,95 @@ describe('a gaveta', () => {
 
   it('diz há quanto tempo parou', () => {
     expect([1, 2, 7, 20, 65].map(stopped)).toEqual(['parada há 1 dia', 'parada há 2 dias', 'parada há 1 semana', 'parada há 2 semanas', 'parada há 2 meses']);
+  });
+});
+
+describe('o quadro do backlog', () => {
+  const tasks = () => {
+    const s = fakeState();
+    s.issues.push({ ...s.issues[1]!, number: 51, title: 'Erro ao salvar', labels: ['bug'], body: 'Some o texto. Ver tela.png', notes: ['Só no celular'] }, { ...s.issues[1]!, number: 50, title: 'Tema por projeto', labels: ['ideia'] });
+    return s;
+  };
+  const strip = () => screen.findByRole('button', { name: /^Backlog/ });
+  const board = () => within(screen.getByRole('region', { name: 'Quadro do backlog' }));
+  beforeEach(() => api.state.mockResolvedValue(tasks()));
+
+  it('fechado, é uma faixa com a quantidade; aberto, separa por tipo e volta a fechar', async () => {
+    mesa();
+    expect(await strip()).toHaveTextContent('Backlog2');
+    expect(await strip()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: /Erro ao salvar/ })).not.toBeInTheDocument();
+    await userEvent.click(await strip());
+    expect(within(board().getByRole('region', { name: 'Bugs' })).getByRole('link', { name: /Erro ao salvar/ })).toBeInTheDocument();
+    expect(within(board().getByRole('region', { name: 'Ideias' })).getByRole('link', { name: /Tema por projeto/ })).toBeInTheDocument();
+    await userEvent.click(board().getByRole('button', { name: 'Ver tudo' }));
+    expect(board().getByRole('button', { name: 'Ver menos' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(await strip());
+    expect(await strip()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('a alça muda a altura do quadro, com o mouse e com o teclado, e ela fica guardada', async () => {
+    const first = mesa('/?quadro=aberto');
+    await strip();
+    const grip = board().getByRole('separator', { name: 'Altura do quadro' });
+    const box = () => screen.getByRole('region', { name: 'Quadro do backlog' });
+    expect(box()).toHaveStyle({ height: '330px' });
+    grip.setPointerCapture = vi.fn(); // no jsdom não há um ponteiro de verdade para capturar
+    fireEvent.pointerDown(grip, { clientY: 400 });
+    fireEvent.pointerMove(grip, { clientY: 500 });
+    expect(box()).toHaveStyle({ height: '430px' });
+    fireEvent.pointerMove(grip, { clientY: 0 });
+    expect(box()).toHaveStyle({ height: '200px' });
+    fireEvent.pointerMove(grip, { clientY: 500 });
+    fireEvent.pointerUp(grip);
+    fireEvent.pointerMove(grip, { clientY: 600 });
+    expect(box()).toHaveStyle({ height: '430px' });
+    grip.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(grip).toHaveAttribute('aria-valuenow', '470');
+    first.unmount();
+    mesa('/?quadro=aberto');
+    await strip();
+    expect(box()).toHaveStyle({ height: '470px' });
+    await userEvent.dblClick(board().getByRole('separator'));
+    expect(box()).toHaveStyle({ height: '330px' });
+  });
+
+  it('a busca do quadro filtra os cartões', async () => {
+    mesa('/?quadro=aberto');
+    await strip();
+    await userEvent.type(board().getByRole('textbox', { name: 'Buscar no backlog' }), 'tema');
+    expect(board().getAllByRole('link')).toHaveLength(1);
+    expect(board().getByText('1 encontrada')).toBeInTheDocument();
+  });
+
+  it('o cartão abre a tarefa, e só o botão leva para o Refinar', async () => {
+    mesa('/?quadro=aberto');
+    await strip();
+    await userEvent.click(board().getByRole('link', { name: /Erro ao salvar/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Erro ao salvar' }));
+    expect(dialog.getByText('Só no celular')).toBeInTheDocument();
+    expect(api.takeToRefine).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: /Levar para o Refinar/ }));
+    expect(api.takeToRefine).toHaveBeenCalledExactlyOnceWith([51]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('Esc fecha a tarefa; se levar falha, ela continua aberta com o erro', async () => {
+    api.takeToRefine.mockRejectedValue(new Error('A Mesa está cheia.'));
+    mesa('/?tarefa=50');
+    await userEvent.click(await screen.findByRole('button', { name: /Levar para o Refinar/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A Mesa está cheia.');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a que já está clara também pode ir direto para o Plano', async () => {
+    const s = tasks();
+    s.issues.at(-1)!.body = 'Pronto quando: troca a cor';
+    api.state.mockResolvedValue(s);
+    mesa('/?tarefa=50');
+    await userEvent.click(await screen.findByRole('button', { name: 'Direto para o Plano' }));
+    expect(api.setWeek).toHaveBeenCalledExactlyOnceWith([40, 50]);
   });
 });

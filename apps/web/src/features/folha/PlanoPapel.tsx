@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { isResolved, type Issue, type Plan, type PlanEdits, type Proposal, type State } from '@cleandeski/shared';
 import { Icon } from '../../ui/icons';
 import { Rich } from '../../ui/kit';
@@ -62,13 +63,15 @@ interface Props {
   onEdit?: (e: PlanEdits) => void;
   onAnswer?: (qid: string, a: string) => void;
   locked?: boolean;
+  /** A decisão que o Tech Lead propôs junto com o plano, em docs/. */
+  adr?: string;
   /** O pedido de ajuste, em cima das perguntas. */
   form?: ReactNode;
   tour?: string;
 }
 
 /** A folha do Tech Lead: as perguntas no canhoto, os passos e como saber que funcionou. */
-export function PlanoPapel({ issue, plan, proposal, foot, v = asWritten(issue, plan, proposal), onEdit, onAnswer, locked = true, form, tour }: Props) {
+export function PlanoPapel({ issue, plan, proposal, foot, v = asWritten(issue, plan, proposal), onEdit, onAnswer, locked = true, adr, form, tour }: Props) {
   const n = issue.number;
   const open = plan.questions.filter(q => !isResolved(q, plan)).length;
   const [lead, rest] = splitLead(plan.summary);
@@ -104,6 +107,7 @@ export function PlanoPapel({ issue, plan, proposal, foot, v = asWritten(issue, p
           <p><Rich>{st.detail}</Rich></p>
         </details>
       ))}</Parte>
+      {adr && plan.decision && <Parte title="Decisão proposta"><div className="rule"><i /><span>{plan.decision.title}. <Link to={`/documentacao?p=${encodeURIComponent(adr)}`}>Ler e decidir na Documentação</Link></span></div></Parte>}
       {proposal && <Parte title="Como vamos saber que funcionou">
         {tests && <div className="rule"><i /><span>{tests}</span></div>}
         {list('criteria', 'Critério', 'critério', 6)}

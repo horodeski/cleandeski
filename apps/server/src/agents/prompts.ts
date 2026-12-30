@@ -17,7 +17,8 @@ Não escreva código. Prefira 3 a 5 passos.
 Ela lê o resumo, os títulos dos passos e as perguntas: escreva-os em linguagem simples, sem nomes de função ou arquivo. O detalhe de cada passo é para o Dev: ali vai a parte técnica.
 O Dev não conversou com você: em cada detalhe, diga quais arquivos mudar, o que muda, qual padrão do projeto seguir e o que testar. Em files, liste os arquivos do passo. Os passos, juntos, precisam cumprir todos os critérios de aceite, as regras e os cenários. Em outOfScope, diga o que este plano não faz.
 As decisões dela já estão tomadas: siga-as e não pergunte de novo.
-Faça perguntas só sobre escolhas que mudam o resultado e que o refinamento não respondeu. Uma frase curta por pergunta, em why o que a resposta muda, e opções de até 10 palavras que digam o efeito para quem usa. Se uma resposta anterior dela não bate com o código, pergunte sobre isso primeiro.`,
+Faça perguntas só sobre escolhas que mudam o resultado e que o refinamento não respondeu. Uma frase curta por pergunta, em why o que a resposta muda, e opções de até 10 palavras que digam o efeito para quem usa. Se uma resposta anterior dela não bate com o código, pergunte sobre isso primeiro.
+Se receber a documentação do projeto, siga as decisões aceitas e as regras. Em docs, liste as páginas que o plano segue; em change, só se a issue muda o que a página diz. Em decision, só uma escolha técnica nova que os próximos planos devem seguir; na maioria das issues, não há nenhuma. Ela aceita ou recusa essa decisão à parte.`,
   dv: `${BASE}
 Você é o Dev. Você trabalha numa pasta só desta issue, com as dependências já instaladas. Não edite nada fora dela.
 Se já houver mudanças na pasta, são de uma tentativa anterior: continue a partir delas.
@@ -39,7 +40,8 @@ export function standardsText(s?: Standards): string {
     filled.map(k => `${STANDARD_LABEL[k]}:\n${s![k]}`).join('\n\n');
 }
 
-const issueText = (i: Issue) => `#${i.number} · ${i.title}\n\n${i.body || '(sem descrição)'}\n\nLabels: ${i.labels.join(', ') || 'nenhuma'}`;
+const issueText = (i: Issue) => `#${i.number} · ${i.title}\n\n${i.body || '(sem descrição)'}\n\nLabels: ${i.labels.join(', ') || 'nenhuma'}` +
+  (i.notes?.length ? `\n\nNotas dela na issue:\n${i.notes.map(x => `- ${x}`).join('\n')}` : '');
 
 const answered = (p?: Pick<Plan, 'questions' | 'answers'>) =>
   (p?.questions ?? []).filter(q => p!.answers[q.id]).map(q => ({ question: q.text, answer: p!.answers[q.id]! }));
@@ -75,7 +77,13 @@ const unanswered = (p?: Proposal) => {
 
 const planText = (plan: Pick<Plan, 'summary' | 'steps'>) => `${plan.summary}\n${plan.steps.map((s, k) => `${k + 1}. ${s.title}: ${s.detail}`).join('\n')}`;
 
+const PAGE_RULES = 'Devolva a página inteira em text, em Markdown, com o mesmo cabeçalho e as mesmas seções. Mude só o que for preciso. Uma regra por bloco de citação (>).';
+
 export const PROMPT = {
+  adjustPage: (path: string, text: string, feedback: string, about: string) =>
+    `Ajuste a página docs/${path}, que você propôs.\n\nO que ela pediu: ${feedback}\n\n${PAGE_RULES}\n\nA página:\n${text}\n\nA issue de onde ela veio:\n${about}`,
+  reviewPage: (path: string, text: string, issue: number, change: string | undefined, about: string) =>
+    `A página docs/${path} pode estar desatualizada: a #${issue} mudou ${change ?? 'algo que ela diz'}. Confira no código e corrija a página.\n\n${PAGE_RULES}\n\nA página:\n${text}\n\nA issue:\n${about}`,
   refine: (i: Issue, s: Settings) => `Aprofunde esta issue.\n\n${issueText(i)}\n\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.`,
   plan: (i: Issue, p?: Proposal, plan?: Plan) =>
     `Planeje esta issue.\n\n${brief(i, p, plan)}${unanswered(p)}` +

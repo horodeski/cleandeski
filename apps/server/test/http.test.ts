@@ -72,3 +72,16 @@ describe('GitHub', () => {
     expect(list[0]!.labels).toEqual(['bug']);
   });
 });
+
+describe('documentação', () => {
+  it('salva dentro de docs/, e recusa um caminho que sai da pasta', async () => {
+    const { company, bus, git } = await setup();
+    const app = buildApp(company, bus);
+    const save = (path: string, text = '# Oi') => app.inject({ method: 'POST', url: '/api/docs/save', payload: { path, text } });
+    for (const p of ['../fora.md', '/etc/x.md', 'adr/../../x.md', '.git/x.md', 'x.sh', 'a\\b.md']) expect((await save(p)).statusCode).toBe(400);
+    expect((await save('README.md', '  ')).statusCode).toBe(400);
+    expect((await save('README.md')).json()).toEqual({ committed: true });
+    expect(git.files[0]!.text).toBe('# Oi\n');
+    expect((await app.inject({ url: '/api/docs' })).json()).toMatchObject({ branch: 'main', pages: [{ path: 'README.md' }] });
+  });
+});

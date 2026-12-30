@@ -43,7 +43,7 @@ export function TimePage() {
         </div>
         <Panel title="Regras do time" icon="gear">
           <Well>
-            <KV k="Vagas na fila" v={<input type="number" min={1} max={10} aria-label="Vagas na fila" value={s.settings.capacity} onChange={e => save.mutate([{ capacity: Number(e.target.value) }])} style={{ width: 70 }} />} />
+            <KV k="Tarefas ao mesmo tempo" v={<input type="number" min={1} max={10} aria-label="Tarefas ao mesmo tempo" value={s.settings.capacity} onChange={e => save.mutate([{ capacity: Number(e.target.value) }])} style={{ width: 70 }} />} />
             <KV k="Padrões do projeto" v={<Link to="/padroes">{Object.values(s.settings.standards ?? {}).some(Boolean) ? 'ver e editar' : 'escrever'}</Link>} />
             <KV k="PRs" v={<span className="pill pill-n">sempre em rascunho</span>} />
             <KV k="Push e rede" v={<span className="pill pill-n">nunca sem você</span>} />

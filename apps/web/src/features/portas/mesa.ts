@@ -1,6 +1,6 @@
-import { idleDays, inDrawer, isResolved, measuredSize, type Door, type RoleId, type RunState } from '@cleandeski/shared';
+import { idleDays, inBacklog, inDrawer, isResolved, measuredSize, type Door, type Issue, type RoleId, type RunState } from '@cleandeski/shared';
 import { useAppState, useOverview } from '../../api/hooks';
-import { SIZE_NAME, goesToPO, plural } from '../../lib/format';
+import { SIZE_NAME, plural } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
 import { runLabel } from './now';
 
@@ -13,7 +13,7 @@ export interface Sheet {
   why?: string;
   role: RoleId;
   to: string;
-  /** mine: espera a pessoa. error: parou. away: um agente está com ela. todo: ainda não começou. */
+  /** mine: espera a pessoa. error: parou. away: um agente está com ela. todo: refinada, falta mandar para o Plano. */
   kind: 'mine' | 'error' | 'away' | 'todo';
   action: string;
   size?: string;
@@ -38,13 +38,13 @@ const href = (door: number, n: number) => (door === 1 ? `/refinar/${n}` : `/issu
 /** Esta folha espera uma decisão da pessoa. */
 export const isYours = (x: Sheet) => x.kind === 'mine' || x.kind === 'error';
 
-/** As três etapas, com as folhas de cada uma, e o que está na gaveta. */
-export function useMesa(): { lanes: Lane[]; drawer: Parked[] } {
+/** As três etapas, com as folhas de cada uma, o que está na gaveta e o que ainda não começou, da mais nova para a mais antiga. */
+export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[] } {
   const { data: o } = useOverview();
   const { data: s } = useAppState();
   const now = useNow();
   // Sem o estado, não dá para saber o que está na gaveta: as folhas não podem aparecer e sumir.
-  if (!o || !s) return { lanes: [], drawer: [] };
+  if (!o || !s) return { lanes: [], drawer: [], backlog: [] };
 
   const base = (n: number) => {
     const size = measuredSize(s.proposals[n]) ?? s.backlog.sizes[n];
@@ -65,18 +65,17 @@ export function useMesa(): { lanes: Lane[]; drawer: Parked[] } {
     // Primeiro o que parou, depois o que espera a pessoa, e por fim o que anda sozinho.
     return { n: d.n, ...LANES[d.n]!, all: [...runs.filter(isYours), ...d.items.map(i => waiting(d, i)), ...runs.filter(x => !isYours(x))] };
   });
-  // O que ainda não começou mora na coluna do PO.
+  // A refinada que ficou guardada espera na coluna do PO. O que ainda não começou fica no quadro do backlog.
   const placed = new Set(lanes.flatMap(l => l.all.map(x => x.issue)));
   const todo = s.backlog.order.flatMap((n): Sheet[] => {
-    const issue = s.issues.find(i => i.number === n);
-    if (!issue || placed.has(n) || s.plans[n] || s.runs[n]?.phase === 'done') return [];
-    const note = s.proposals[n]?.status === 'accepted' ? 'refinada' : goesToPO(issue, s) ? 'ainda não refinada' : 'já está clara';
-    return [{ ...base(n), note, role: 'po', kind: 'todo', action: 'Refinar', to: `/refinar/${n}` }];
+    if (!s.issues.some(i => i.number === n) || placed.has(n) || s.plans[n] || s.proposals[n]?.status !== 'accepted' || s.runs[n]?.phase === 'done') return [];
+    return [{ ...base(n), note: 'refinada', role: 'po', kind: 'todo', action: 'Mandar para o Plano', to: `/refinar/${n}` }];
   });
   lanes.find(l => l.n === 1)?.all.push(...todo);
+  const backlog = s.issues.filter(i => !placed.has(i.number) && inBacklog(s, i.number)).sort((a, b) => b.number - a.number);
 
   // O que ninguém mexe há dias sai da Mesa. A gaveta começa pelo que a pessoa guardou, e depois pelo que parou há menos tempo.
   const parked = (x: Sheet) => x.kind !== 'away' && inDrawer(s, x.issue, now);
   const drawer = lanes.flatMap(lane => lane.all.filter(parked).map(sheet => ({ lane, sheet, days: idleDays(s, sheet.issue, now), byYou: Boolean(s.shelved[sheet.issue]) }))).sort((a, b) => Number(b.byYou) - Number(a.byYou) || a.days - b.days);
-  return { lanes: lanes.map(l => ({ ...l, all: l.all.filter(x => !parked(x)) })), drawer };
+  return { lanes: lanes.map(l => ({ ...l, all: l.all.filter(x => !parked(x)) })), drawer, backlog };
 }

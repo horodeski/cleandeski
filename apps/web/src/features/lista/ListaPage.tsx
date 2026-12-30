@@ -47,11 +47,11 @@ function buildGroups(s: State): Group[] {
 }
 
 const DOORS = {
-  2: { label: 'Planos', groups: planGroups, waiting: (n: number) => `${plural(n, 'plano espera', 'planos esperam')} você`, none: 'Nenhum plano espera você', sub: 'O Tech Lead planeja as issues da fila. O Dev só começa depois do seu ok.', empty: 'Nenhum plano ainda. Ele começa quando você aceita o refinamento, ou quando a issue já entra clara na fila.', to: '/', go: 'Ver a Mesa' },
-  3: { label: 'Construção', groups: buildGroups, waiting: (n: number) => `${plural(n, 'issue precisa', 'issues precisam')} de você`, none: 'O Dev e o QA trabalham sozinhos', sub: 'O Dev constrói e o QA revisa. O PR só abre com o seu ok.', empty: 'Nada em construção. O Dev começa quando você aprova um plano.', to: '/planos', go: 'Ver os planos' },
+  2: { label: 'Planos', groups: planGroups, waiting: (n: number) => `${plural(n, 'plano espera', 'planos esperam')} você`, none: 'Nenhum plano espera você', sub: 'O Tech Lead planeja as tarefas da Mesa. O Dev só começa depois do seu ok.', empty: 'Nenhum plano ainda. Ele começa quando você aceita o refinamento, ou quando você manda uma tarefa clara direto para o Plano.', to: '/', go: 'Ver a Mesa' },
+  3: { label: 'Construção', groups: buildGroups, waiting: (n: number) => `${plural(n, 'tarefa precisa', 'tarefas precisam')} de você`, none: 'O Dev e o QA trabalham sozinhos', sub: 'O Dev constrói e o QA revisa. O PR só abre com o seu ok.', empty: 'Nada em construção. O Dev começa quando você aprova um plano.', to: '/planos', go: 'Ver os planos' },
 };
 
-/** Portas 2 e 3: a lista vem primeiro, e clicar numa issue abre o detalhe dela. */
+/** Portas 2 e 3: a lista vem primeiro, e clicar numa tarefa abre o detalhe dela. */
 export function ListaPage({ door }: { door: 2 | 3 }) {
   const { data: s } = useAppState();
   const nav = useNavigate();
@@ -59,7 +59,7 @@ export function ListaPage({ door }: { door: 2 | 3 }) {
   const groups = s ? d.groups(s) : [];
   const shown = groups.filter(g => g.rows.length);
   const waiting = groups[0]?.rows.length ?? 0;
-  const title = (n: number) => s?.issues.find(i => i.number === n)?.title ?? 'issue fechada';
+  const title = (n: number) => s?.issues.find(i => i.number === n)?.title ?? 'tarefa fechada';
 
   return (
     <Shell crumbs={['Mesa', stageCrumb(door)]} tabs={<DoorTabs active={door} />} hero={

@@ -1,4 +1,4 @@
-import type { BuildDraft, Issue, PlanDraft, ProposalDraft, ReviewDraft } from '@cleandeski/shared';
+import type { BuildDraft, Issue, PageDraft, PlanDraft, ProposalDraft, ReviewDraft } from '@cleandeski/shared';
 import { PO_WRITING } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner, Spent } from './runner';
 
@@ -29,6 +29,7 @@ export class MockRunner implements AgentRunner {
     const c = req.context;
     const issue = c.issue as Issue | undefined;
     const t = issue?.title ?? 'a issue';
+    if (typeof c.page === 'string') return { text: `${c.page.trimEnd()}\n\n> Revisto agora, no modo de exemplo.\n` } satisfies PageDraft;
     switch (req.role) {
       case 'po': return {
         title: t.replace(/^melhorar\s+/i, '').replace(/^./, s => s.toUpperCase()),
@@ -53,6 +54,7 @@ export class MockRunner implements AgentRunner {
         questions: [{ id: 't1', text: 'Criar um componente novo ou estender o que existe?', why: 'Estender é mais rápido; um novo mexe em menos telas.', options: ['Estender', 'Criar novo'], recommended: 0 }],
         outOfScope: ['Mudar o visual do resto da tela'],
         filesRead: 12,
+        ...(/recorrência|offline|sync/i.test(t) && { decision: { title: 'Calcular no cliente', context: `A issue pede: ${t.toLowerCase()}.`, decision: 'Fazer a conta no navegador e guardar só o resultado.', consequences: ['Nenhuma rota nova no backend'], alternatives: ['Calcular no servidor: mais lento para quem usa'] } }),
       } satisfies PlanDraft;
       case 'dv': return { summary: `Implementei os passos do plano da #${issue?.number}.`, filesChanged: ['frontend/src/features/x.tsx', 'backend/src/modules/x.ts'], testsRun: 'npm test · 23 passaram' } satisfies BuildDraft;
       case 'qa': return { summary: 'Os testes passam. Duas sugestões pequenas.', suggestions: [{ text: 'Extrair a lógica repetida para um hook', why: 'Deixa o componente mais curto e fácil de testar.', severity: 'baixa' }, { text: 'Validar a entrada também no servidor', why: 'Hoje só o navegador confere; o servidor aceita qualquer coisa.', severity: 'media' }] } satisfies ReviewDraft;

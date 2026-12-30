@@ -3,30 +3,30 @@ import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useOverview } from '../api/hooks';
 import { Icon } from '../ui/icons';
-import { Avatar, Button, Kbd, Pill } from '../ui/kit';
+import { Avatar, Button, Pill } from '../ui/kit';
 import { Popover } from '../ui/Popover';
 import { useFocus } from '../lib/focus';
 import { useHotkeys } from '../lib/useHotkeys';
 import { useAvisos, type Aviso } from '../lib/avisos';
 import { UsageMenu } from '../features/consumo/UsageMenu';
-import { useTheme } from '../lib/theme';
 import { useTour } from '../features/tour/TourProvider';
 
 const RAIL = [
   { to: '/', label: 'Mesa', end: true },
+  { to: '/tarefas', label: 'Tarefas' },
   { to: '/documentacao', label: 'Documentação' },
+  { to: '/dados', label: 'Dados' },
 ];
 const CONFIG = [
   { to: '/conectar', label: 'Projeto' },
   { to: '/padroes', label: 'Padrões' },
   { to: '/time', label: 'Time' },
+  { to: '/preferencias', label: 'Preferências' },
 ];
 
 /** A barra lateral: só o nome de cada tela, sempre à vista. */
 export function Rail() {
   const { data } = useOverview();
-  const tour = useTour();
-  const { theme, toggle } = useTheme();
   const item = (r: { to: string; label: string; end?: boolean }) => (
     <NavLink key={r.to} to={r.to} end={r.end} className={({ isActive }) => (isActive ? 'active' : '')}>{r.label}</NavLink>
   );
@@ -37,14 +37,18 @@ export function Rail() {
       {RAIL.map(item)}
       <span className="rail-h sec">Configurações</span>
       {CONFIG.map(item)}
-      <button type="button" onClick={toggle}>{theme === 'dark' ? 'Modo claro' : 'Modo escuro'}</button>
-      <button type="button" data-tour="tour-button" onClick={tour.startForPage}>Tour desta tela<span aria-hidden="true"><Kbd>?</Kbd></span></button>
       {data && <span className="me">
         <span className="st"><i className="dot" style={{ background: data.agents === 'claude' ? 'var(--g)' : 'var(--a)' }} />{data.agents === 'claude' ? 'Claude conectado' : 'Modo de exemplo'}</span>
         <span className="faint" title={data.repo}>{data.repo}</span>
       </span>}
     </nav>
   );
+}
+
+/** O tour da tela em que a pessoa está. */
+export function TourButton() {
+  const tour = useTour();
+  return <Button className="icon-btn" aria-label="Tour desta tela" title="Tour desta tela · Atalho: ?" data-tour="tour-button" onClick={tour.startForPage}>?</Button>;
 }
 
 /** Para onde cada porta leva. Planos e Construção abrem a lista; o detalhe fica a um clique dela. */
@@ -117,6 +121,8 @@ interface ShellProps {
   hero?: ReactNode;
   tabs?: ReactNode;
   tools?: ReactNode;
+  /** No lugar de "Nova tarefa", numa tela que cria outra coisa. */
+  action?: ReactNode;
   /** Fica junto de "Nova tarefa", como a busca da Mesa. */
   find?: ReactNode;
   /** A tela desenha a própria base, como a Mesa. */
@@ -124,7 +130,7 @@ interface ShellProps {
   children: ReactNode;
 }
 
-export function Shell({ crumbs, hero, tabs, tools, find, bare, children }: ShellProps) {
+export function Shell({ crumbs, hero, tabs, tools, find, action, bare, children }: ShellProps) {
   const nav = useNavigate();
   // Sem tarefa não há fluxo: criar uma fica à mão em toda tela.
   const newTask = () => nav('/nova');
@@ -142,8 +148,9 @@ export function Shell({ crumbs, hero, tabs, tools, find, bare, children }: Shell
             {tools}
             <UsageMenu />
             <Bell />
+            <TourButton />
             {find}
-            <Button className="new" icon="plus" data-tour="nova-tarefa" title="Atalho: N" onClick={newTask}>Nova tarefa</Button>
+            {action ?? <Button className="new" icon="plus" data-tour="nova-tarefa" title="Atalho: N" onClick={newTask}>Nova tarefa</Button>}
           </div>
         </header>
         {tabs && <div className="tabs">{tabs}</div>}

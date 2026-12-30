@@ -19,7 +19,7 @@ export function NovaTarefa({ onClose, onCreated }: { onClose: () => void; onCrea
         <textarea id="nd" data-unsaved={Boolean(body.trim())} value={body} onChange={e => setBody(e.target.value)} />
         <ErrorNote error={create.error} />
         <div className="actions">
-          <span className="grow" role="status">{isShallow(body) ? 'Vai para a coluna do PO. Ele detalha quando você mandar refinar.' : 'Já está bem descrita: na fila, vai direto para o Tech Lead.'}</span>
+          <span className="grow" role="status">{isShallow(body) ? 'Entra no backlog. O PO detalha quando você levar para o Refinar.' : 'Entra no backlog. Como já está bem descrita, dá para ir direto para o Plano.'}</span>
           <Button disabled={create.isPending} onClick={onClose}>Cancelar</Button>
           <Button primary type="submit" disabled={!ready}>{create.isPending ? 'Criando…' : 'Criar no GitHub'}</Button>
         </div>

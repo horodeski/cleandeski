@@ -25,13 +25,13 @@ export function ConectarPage() {
             ['Última leitura', rel(o?.syncedAt)],
           ]} />
           <KVs rows={[
-            ['Issues abertas', <Chip key="i">{issues.length}</Chip>],
+            ['Tarefas abertas', <Chip key="i">{issues.length}</Chip>],
             ['Rasas', <span key="s" style={{ display: 'inline-flex', gap: 6 }}><Chip>{shallow}</Chip><Pill tone="a" dot={false}>pouca descrição</Pill></span>],
             ['Com critério de aceite', <Chip key="c">{issues.length - shallow}</Chip>],
           ]} />
           <div className="actions">
             <span className="grow">Nada muda no repositório sem o seu ok. PRs sempre em rascunho.</span>
-            <Button icon="refresh" onClick={() => sync.mutate([])} disabled={sync.isPending}>{o?.syncedAt ? 'Ler de novo' : 'Ler as issues'}</Button>
+            <Button icon="refresh" onClick={() => sync.mutate([])} disabled={sync.isPending}>{o?.syncedAt ? 'Ler de novo' : 'Ler as tarefas'}</Button>
             <Button primary icon="list" disabled={!issues.length} onClick={() => nav('/')}>Ver na Mesa</Button>
           </div>
         </Panel>

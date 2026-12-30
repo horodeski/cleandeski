@@ -8,11 +8,14 @@ export interface GitHub {
   readonly canWrite: boolean;
 }
 
-type RawIssue = { number: number; title: string; body: string | null; labels: Array<{ name?: string } | string>; state: string; html_url: string; created_at: string; pull_request?: unknown };
+type RawIssue = { number: number; title: string; body: string | null; labels: Array<{ name?: string } | string>; state: string; html_url: string; created_at: string; updated_at?: string; pull_request?: unknown; user?: { login: string } | null; comments?: number };
+type RawComment = { body: string | null; author_association?: string };
 
 const toIssue = (i: RawIssue): Issue => ({
   number: i.number, title: i.title, body: i.body ?? '', state: 'open', url: i.html_url, createdAt: i.created_at,
   labels: i.labels.map(l => (typeof l === 'string' ? l : l.name ?? '')).filter(Boolean),
+  ...(i.updated_at && { updatedAt: i.updated_at }),
+  ...(i.user && { author: i.user.login }),
 });
 
 export class RestGitHub implements GitHub {
@@ -45,11 +48,17 @@ export class RestGitHub implements GitHub {
       const raw = await this.call<RawIssue[]>(`/issues?state=open&per_page=100&page=${page}`);
       for (const i of raw) {
         if (i.pull_request) continue;
-        out.push(toIssue(i));
+        out.push({ ...toIssue(i), notes: i.comments ? await this.notes(i.number) : [] });
       }
       if (raw.length < 100) break;
     }
     return out;
+  }
+
+  /** Os comentários da tarefa. Num repositório público qualquer pessoa comenta: só valem os de quem cuida dele. */
+  private async notes(n: number) {
+    const raw = await this.call<RawComment[]>(`/issues/${n}/comments?per_page=100`);
+    return raw.filter(c => ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(c.author_association ?? '')).map(c => c.body?.trim() ?? '').filter(Boolean);
   }
 
   async createIssue(p: { title: string; body: string }) {

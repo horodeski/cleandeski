@@ -1,12 +1,13 @@
 import Fastify, { type FastifyReply } from 'fastify';
 import cors from '@fastify/cors';
 import { z } from 'zod';
-import { PlanEdits, ProposalEdits, ReviewComment, Settings } from '@cleandeski/shared';
+import { PlanEdits, ProposalEdits, ReviewComment, Settings, isDocPath } from '@cleandeski/shared';
 import { Company, Conflict, NotFound } from '../services/company';
 import { buildOverview } from '../services/overview';
 import type { EventBus } from '../events';
 
 const N = z.object({ n: z.coerce.number().int() });
+const Path = z.object({ path: z.string().refine(isDocPath, 'O caminho precisa ser um arquivo .md dentro de docs/.') });
 const Answer = z.object({ qid: z.string(), answer: z.string().min(1) });
 
 export function buildApp(company: Company, bus: EventBus) {
@@ -55,6 +56,16 @@ export function buildApp(company: Company, bus: EventBus) {
 
   app.post('/api/tasks/:n/shelve', async (req, reply) => { company.shelve(N.parse(req.params).n); return ok(reply); });
   app.post('/api/tasks/:n/pull', async (req, reply) => { company.pullBack(N.parse(req.params).n); return ok(reply); });
+
+  app.post('/api/tasks/refine', async (req, reply) => { company.takeToRefine(z.object({ issues: z.array(z.number().int()).min(1) }).parse(req.body).issues); return ok(reply, { ok: true }, 202); });
+
+  // documentação
+  app.get('/api/docs', async () => company.docs());
+  app.post('/api/docs/save', async req => { const b = Path.extend({ text: z.string().trim().min(1, 'A página está vazia.').max(200_000).transform(t => `${t}\n`), rev: z.string().optional() }).parse(req.body); return company.saveDoc(b.path, b.text, b.rev); });
+  app.post('/api/docs/decide', async req => { const b = Path.extend({ choice: z.enum(['accept', 'reject']) }).parse(req.body); return company.decideDoc(b.path, b.choice); });
+  app.post('/api/docs/adjust', async (req, reply) => { const b = Path.extend({ feedback: z.string().trim().min(3, 'Escreva o que precisa mudar.').max(4000) }).parse(req.body); await company.adjustDoc(b.path, b.feedback); return ok(reply, { ok: true }, 202); });
+  app.post('/api/docs/review', async (req, reply) => { await company.reviewDoc(Path.parse(req.body).path); return ok(reply, { ok: true }, 202); });
+  app.post('/api/docs/create', async (req, reply) => { await company.createDocs(z.object({ items: z.array(z.string()) }).parse(req.body).items); return ok(reply, { ok: true }, 201); });
 
   // porta 1: refinar
   app.post('/api/week', async (req, reply) => { company.setWeek(z.object({ issues: z.array(z.number().int()) }).parse(req.body).issues); return ok(reply, { ok: true }, 202); });

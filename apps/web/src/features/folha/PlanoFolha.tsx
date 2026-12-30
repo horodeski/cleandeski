@@ -67,6 +67,7 @@ export function PlanoFolha({ issue, plan, s, passing, onApproved }: { issue: Iss
     >
       <ErrorNote error={answer.error ?? approve.error ?? changes.error} />
       <PlanoPapel tour="issue-plano" issue={issue} plan={plan} proposal={proposal} foot={foot} v={v} locked={!mine || approve.isPending}
+        adr={Object.values(s.docs ?? {}).find(d => d.issue === n && d.kind === 'new' && d.status === 'pending')?.path}
         onEdit={mine ? edit : undefined} onAnswer={(q, a) => answer.mutate([n, q, a])}
         form={fb !== null && mine && <form className="stub ajuste" onSubmit={e => { e.preventDefault(); if (fb.trim().length >= 3) changes.mutate([n, fb.trim(), clean(edits, now)], { onSuccess: () => { drafts.delete(draftKey(plan)); setFb(null); } }); }}>
           <h3><label htmlFor="fb">O que mudar no plano</label></h3>

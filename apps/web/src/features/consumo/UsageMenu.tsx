@@ -17,7 +17,7 @@ export function UsageMenu() {
   const week = usageSince(s.usage, 'week');
   const tasks = byIssue(period === 'day' ? today : week);
   const first = s.usage[0];
-  const title = (n: number) => s.issues.find(i => i.number === n)?.title ?? 'issue fechada';
+  const title = (n: number) => s.issues.find(i => i.number === n)?.title ?? 'tarefa fechada';
 
   return (
     <Popover label="Consumo de todas as tarefas" className="btn usage-btn" tour="consumo" trigger={<><span className="faint">Hoje, no total</span><span className="mono">{first ? money(costOf(today)) : '—'}</span></>}>

@@ -1,17 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BuildDraft, PlanDraft, ProposalDraft, ReviewDraft, inDrawer, isResolved,
-  type Decision, type FollowUp, type Issue, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
+  BuildDraft, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, STARTERS, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, statusOf,
+  type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
 } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner } from '../agents/runner';
-import { PROMPT, SYSTEM, standardsText } from '../agents/prompts';
+import { PROMPT, SYSTEM, brief, standardsText } from '../agents/prompts';
 import type { GitHub } from '../github/github';
 import type { Git, Worktree } from '../git/git';
 import type { StateStore } from '../store/stateStore';
 import type { EventBus } from '../events';
+import { adrText, buildDocs, docsText } from './docs';
 
 const now = () => new Date().toISOString();
 const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+const RESTARTED = 'O cleandeski foi reiniciado no meio do trabalho.';
 
 export class NotFound extends Error {}
 export class Conflict extends Error {}
@@ -62,13 +65,14 @@ export class Company {
   /** Ao iniciar, nenhum agente está rodando: o que ficou pela metade vira erro, em vez de esperar para sempre. */
   recover() {
     this.startClocks();
+    this.store.update(st => { for (const d of Object.values(st.docs)) if (d.status === 'writing') { d.status = 'error'; d.error = RESTARTED; } });
     const s = this.state;
     const stuck = new Set([
       ...Object.values(s.runs).filter(r => r.status === 'working').map(r => r.issue),
       ...Object.values(s.proposals).filter(p => p.status === 'refining').map(p => p.issue),
       ...Object.values(s.plans).filter(p => p.status === 'planning').map(p => p.issue),
     ]);
-    for (const n of stuck) this.fail(n, s.runs[n]?.status === 'error' ? s.runs[n]!.note : 'O cleandeski foi reiniciado no meio do trabalho.');
+    for (const n of stuck) this.fail(n, s.runs[n]?.status === 'error' ? s.runs[n]!.note : RESTARTED);
   }
 
   /** Um estado salvo antes de existir a gaveta: vale a última mexida que ficou registrada. Sem nenhuma, conta a partir de agora. */
@@ -84,7 +88,7 @@ export class Company {
   /** Repete o passo que parou com erro. */
   retry(n: number) {
     const run = this.state.runs[n];
-    if (run?.status !== 'error') throw new Conflict('Esta issue não parou com erro.');
+    if (run?.status !== 'error') throw new Conflict('Esta tarefa não parou com erro.');
     if (run.phase === 'refine') this.refine(n);
     else if (run.phase === 'plan') this.plan(n, this.state.plans[n]?.feedback);
     else if (run.phase === 'build' || run.phase === 'review') this.build(n, this.adjustments(n));
@@ -98,7 +102,7 @@ export class Company {
       const desk = await this.git.openWorktree(branch);
       const isNew = this.state.runs[n]?.worktree !== desk.dir;
       this.setRun(n, { branch, worktree: desk.dir });
-      if (isNew && desk.cloneDirty) this.setRun(n, {}, { role: this.state.runs[n]!.role, text: 'O seu clone tem mudanças sem commit. Elas não entram nesta issue' });
+      if (isNew && desk.cloneDirty) this.setRun(n, {}, { role: this.state.runs[n]!.role, text: 'O seu clone tem mudanças sem commit. Elas não entram nesta tarefa' });
       await fn(desk);
     };
     const turn = (this.desks.get(n) ?? Promise.resolve()).then(work, work);
@@ -114,7 +118,7 @@ export class Company {
 
   private issue(n: number): Issue {
     const i = this.state.issues.find(x => x.number === n);
-    if (!i) throw new NotFound(`Issue #${n} não está no backlog.`);
+    if (!i) throw new NotFound(`A tarefa #${n} não está aberta no GitHub.`);
     return i;
   }
 
@@ -135,8 +139,10 @@ export class Company {
   private model(role: RoleId) { return this.state.settings.roles[role]?.model ?? 'big'; }
   private enabled(role: RoleId) { return this.state.settings.roles[role]?.enabled !== false; }
   /** Todo trabalho de agente passa por aqui: o que ele gastou fica guardado na issue. */
-  private ask<T>(issue: number, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
-    const system = req.system + standardsText(this.state.settings.standards);
+  private async ask<T>(issue: number, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
+    // Sem docs/, ou se o git não responder, o agente trabalha só com o código.
+    const docs = await this.git.readDocs().then(docsText, () => '');
+    const system = req.system + standardsText(this.state.settings.standards) + docs;
     return this.agents.run({ ...req, system, onUsage: spent => {
       if (!spent.costUsd && !spent.inputTokens && !spent.outputTokens) return; // caiu antes de chamar o modelo
       this.store.update(s => { s.usage.push({ ...spent, id: randomUUID(), at: now(), issue, role: req.role }); });
@@ -154,7 +160,7 @@ export class Company {
       // A que chegou agora, ou que a pessoa editou no GitHub, conta como mexida.
       for (const i of issues) {
         const old = s.issues.find(x => x.number === i.number);
-        if (!s.touched[i.number] || (old && (old.title !== i.title || old.body !== i.body))) { s.touched[i.number] = now(); delete s.shelved[i.number]; }
+        if (!s.touched[i.number] || (old && (old.title !== i.title || old.body !== i.body || (old.notes && old.notes.join('\n') !== i.notes?.join('\n'))))) { s.touched[i.number] = now(); delete s.shelved[i.number]; }
       }
       s.issues = issues;
       const open = new Set(issues.map(i => i.number));
@@ -172,9 +178,9 @@ export class Company {
     return this.state.settings;
   }
 
-  /** Tarefa nova, escrita pela pessoa. Basta o título: entra no fim do backlog, e só vai para o PO se for para a fila. */
+  /** Tarefa nova, escrita pela pessoa. Basta o título: entra no backlog, e só vai para o PO quando a pessoa levar. */
   async createTask(title: string, body = '') {
-    if (!this.github.canWrite) throw new Conflict('Para criar issues, ponha um GITHUB_TOKEN no .env.');
+    if (!this.github.canWrite) throw new Conflict('Para criar tarefas, ponha um GITHUB_TOKEN no .env.');
     const created = await this.github.createIssue({ title, body });
     this.addToBacklog(created);
     this.decide({ issue: created.number, door: null, title: 'Nova tarefa', choice: `criou a #${created.number}`, outcome: 'accepted' });
@@ -188,6 +194,7 @@ export class Company {
     const run = this.state.runs[n];
     if (run?.status === 'working') throw new Conflict('Um agente está com esta tarefa. Guarde quando ele terminar.');
     if (run?.phase === 'done') throw new Conflict('Esta tarefa já tem PR.');
+    if (inBacklog(this.state, n)) throw new Conflict('Esta tarefa ainda está no backlog.');
     if (inDrawer(this.state, n)) throw new Conflict('Esta tarefa já está na gaveta.');
     this.decide({ issue: n, door: null, title: 'Gaveta', choice: 'guardou na gaveta', outcome: 'accepted' });
     this.store.update(s => { s.shelved[n] = now(); });
@@ -218,7 +225,7 @@ export class Company {
     if (!source || !q?.options.includes(option)) throw new NotFound('Opção não encontrada.');
     if (source.status !== 'pending') throw new Conflict('Esta pergunta não está esperando você.');
     this.notMoved(source, qid, option);
-    if (!this.github.canWrite) throw new Conflict('Para criar issues, ponha um GITHUB_TOKEN no .env.');
+    if (!this.github.canWrite) throw new Conflict('Para criar tarefas, ponha um GITHUB_TOKEN no .env.');
     // Descrição curta de propósito: a issue nasce rasa, e o PO pode refinar depois.
     const text = option.length > 100 ? `${option.slice(0, 99)}…` : option;
     const created = await this.github.createIssue({ title, body: `Separada da #${from}, a partir de: “${text}”` });
@@ -241,14 +248,27 @@ export class Company {
   }
 
   /* ---------------- porta 1 · refinar (PO) ---------------- */
+  /** Leva tarefas do backlog para a Mesa. A pessoa pediu o Refinar: o PO começa por todas, mesmo pelas que já estão claras. */
+  takeToRefine(issues: number[]) {
+    const ns = [...new Set(issues)], { capacity: cap } = this.state.settings;
+    for (const n of ns) { this.issue(n); if (!inBacklog(this.state, n)) throw new Conflict(`A #${n} já saiu do backlog.`); }
+    const free = Math.max(0, cap - this.state.backlog.week.filter(n => !ns.includes(n)).length);
+    if (ns.length > free) throw new Conflict(`${free ? `Só ${free === 1 ? 'cabe mais 1 tarefa' : `cabem mais ${free} tarefas`} na Mesa` : 'Não cabe mais nenhuma tarefa na Mesa'}, de ${cap} ao mesmo tempo. Termine uma, ou mude o limite em Time.`);
+    this.store.update(s => { s.backlog.week = [...s.backlog.week.filter(n => !ns.includes(n)), ...ns]; });
+    for (const n of ns) {
+      this.decide({ issue: n, door: 1, title: 'Backlog', choice: 'levou para o Refinar', outcome: 'accepted' });
+      if (this.enabled('po')) this.refine(n); else this.plan(n);
+    }
+  }
+
   /** Manda as issues da fila para a Mesa: as rasas vão para o PO, e as que já estão claras, direto para o Tech Lead. */
   setWeek(issues: number[]) {
     const cap = this.state.settings.capacity;
-    if (issues.length > cap) throw new Conflict(`A fila tem ${cap} vagas.`);
+    if (issues.length > cap) throw new Conflict(`O time tem ${cap} vagas.`);
     issues.forEach(n => this.issue(n));
     const fresh = issues.filter(n => !this.state.backlog.week.includes(n));
     this.store.update(s => { s.backlog.week = issues; });
-    this.decide({ issue: null, door: 1, title: 'Fila', choice: issues.map(n => `#${n}`).join(' '), outcome: 'accepted' });
+    this.decide({ issue: null, door: 1, title: 'Mesa', choice: issues.map(n => `#${n}`).join(' '), outcome: 'accepted' });
     for (const n of fresh) this.start(n);
     this.change('week');
   }
@@ -264,7 +284,7 @@ export class Company {
   private refine(n: number) {
     const i = this.issue(n);
     this.store.update(s => { s.proposals[n] = { issue: n, status: 'refining', title: i.title, observation: '', problem: '', criteria: ['…'], files: [], size: 'P', goal: null, questions: [], answers: {}, updatedAt: now() }; });
-    this.setRun(n, { phase: 'refine', status: 'working', role: 'po', note: 'O PO está lendo a issue e o código' });
+    this.setRun(n, { phase: 'refine', status: 'working', role: 'po', note: 'O PO está lendo a tarefa e o código' });
     this.background(n, async () => {
       const draft = await this.ask(n, { role: 'po', mode: 'read', model: this.model('po'), system: SYSTEM.po, prompt: PROMPT.refine(i, this.state.settings), schema: ProposalDraft, context: { issue: i, goals: this.state.settings.goals }, onProgress: this.progress(n, 'po') });
       this.store.update(s => { s.proposals[n] = { ...draft, issue: n, status: 'pending', answers: {}, updatedAt: now() }; });
@@ -274,7 +294,7 @@ export class Company {
 
   answerProposal(n: number, qid: string, answer: string) {
     const p = this.state.proposals[n];
-    if (!p) throw new NotFound('Sem proposta para esta issue.');
+    if (!p) throw new NotFound('Sem proposta para esta tarefa.');
     if (!p.questions.some(q => q.id === qid)) throw new NotFound('Pergunta não encontrada.');
     this.notMoved(p, qid, answer);
     this.store.update(s => { s.proposals[n]!.answers[qid] = answer; });
@@ -320,7 +340,7 @@ export class Company {
   /* ---------------- porta 2 · aprovar o plano (Tech Lead) ---------------- */
   plan(n: number, feedback?: string) {
     const i = this.issue(n);
-    if (!this.enabled('tl')) { this.store.update(s => { s.plans[n] = { issue: n, status: 'approved', summary: 'Sem Tech Lead: o Dev segue a issue.', steps: [{ title: 'Implementar', detail: i.title }], questions: [], filesRead: 0, answers: {}, updatedAt: now() }; }); return this.build(n); }
+    if (!this.enabled('tl')) { this.store.update(s => { s.plans[n] = { issue: n, status: 'approved', summary: 'Sem Tech Lead: o Dev segue a tarefa.', steps: [{ title: 'Implementar', detail: i.title }], questions: [], filesRead: 0, answers: {}, updatedAt: now() }; }); return this.build(n); }
     const { previous, earlier } = carried(this.state.plans[n]);
     this.store.update(s => { s.plans[n] = { issue: n, status: 'planning', previous, earlier, summary: '', steps: [{ title: '…', detail: '' }], questions: [], filesRead: 0, answers: {}, feedback, updatedAt: now() }; });
     this.setRun(n, { phase: 'plan', status: 'working', role: 'tl', note: 'O Tech Lead está lendo o código' });
@@ -328,6 +348,7 @@ export class Company {
     this.background(n, () => this.atDesk(n, async desk => {
       const draft = await this.ask(n, { role: 'tl', mode: 'read', cwd: desk.dir, model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, proposal, redo), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
       this.store.update(s => { s.plans[n] = { ...draft, issue: n, status: 'pending', answers: {}, earlier: withFeedback(earlier, feedback), updatedAt: now() }; });
+      await this.propose(n, draft.decision);
       this.setRun(n, { status: 'waiting', note: 'Plano pronto: espera você na porta 2' });
     }));
   }
@@ -412,7 +433,7 @@ export class Company {
   private build(n: number, adjustments?: string) {
     const i = this.issue(n);
     const plan = this.state.plans[n]!;
-    this.setRun(n, { phase: 'build', status: 'working', role: 'dv', note: 'Abrindo a pasta desta issue' });
+    this.setRun(n, { phase: 'build', status: 'working', role: 'dv', note: 'Abrindo a pasta desta tarefa' });
     this.background(n, () => this.atDesk(n, async desk => {
       this.setRun(n, { note: 'Preparando a pasta e as dependências' });
       await this.git.prepare(desk.dir);
@@ -433,6 +454,136 @@ export class Company {
       s.reviews[n] = { issue: n, summary: r.summary, suggestions: r.suggestions, updatedAt: now(), prUrl: s.reviews[n]?.prUrl };
     });
     this.setRun(n, { phase: 'preview', status: 'waiting', role: 'qa', note: 'Revisão pronta: o PR espera você na porta 3' });
+  }
+
+  /* ---------------- documentação (docs/) ---------------- */
+  async docs(): Promise<Docs> { return buildDocs(this.state, await this.git.readDocs()); }
+
+  /** Uma gravação por página de cada vez: um clique duplo não vira dois commits. */
+  private saving = new Set<string>();
+  private async once<T>(path: string, fn: () => Promise<T>): Promise<T> {
+    if (this.saving.has(path)) throw new Conflict('Esta página já está sendo salva.');
+    this.saving.add(path);
+    try { return await fn(); } finally { this.saving.delete(path); }
+  }
+  private async file(path: string) { return (await this.git.readDocs()).files.find(f => f.path === path); }
+  private dropDoc(path: string) { this.store.update(s => { delete s.docs[path]; }); }
+  private setDoc(path: string, patch: Partial<DocDraft>) {
+    this.store.update(s => { const d = s.docs[path]; if (d) s.docs[path] = { ...d, ...patch, updatedAt: now() }; });
+    this.change('docs');
+  }
+
+  /** O plano trouxe uma decisão nova: ela espera a pessoa, fora do repositório. Refazer o plano troca a proposta anterior. */
+  private async propose(issue: number, decision?: DecisionDraft) {
+    const old = Object.values(this.state.docs).find(d => d.issue === issue && d.kind === 'new' && d.status !== 'rejected');
+    const files = decision && !old ? (await this.git.readDocs().catch(() => ({ files: [] }))).files.map(f => f.path) : [];
+    this.store.update(s => {
+      if (old) delete s.docs[old.path];
+      if (!decision) return;
+      const number = /^adr\/(\d+)/.exec(old?.path ?? '')?.[1] ?? nextAdr([...files, ...Object.keys(s.docs)]);
+      const path = `adr/${number}-${slugOf(decision.title) || 'decisao'}.md`;
+      s.docs[path] = { path, role: 'tl', issue, kind: 'new', status: 'pending', text: adrText(number, decision, issue), updatedAt: now() };
+    });
+  }
+
+  /** A pessoa aceita ou recusa o que um agente escreveu. Só o aceite vira commit. Diz se o plano vai ser refeito. */
+  decideDoc(path: string, choice: 'accept' | 'reject') {
+    return this.once(path, async () => {
+      const draft = this.state.docs[path], file = await this.file(path), accept = choice === 'accept';
+      const open = draft ? draft.status === 'pending' : file && statusOf(path, parsePage(file.text).meta) === 'proposta';
+      if (!open) throw new Conflict('Esta página não está esperando você.');
+      const isDecision = sectionOf(path) === 'Decisões';
+      const text = isDecision ? setMeta(draft?.text ?? file!.text, { status: accept ? 'aceita' : 'recusada' }) : draft?.text ?? file!.text;
+      if (accept || !draft) {
+        if (draft && file?.rev !== draft.rev) throw new Conflict('Esta página mudou no repositório depois que o agente leu. Peça de novo.');
+        await this.git.commitDocs([{ path, text }], `docs: ${file ? 'atualiza' : 'adiciona'} ${path}`);
+        this.dropDoc(path);
+      } else if (draft.kind === 'new') this.setDoc(path, { status: 'rejected', text });
+      else this.dropDoc(path);
+      const issue = draft?.issue ?? null;
+      this.decide({ issue, door: null, title: `docs/${path}`, choice: accept ? 'aceitou' : 'recusou', outcome: accept ? 'accepted' : 'rejected' });
+      const replan = !accept && draft?.role === 'tl' && draft.kind === 'new' && this.state.plans[draft.issue]?.status === 'pending';
+      if (replan) this.requestPlanChanges(draft.issue, `Ela recusou a decisão “${parsePage(text).title}”. Refaça essa parte do plano sem ela.`);
+      this.change('docs');
+      return { replan };
+    });
+  }
+
+  /** O agente reescreve a proposta com o que a pessoa pediu, e ela volta a esperar. */
+  async adjustDoc(path: string, feedback: string) {
+    const file = await this.file(path);
+    let draft = this.state.docs[path];
+    if (!draft && file) {
+      const { meta } = parsePage(file.text), issue = Number(meta.tarefa?.replace('#', ''));
+      if (statusOf(path, meta) !== 'proposta') throw new Conflict('Esta página não está esperando você.');
+      if (!issue) throw new Conflict('Esta página não diz de qual tarefa ela veio. Edite a página, ou aceite e recuse.');
+      draft = { path, role: 'tl', issue, kind: 'review', status: 'pending', text: file.text, rev: file.rev, updatedAt: now() };
+    }
+    if (!draft?.text || (draft.status !== 'pending' && draft.status !== 'error')) throw new Conflict('Esta página não está esperando você.');
+    this.rewrite(draft, PROMPT.adjustPage(path, draft.text, feedback, this.briefOf(draft.issue)));
+    this.decide({ issue: draft.issue, door: null, title: `docs/${path}`, choice: 'pediu ajuste', outcome: 'adjusted', reason: feedback });
+  }
+
+  /** O PO confere uma página que uma tarefa pode ter deixado para trás. A versão nova espera a pessoa. */
+  async reviewDoc(path: string) {
+    const page = (await this.docs()).pages.find(p => p.path === path);
+    const file = await this.file(path), failed = this.state.docs[path];
+    const issue = page?.stale?.issue ?? (failed?.status === 'error' && failed.kind === 'review' ? failed.issue : undefined);
+    if (!file || issue === undefined) throw new Conflict('Esta página não parece desatualizada.');
+    this.rewrite({ path, role: 'po', issue, kind: 'review', status: 'writing', text: '', rev: file.rev, updatedAt: now() },
+      PROMPT.reviewPage(path, file.text, issue, page?.stale?.change, this.briefOf(issue)));
+    this.decide({ issue, door: null, title: `docs/${path}`, choice: 'pediu para o PO revisar', outcome: 'adjusted' });
+  }
+
+  private briefOf(n: number) {
+    const i = this.state.issues.find(x => x.number === n);
+    return i ? brief(i, this.state.proposals[n], this.state.plans[n]) : `#${n} (já fechada)`;
+  }
+
+  private rewrite(draft: DocDraft, prompt: string) {
+    const { path, role, issue } = draft;
+    if (!this.enabled(role)) throw new Conflict(`O ${role === 'po' ? 'PO' : 'Tech Lead'} está desligado. Ligue em Time.`);
+    if (this.state.docs[path]?.status === 'writing') throw new Conflict('Um agente já está com esta página.');
+    this.store.update(s => { s.docs[path] = { ...draft, status: 'writing', error: undefined, updatedAt: now() }; });
+    this.change('docs');
+    this.background(undefined, async () => {
+      try {
+        const before = draft.text || (await this.file(path))?.text || '';
+        const out = await this.ask(issue, { role, mode: 'read', model: this.model(role), system: SYSTEM[role], prompt, schema: PageDraft, context: { page: before } });
+        // O cabeçalho é do cleandeski: se o agente não o devolveu, continua o de antes.
+        let text = parsePage(out.text).head ? out.text : `${parsePage(before).head}\n${out.text.trimStart()}`.trimStart();
+        if (sectionOf(path) === 'Decisões') text = setMeta(text, { status: 'proposta' });
+        this.setDoc(path, { status: 'pending', text: `${text.trimEnd()}\n` });
+      } catch (e) { this.setDoc(path, { status: 'error', error: e instanceof Error ? e.message : String(e) }); }
+    });
+  }
+
+  /** O que a pessoa escreveu. Numa página do repositório vira um commit; numa proposta, espera o aceite. */
+  saveDoc(path: string, text: string, rev?: string) {
+    return this.once(path, async () => {
+      const draft = this.state.docs[path];
+      if (draft?.status === 'writing') throw new Conflict('Um agente está reescrevendo esta página. Espere ele terminar.');
+      if (draft?.text) { this.setDoc(path, { text }); return { committed: false }; }
+      const file = await this.file(path);
+      if (file?.rev !== rev) throw new Conflict(rev ? 'Esta página mudou no repositório enquanto você editava. Copie o que escreveu, cancele e abra de novo.' : 'Já existe uma página com este nome.');
+      await this.git.commitDocs([{ path, text }], `docs: ${file ? 'atualiza' : 'adiciona'} ${path}`);
+      if (draft) this.dropDoc(path); // uma revisão que parou com erro: vale o que a pessoa escreveu
+      this.decide({ issue: null, door: null, title: `docs/${path}`, choice: file ? 'editou' : 'criou', outcome: 'accepted' });
+      this.change('docs');
+      return { committed: true };
+    });
+  }
+
+  /** As primeiras páginas de docs/, num commit só. */
+  createDocs(ids: string[]) {
+    return this.once('', async () => {
+      const have = new Set((await this.git.readDocs()).files.map(f => f.path));
+      const files = STARTERS.filter(x => ids.includes(x.id) && !have.has(x.path));
+      if (!files.length) throw new Conflict('Escolha pelo menos um item.');
+      await this.git.commitDocs(files.map(({ path, text }) => ({ path, text })), 'docs: cria a pasta docs/');
+      this.decide({ issue: null, door: null, title: 'docs/', choice: 'criou a pasta', outcome: 'accepted' });
+      this.change('docs');
+    });
   }
 
   /* ---------------- porta 3 · revisar e abrir o PR (Dev e QA) ---------------- */
@@ -499,8 +650,8 @@ export class Company {
   async openPR(n: number) {
     const r = this.state.reviews[n];
     const run = this.state.runs[n];
-    if (!r || !run?.branch) throw new Conflict('Esta issue ainda não tem revisão.');
-    if (run.phase !== 'preview') throw new Conflict(run.phase === 'done' ? 'Esta issue já tem PR.' : 'O Dev e o QA ainda estão com esta issue.');
+    if (!r || !run?.branch) throw new Conflict('Esta tarefa ainda não tem revisão.');
+    if (run.phase !== 'preview') throw new Conflict(run.phase === 'done' ? 'Esta tarefa já tem PR.' : 'O Dev e o QA ainda estão com esta tarefa.');
     const i = this.issue(n);
     await this.git.push(run.branch);
     const url = await this.github.createDraftPR({ head: run.branch, title: `#${n} ${i.title}`, body: prMarkdown(this.state, n) });

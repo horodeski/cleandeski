@@ -75,7 +75,7 @@ function File({ n, file: f, open, onToggle, comments, canComment }: { n: number;
             </div>
           );
         })}
-        {f.truncated && <Empty>Este arquivo mudou demais para caber aqui. Veja o resto na pasta da issue.</Empty>}
+        {f.truncated && <Empty>Este arquivo mudou demais para caber aqui. Veja o resto na pasta da tarefa.</Empty>}
       </div>}
     </div>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { RoleId } from '@cleandeski/shared';
-import { Rail } from '../../app/Shell';
+import { Rail, TourButton } from '../../app/Shell';
 import { Avatar, Button } from '../../ui/kit';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { zoomIn, zoomOut } from '../../lib/motion';
@@ -81,7 +81,7 @@ export function FolhaShell({ issue, crumb, title, sub, actions, behind = [], bac
             <div className="crumbs"><Link to="/">Mesa</Link><span aria-hidden="true">/</span><span>{crumb}</span></div>
             <div className="hero"><div><h1>{title}</h1><p>{typeof sub === 'function' ? sub(sheets[at]?.id ?? FRENTE, go) : sub}</p></div></div>
           </div>
-          <div className="tools">{!noBack && <Button onClick={close} title="Atalho: Esc">{view === 'lista' ? 'Voltar à lista' : 'Voltar à mesa'}</Button>}{actions}</div>
+          <div className="tools"><TourButton />{!noBack && <Button onClick={close} title="Atalho: Esc">{view === 'lista' ? 'Voltar à lista' : 'Voltar à mesa'}</Button>}{actions}</div>
         </header>
         <div className={`stage ${slid && !moved ? 'slid' : ''}`}>
           {sheets.map((x, i) => {

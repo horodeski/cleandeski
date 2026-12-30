@@ -232,7 +232,7 @@ describe('portas 2 e 3 · do plano ao PR', () => {
     company.decideReviewSuggestion(22, 0, 'accepted');
     company.sendAdjustments(22, 'voltou 2 min atrasado');
     expect(company.state.runs[22]!.phase).toBe('build');
-    await expect(company.openPR(22)).rejects.toThrow(/ainda estão com esta issue/);
+    await expect(company.openPR(22)).rejects.toThrow(/ainda estão com esta tarefa/);
     await company.idle();
     expect(prompt).toContain('voltou 2 min atrasado');
     expect(prompt).toContain('Extrair a lógica repetida');
@@ -513,6 +513,7 @@ describe('a gaveta', () => {
 
   it('entra o que fica 2 dias sem ninguém mexer, e sai ao puxar de volta', async () => {
     const { company, store } = await setup();
+    company.setWeek([33, 22]); await company.idle();
     expect(inDrawer(company.state, 33)).toBe(false); // acabou de chegar
     store.update(s => { s.touched[33] = daysAgo(1); s.touched[22] = daysAgo(DRAWER_DAYS); });
     expect(inDrawer(company.state, 33)).toBe(false);
@@ -524,7 +525,8 @@ describe('a gaveta', () => {
   });
 
   it('a pessoa guarda quando quiser, e a tarefa volta na próxima mexida', async () => {
-    const { company } = await setup();
+    const { company, store } = await setup();
+    company.setWeek([22]); await company.idle();
     company.shelve(22);
     expect(inDrawer(company.state, 22)).toBe(true);
     expect(company.state.decisions[0]).toMatchObject({ issue: 22, door: null, choice: 'guardou na gaveta' });
@@ -533,9 +535,10 @@ describe('a gaveta', () => {
     expect(inDrawer(company.state, 22)).toBe(true); // ler as issues de novo não tira dali
     company.pullBack(22);
     expect(inDrawer(company.state, 22)).toBe(false);
-    company.shelve(40);
-    company.setWeek([40]);
-    expect(inDrawer(company.state, 40)).toBe(false);
+    store.update(s => { s.touched[40] = daysAgo(9); });
+    expect(inDrawer(company.state, 40)).toBe(false); // o backlog não vai para a gaveta
+    expect(() => company.shelve(40)).toThrow(/ainda está no backlog/);
+    company.takeToRefine([40]);
     expect(() => company.shelve(40)).toThrow(/Um agente está/);
     await company.idle();
     expect(inDrawer(company.state, 40)).toBe(false);
@@ -557,6 +560,7 @@ describe('a gaveta', () => {
 
   it('ler as issues de novo não mexe em nada, só na que mudou no GitHub', async () => {
     const { company, store, github } = await setup();
+    company.setWeek([33, 22]); await company.idle();
     store.update(s => { s.touched[33] = daysAgo(5); s.touched[22] = daysAgo(5); });
     await github.updateIssue(22, { title: 'Outro título' });
     await company.sync();
@@ -571,5 +575,31 @@ describe('a gaveta', () => {
     company.recover();
     expect(idleDays(company.state, 33)).toBe(3);
     expect(idleDays(company.state, 22)).toBe(0);
+  });
+});
+
+describe('levar do backlog para o Refinar', () => {
+  it('o PO começa por todas, também pelas que já estão claras', async () => {
+    const { company } = await setup();
+    company.takeToRefine([33, 22]);
+    expect(company.state.runs[22]).toMatchObject({ phase: 'refine', status: 'working', role: 'po' });
+    expect(company.state.backlog.week).toEqual([33, 22]);
+    expect(company.state.decisions[0]).toMatchObject({ issue: 22, door: 1, choice: 'levou para o Refinar' });
+    await company.idle();
+    expect(company.state.proposals[22]!.status).toBe('pending');
+    expect(() => company.takeToRefine([22])).toThrow(/já saiu do backlog/);
+  });
+
+  it('se não cabem todas, nenhuma vai', async () => {
+    const { company } = await setup();
+    expect(() => company.takeToRefine([33, 22, 40, 26, 32])).toThrow(/Só cabem mais 4 tarefas/);
+    expect(company.state.backlog.week).toEqual([]);
+  });
+
+  it('com o PO desligado, vai para o Tech Lead', async () => {
+    const { company } = await setup();
+    company.updateSettings({ roles: { ...company.state.settings.roles, po: { enabled: false, model: 'big' } } });
+    company.takeToRefine([22]); await company.idle();
+    expect(company.state.plans[22]!.status).toBe('pending');
   });
 });

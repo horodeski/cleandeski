@@ -40,7 +40,7 @@ export function IssuePage() {
   return (
     <Shell crumbs={['Mesa', stageCrumb(stage)]} tabs={<DoorTabs active={stage} />} hero={<Hero title={`#${n} ${issue?.title ?? ''}`} />}>
       <div className="col">
-        <Panel title={issue ? 'Ainda não começou' : `#${n}`}><Empty>{issue ? <>Nenhum agente trabalhou nesta issue ainda. Mande a tarefa pela <Link to={`/refinar/${n}`}>folha do PO</Link>.</> : 'Issue não encontrada.'}</Empty></Panel>
+        <Panel title={issue ? 'Ainda não começou' : `#${n}`}><Empty>{issue ? <>Nenhum agente trabalhou nesta tarefa ainda. Leve para o Refinar pelo <Link to={`/?tarefa=${n}`}>backlog</Link>.</> : 'Tarefa não encontrada.'}</Empty></Panel>
       </div>
     </Shell>
   );

@@ -1,4 +1,4 @@
-import type { Changes, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
+import type { Changes, Docs, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -31,7 +31,18 @@ export const api = {
   acceptProposal: (n: number, edits: ProposalEdits = {}) => call('POST', `/proposals/${n}/accept`, edits),
   returnToBacklog: (n: number, reason?: string) => call('POST', `/proposals/${n}/return`, { reason }),
 
+  /** Leva tarefas do backlog para a Mesa: o PO começa na hora. */
+  takeToRefine: (issues: number[]) => call('POST', '/tasks/refine', { issues }),
+  /** As tarefas na Mesa. As que já estão claras vão direto para o Tech Lead. */
   setWeek: (issues: number[]) => call('POST', '/week', { issues }),
+
+  docs: () => call<Docs>('GET', '/docs'),
+  /** Sem `rev`, é uma página nova. */
+  saveDoc: (path: string, text: string, rev?: string) => call<{ committed: boolean }>('POST', '/docs/save', { path, text, rev }),
+  decideDoc: (path: string, choice: 'accept' | 'reject') => call<{ replan: boolean }>('POST', '/docs/decide', { path, choice }),
+  adjustDoc: (path: string, feedback: string) => call('POST', '/docs/adjust', { path, feedback }),
+  reviewDoc: (path: string) => call('POST', '/docs/review', { path }),
+  createDocs: (items: string[]) => call('POST', '/docs/create', { items }),
 
   answerPlan: (n: number, qid: string, answer: string) => call('POST', `/plans/${n}/answer`, { qid, answer }),
   approvePlan: (n: number, edits: PlanEdits = {}) => call('POST', `/plans/${n}/approve`, edits),

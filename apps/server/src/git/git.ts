@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Changes } from '@cleandeski/shared';
@@ -15,7 +17,16 @@ export interface Worktree {
   cloneDirty: boolean;
 }
 
+/** Uma página da pasta docs/, como está no último commit da branch principal. */
+export interface DocFile { path: string; text: string; /** Muda quando o texto muda. */ rev: string; at: string; author: string }
+export interface DocFolder { branch: string; files: DocFile[] }
+export const revOf = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12);
+
 export interface Git {
+  /** As páginas de docs/ na branch principal. */
+  readDocs(): Promise<DocFolder>;
+  /** Grava páginas em docs/ com um commit na branch principal, só no computador. Não faz push nem troca de branch. */
+  commitDocs(files: Array<{ path: string; text: string }>, message: string): Promise<void>;
   /** Abre a pasta da branch, ou cria a partir do último commit do clone. Não mexe no que está aberto no clone. */
   openWorktree(branch: string): Promise<Worktree>;
   /** Deixa a pasta pronta para rodar os testes: dependências e .env. Não faz nada se já estiver pronta. */
@@ -114,6 +125,68 @@ export class LocalGit implements Git {
     return { files, uncommitted: Boolean(pending) };
   }
   async push(branch: string) { await this.git(this.clone, 'push', '-u', 'origin', branch); }
+
+  private ref = (name: string) => this.git(this.clone, 'rev-parse', '--verify', '--quiet', `${name}^{commit}`).catch(() => '');
+
+  /** A branch principal e o commit de onde docs/ é lida. O clone pode estar em outra branch. */
+  private async mainBranch() {
+    const remote = await this.git(this.clone, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').catch(() => '');
+    let branch = remote.replace(/^origin\//, '');
+    for (const b of ['main', 'master']) if (!branch && (await this.ref(`refs/heads/${b}`) || await this.ref(`refs/remotes/origin/${b}`))) branch = b;
+    branch ||= await this.git(this.clone, 'symbolic-ref', '--short', 'HEAD');
+    const [local, origin, open] = await Promise.all([this.ref(`refs/heads/${branch}`), this.ref(`refs/remotes/origin/${branch}`), this.find(branch)]);
+    // A cópia local ficou para trás e não está aberta em nenhuma pasta: vale o que já veio do GitHub.
+    const behind = origin && !open && (!local || await this.git(this.clone, 'merge-base', '--is-ancestor', local, origin).then(() => true, () => false));
+    return { branch, local, tip: behind ? origin : local || origin, open };
+  }
+
+  private docs?: DocFolder & { tip: string };
+  async readDocs(): Promise<DocFolder> {
+    const { branch, tip } = await this.mainBranch();
+    if (this.docs?.tip === tip) return this.docs;
+    const raw = async (...args: string[]) => (await run('git', ['-c', 'core.quotePath=false', ...args], { cwd: this.clone, maxBuffer: 50_000_000 })).stdout;
+    const paths = (await raw('ls-tree', '-r', '--name-only', '-z', '--full-tree', tip, '--', 'docs/')).split('\0').filter(p => /\.md$/i.test(p));
+    const [log, me] = await Promise.all([
+      paths.length ? raw('log', '--format=%x00%aI%x09%ae%x09%an', '--name-only', tip, '--', ':/docs') : '',
+      this.git(this.clone, 'config', 'user.email').catch(() => ''),
+    ]);
+    const last = new Map<string, { at: string; author: string }>();
+    for (const entry of log.split('\0').slice(1)) {
+      const [info = '', ...files] = entry.split('\n').filter(Boolean);
+      const [at = '', email, name = ''] = info.split('\t');
+      for (const f of files) if (!last.has(f)) last.set(f, { at, author: me && email === me ? 'Você' : name });
+    }
+    const files = await Promise.all(paths.map(async p => {
+      const text = await raw('show', `${tip}:${p}`);
+      return { path: p.slice('docs/'.length), text, rev: revOf(text), ...(last.get(p) ?? { at: '', author: '' }) };
+    }));
+    this.docs = { tip, branch, files };
+    return this.docs;
+  }
+
+  commitDocs(files: Array<{ path: string; text: string }>, message: string) {
+    return this.oneAtATime(async () => {
+      const { branch, local, tip, open } = await this.mainBranch();
+      const paths = files.map(f => `docs/${f.path}`);
+      // A branch está aberta numa pasta: o arquivo lá também muda, e o que ela tem sem commit não pode se perder.
+      if (open && await this.git(open, 'status', '--porcelain', '--', ...paths.map(p => `:(top,literal)${p}`))) throw new Error('Esta página tem mudanças sem commit no seu clone. Faça o commit delas e tente de novo.');
+      const tmp = mkdtempSync(join(tmpdir(), 'cleandeski-'));
+      // Um índice à parte: o que está preparado para commit no clone continua como está.
+      const git = async (args: string[], input?: string) => {
+        const job = run('git', args, { cwd: this.clone, env: { ...process.env, GIT_INDEX_FILE: join(tmp, 'index') }, maxBuffer: 20_000_000 });
+        if (input !== undefined) job.child.stdin?.end(input);
+        return (await job).stdout.trim();
+      };
+      try {
+        await git(['read-tree', tip]);
+        for (const [i, f] of files.entries()) await git(['update-index', '--add', '--cacheinfo', `100644,${await git(['hash-object', '-w', '--stdin'], f.text)},${paths[i]}`]);
+        const commit = await git(['commit-tree', await git(['write-tree']), '-p', tip, '-m', message]);
+        // Só anda se ninguém mexeu na branch nesse meio tempo.
+        await git(['update-ref', '-m', message, `refs/heads/${branch}`, commit, local || '0'.repeat(40)]);
+        if (open) await this.git(open, 'checkout', 'HEAD', '--', ...paths.map(p => `:(top,literal)${p}`));
+      } finally { rmSync(tmp, { recursive: true, force: true }); }
+    });
+  }
   closeWorktree(branch: string) {
     return this.oneAtATime(async () => {
       const dir = await this.find(branch);
@@ -130,6 +203,16 @@ export class MemoryGit implements Git {
   pushed: string[] = [];
   closed: string[] = [];
   cloneDirty = false;
+  commits: string[] = [];
+  constructor(public files: DocFile[] = []) {}
+  async readDocs() { return { branch: 'main', files: structuredClone(this.files) }; }
+  async commitDocs(files: Array<{ path: string; text: string }>, message: string) {
+    for (const f of files) {
+      const file = { ...f, rev: revOf(f.text), at: new Date().toISOString(), author: 'Você' };
+      this.files = [...this.files.filter(x => x.path !== f.path), file];
+    }
+    this.commits.push(message);
+  }
   async openWorktree(branch: string) {
     if (!this.branches.includes(branch)) this.branches.push(branch);
     return { dir: `/exemplo/${basename(branch)}`, base: 'abc123', cloneDirty: this.cloneDirty };

@@ -15,6 +15,12 @@ export const Issue = z.object({
   state: z.enum(['open', 'closed']).default('open'),
   url: z.string().default(''),
   createdAt: z.string().default(''),
+  /** A última mudança no GitHub. */
+  updatedAt: z.string().optional(),
+  /** Quem abriu, no GitHub. */
+  author: z.string().optional(),
+  /** Os comentários de quem cuida do repositório: na tela, são as notas. */
+  notes: z.array(z.string()).optional(),
 });
 export type Issue = z.infer<typeof Issue>;
 
@@ -88,6 +94,16 @@ export const Backlog = z.object({
 export type Backlog = z.infer<typeof Backlog>;
 
 /* ---------- Porta 2 · Aprovar o plano (Tech Lead) ---------- */
+/** Uma decisão que o Tech Lead propõe para docs/adr/. Só vai para o repositório quando a pessoa aceita. */
+export const DecisionDraft = z.object({
+  title: z.string().describe('A decisão, em até 8 palavras'),
+  context: z.string().describe('Por que foi preciso decidir, em 1 ou 2 frases'),
+  decision: z.string().describe('O que foi decidido, em 1 a 3 frases'),
+  consequences: z.array(z.string()).max(5).describe('O que muda daqui para a frente'),
+  alternatives: z.array(z.string()).max(3).optional().describe('O que foi pensado e não escolhido, com o motivo'),
+});
+export type DecisionDraft = z.infer<typeof DecisionDraft>;
+
 export const PlanDraft = z.object({
   summary: z.string().describe('O que muda para quem usa, em 1 frase curta e sem nomes de código. Se precisar, mais 1 ou 2 frases com o jeito escolhido'),
   steps: z.array(z.object({
@@ -98,6 +114,11 @@ export const PlanDraft = z.object({
   questions: z.array(Question).max(3),
   outOfScope: z.array(z.string()).max(4).optional().describe('O que fica fora deste plano, em linguagem simples'),
   filesRead: z.number().int().describe('Quantos arquivos foram lidos'),
+  docs: z.array(z.object({
+    path: z.string().describe('O caminho dentro de docs/, como regras/anexos.md'),
+    change: z.string().optional().describe('Só se esta issue muda algo que a página diz: o que muda, em até 8 palavras, para completar a frase "a issue mudou…"'),
+  })).max(8).optional().describe('As páginas de docs/ que este plano segue ou deixa desatualizadas'),
+  decision: DecisionDraft.optional().describe('Só se o plano toma uma decisão técnica nova, que deve valer para os próximos planos e ainda não está em docs/'),
 });
 export type PlanDraft = z.infer<typeof PlanDraft>;
 
@@ -273,6 +294,48 @@ export const Settings = z.object({
 });
 export type Settings = z.infer<typeof Settings>;
 
+/* ---------- Documentação ---------- */
+/** O que o agente devolve quando reescreve uma página. */
+export const PageDraft = z.object({ text: z.string().min(1).describe('A página inteira, em Markdown') });
+export type PageDraft = z.infer<typeof PageDraft>;
+
+/** Uma página que um agente escreveu e que ainda não está no repositório: ela espera a pessoa. */
+export const DocDraft = z.object({
+  path: z.string(),
+  role: RoleId,
+  issue: z.number().int(),
+  /** new: uma página nova. review: uma versão nova de uma página que já existe. */
+  kind: z.enum(['new', 'review']),
+  status: z.enum(['writing', 'pending', 'rejected', 'error']),
+  /** Vazio enquanto o agente ainda não escreveu nada. */
+  text: z.string(),
+  /** A versão da página de onde a revisão partiu. */
+  rev: z.string().optional(),
+  error: z.string().optional(),
+  updatedAt: z.string(),
+});
+export type DocDraft = z.infer<typeof DocDraft>;
+
+export const DocPage = z.object({
+  /** O caminho dentro de docs/. */
+  path: z.string(),
+  text: z.string(),
+  /** A versão do que está no repositório. Vazio: a página ainda não está lá. */
+  rev: z.string().optional(),
+  at: z.string(),
+  /** Quem escreveu, quando a própria página não diz. */
+  author: z.string(),
+  usedBy: z.array(z.number().int()),
+  /** Uma tarefa que ficou pronta depois da página mudou o que ela diz. */
+  stale: z.object({ issue: z.number().int(), change: z.string() }).optional(),
+  draft: DocDraft.omit({ path: true, text: true }).optional(),
+  /** O que está no repositório, quando `text` é a versão nova de um agente. */
+  before: z.string().optional(),
+});
+export type DocPage = z.infer<typeof DocPage>;
+export const Docs = z.object({ branch: z.string(), pages: z.array(DocPage) });
+export type Docs = z.infer<typeof Docs>;
+
 /** 1: a porta 1 era Refinar e a 2, Priorizar. 2: Priorizar vem primeiro. 3: o PO também ordena, e o papel `sm` saiu. 4: priorizar e refinar viraram uma porta só. */
 export const STATE_VERSION = 4;
 
@@ -292,9 +355,18 @@ export const State = z.object({
   touched: z.record(z.string(), z.string()).default({}),
   /** As que a pessoa guardou na gaveta, e quando. Saem daqui na próxima mexida. */
   shelved: z.record(z.string(), z.string()).default({}),
+  /** O que os agentes escreveram para docs/ e espera a pessoa, pelo caminho da página. */
+  docs: z.record(z.string(), DocDraft).default({}),
   syncedAt: z.string().nullable(),
 });
 export type State = z.infer<typeof State>;
+
+/* ---------- O backlog ---------- */
+/** A tarefa chegou do GitHub e ainda não começou, ou a pessoa a devolveu. */
+export const inBacklog = (s: Pick<State, 'proposals' | 'plans' | 'runs'>, n: number) => {
+  const p = s.proposals[n]?.status;
+  return !s.plans[n] && (!p || p === 'discarded') && s.runs[n]?.status !== 'working' && s.runs[n]?.status !== 'error' && s.runs[n]?.phase !== 'done';
+};
 
 /* ---------- A gaveta ---------- */
 /** Quantos dias uma tarefa fica na Mesa sem ninguém mexer. Depois disso, ela vai para a gaveta. */
@@ -306,9 +378,9 @@ export const idleDays = (s: Pick<State, 'touched'>, n: number, now = Date.now())
   return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now - at) / 86_400_000));
 };
 
-/** A tarefa está na gaveta: a pessoa guardou, ou ninguém mexe nela há dias. A que está com um agente, ou já tem PR, nunca está. */
-export const inDrawer = (s: Pick<State, 'touched' | 'shelved' | 'runs'>, n: number, now = Date.now()) =>
-  s.runs[n]?.status !== 'working' && s.runs[n]?.phase !== 'done' && (Boolean(s.shelved[n]) || idleDays(s, n, now) >= DRAWER_DAYS);
+/** A tarefa está na gaveta: a pessoa guardou, ou ninguém mexe nela há dias. A que está com um agente, no backlog, ou já tem PR, nunca está. */
+export const inDrawer = (s: Pick<State, 'touched' | 'shelved' | 'runs' | 'proposals' | 'plans'>, n: number, now = Date.now()) =>
+  !inBacklog(s, n) && s.runs[n]?.status !== 'working' && s.runs[n]?.phase !== 'done' && (Boolean(s.shelved[n]) || idleDays(s, n, now) >= DRAWER_DAYS);
 
 /* ---------- As 3 portas ---------- */
 export const DoorItem = z.object({ issue: z.number().int(), title: z.string(), sub: z.string() });

@@ -95,3 +95,52 @@ describe('LocalGit, com git de verdade', () => {
     await expect(git.openWorktree('cleandeski/1-x')).rejects.toThrow(/aberta no seu clone/);
   });
 });
+
+describe('docs/, com git de verdade', () => {
+  const page = (dir: string, path: string, text: string) => { mkdirSync(join(dir, 'docs/adr'), { recursive: true }); writeFileSync(join(dir, 'docs', path), text); };
+  const add = (text = '# Oi\n') => { page(clone, 'README.md', text); sh(clone, 'add', '.'); sh(clone, 'commit', '-qm', 'docs'); };
+
+  it('sem docs/, não há páginas; a primeira gravação cria a pasta', async () => {
+    expect(await git.readDocs()).toMatchObject({ branch: 'main', files: [] });
+    await git.commitDocs([{ path: 'adr/0001-ação.md', text: '# Um\n' }], 'docs: cria');
+    expect((await git.readDocs()).files).toMatchObject([{ path: 'adr/0001-ação.md', text: '# Um\n', author: 'Você' }]);
+    expect(readFileSync(join(clone, 'docs/adr/0001-ação.md'), 'utf8')).toBe('# Um\n');
+    expect(sh(clone, 'status', '--porcelain')).toBe('');
+    expect(sh(clone, 'log', '-1', '--format=%s')).toBe('docs: cria');
+  });
+
+  it('com a main aberta, não toca no que a pessoa tem preparado nem no que está mexendo', async () => {
+    add();
+    writeFileSync(join(clone, 'a.txt'), 'preparado\n'); sh(clone, 'add', 'a.txt');
+    await git.commitDocs([{ path: 'README.md', text: '# Novo\n' }], 'docs: atualiza README.md');
+    expect(sh(clone, 'show', '--name-only', '--format=', 'HEAD')).toBe('docs/README.md');
+    expect(sh(clone, 'status', '--porcelain')).toBe('M  a.txt');
+    page(clone, 'README.md', '# Meu rascunho\n');
+    await expect(git.commitDocs([{ path: 'README.md', text: '# Outro\n' }], 'x')).rejects.toThrow(/sem commit/);
+    expect(readFileSync(join(clone, 'docs/README.md'), 'utf8')).toBe('# Meu rascunho\n');
+  });
+
+  it('com outra branch aberta, grava na main sem trocar de branch', async () => {
+    add(); sh(clone, 'checkout', '-qb', 'refactor/x');
+    const before = sh(clone, 'rev-parse', 'HEAD');
+    await git.commitDocs([{ path: 'README.md', text: '# Novo\n' }], 'docs');
+    expect(sh(clone, 'branch', '--show-current')).toBe('refactor/x');
+    expect(sh(clone, 'rev-parse', 'HEAD')).toBe(before);
+    expect(sh(clone, 'show', 'main:docs/README.md')).toBe('# Novo');
+    expect(sh(clone, 'status', '--porcelain')).toBe('');
+    expect((await git.readDocs()).files[0]!.text).toBe('# Novo\n');
+  });
+
+  it('lê e continua do que já veio do GitHub, e nunca faz push', async () => {
+    add();
+    const remote = `${clone}-remoto.git`; sh(clone, 'clone', '-q', '--bare', clone, remote); sh(clone, 'remote', 'add', 'origin', remote);
+    const other = `${clone}-outra`; sh(clone, 'clone', '-q', remote, other); sh(other, 'config', 'user.email', 'o@o'); sh(other, 'config', 'user.name', 'Outra');
+    page(other, 'README.md', '# Do GitHub\n'); sh(other, 'commit', '-qam', 'fora'); sh(other, 'push', '-q', 'origin', 'main');
+    sh(clone, 'checkout', '-qb', 'x'); sh(clone, 'fetch', '-q', 'origin');
+    expect((await git.readDocs()).files[0]).toMatchObject({ text: '# Do GitHub\n', author: 'Outra' });
+    const tip = sh(remote, 'rev-parse', 'main');
+    await git.commitDocs([{ path: 'README.md', text: '# Meu\n' }], 'docs');
+    expect(sh(clone, 'rev-parse', 'main~1')).toBe(tip);
+    expect(sh(remote, 'rev-parse', 'main')).toBe(tip);
+  });
+});

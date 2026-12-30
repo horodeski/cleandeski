@@ -7,6 +7,7 @@ import { Icon } from '../../ui/icons';
 import { matcher } from './matcher';
 import { Folha } from './Folha';
 import { Gaveta } from './Gaveta';
+import { LOUSA_FECHADA, Lousa, type LousaState } from './Lousa';
 import { useMesa, type Sheet } from './mesa';
 import { pick, type Hand } from './mao';
 import { useVoo, type Dropped } from './voo';
@@ -21,6 +22,9 @@ interface Props {
   onPull?: (n: number) => Promise<unknown>;
   /** Guarda uma tarefa na gaveta: arrastando a folha até ela, ou pelo botão da folha. Termina quando a tela já tem a resposta. */
   onShelve?: (n: number) => Promise<unknown>;
+  /** O quadro do backlog, por cima da Mesa. */
+  lousa?: LousaState;
+  onLousa?: (s: LousaState) => void;
   /** A vista Lista, no lugar das colunas. */
   children?: ReactNode;
 }
@@ -28,10 +32,10 @@ interface Props {
 /** Até onde a pessoa rolou em cada vista: abrir e fechar uma folha não perde o lugar. */
 const rolled = { mesa: 0, lista: 0 };
 
-/** A base de corte com uma coluna por etapa, e a gaveta embaixo dela. */
-export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Props) {
+/** A base de corte com uma coluna por etapa, o backlog em cima e a gaveta embaixo dela. */
+export function Quadro({ still, q = '', landed, onPull, onShelve, lousa = LOUSA_FECHADA, onLousa, children }: Props) {
   const { data: o } = useOverview();
-  const { lanes, drawer } = useMesa();
+  const { lanes, drawer, backlog } = useMesa();
   const [open, setOpen] = useState(false);
   const hit = matcher(q), searching = q.trim() !== '';
   const mark = (x: Sheet) => (x.issue === landed || (searching && hit(x)) ? 'found' : searching ? 'dim' : undefined);
@@ -42,7 +46,9 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
   useVoo(root, drawer, open, landing, still);
   // Esvaziou: fecha, para não abrir sozinha quando outra tarefa entrar.
   useEffect(() => { if (!drawer.length) setOpen(false); }, [drawer.length]);
-  useHotkeys({ escape: () => setOpen(false) }, !still);
+  // Só um dos dois fica aberto por cima da Mesa.
+  useEffect(() => { if (lousa.open) setOpen(false); }, [lousa.open]);
+  useHotkeys({ escape: () => { setOpen(false); if (lousa.open) onLousa?.(LOUSA_FECHADA); } }, !still);
 
   const desk = useRef<HTMLDivElement>(null);
   const view = children ? 'lista' : 'mesa';
@@ -105,6 +111,8 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
 
   return (
     <section className={`mesa ${showing ? 'gaveta-aberta' : ''}`} aria-label="Mesa" aria-hidden={still} inert={still} ref={root} onDragStart={lift} onDragEnd={cancel}>
+      {/* Antes de carregar, não dá para dizer que o backlog está vazio. */}
+      {lanes.length > 0 && <Lousa tasks={backlog} state={lousa} onChange={s => onLousa?.(s)} hits={searching ? backlog.filter(i => hit({ issue: i.number, title: i.title })).length : undefined} tour={tour('backlog')} />}
       <div className="mat desk">
         <Rulers />
         <div className="desk-b" ref={desk} onScrollCapture={e => { if (!still && e.target === desk.current?.firstElementChild) rolled[view] = (e.target as Element).scrollTop; }}>
@@ -126,7 +134,7 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, children }: Pr
           </div>}
         </div>
       </div>
-      <Gaveta parked={drawer} open={showing} onToggle={() => setOpen(!showing)} mark={x => (held(x, 'gaveta') ? 'dragging' : mark(x))} hits={searching ? drawer.filter(x => hit(x.sheet)).length : undefined} onPull={n => { onPull?.(n).catch(() => {}); }} tour={tour('gaveta')} />
+      <Gaveta parked={drawer} open={showing} onToggle={() => { if (!showing) onLousa?.(LOUSA_FECHADA); setOpen(!showing); }} mark={x => (held(x, 'gaveta') ? 'dragging' : mark(x))} hits={searching ? drawer.filter(x => hit(x.sheet)).length : undefined} onPull={n => { onPull?.(n).catch(() => {}); }} tour={tour('gaveta')} />
       {dragging !== undefined && !dropped && <div className={`solte ${dragging.from === 'gaveta' ? 'fora' : ''} ${over ? 'over' : ''}`} data-testid="solte" onDragEnter={e => { e.preventDefault(); hover(true); }} onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDragLeave={() => hover(false)} onDrop={drop}>{dragging.from === 'mesa' ? <><Icon name="guardar" size={16} />Solte aqui para guardar na gaveta</> : <span><Icon name="cima" size={16} />Solte aqui para pôr na mesa</span>}</div>}
     </section>
   );

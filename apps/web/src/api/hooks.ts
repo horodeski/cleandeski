@@ -6,7 +6,9 @@ export const keys = { overview: ['overview'] as const, state: ['state'] as const
 
 export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: api.overview });
 export const useAppState = () => useQuery({ queryKey: keys.state, queryFn: api.state });
-/** O que o Dev mudou nesta issue. */
+/** A pasta docs/ do repositório, com o que os agentes escreveram e espera a pessoa. */
+export const useDocs = () => useQuery({ queryKey: ['docs'], queryFn: api.docs });
+/** O que o Dev mudou nesta tarefa. */
 export const useChanges = (n: number) => useQuery({ queryKey: ['changes', n], queryFn: () => api.changes(n) });
 
 /** Qualquer ação: chama a API e atualiza a tela. Os erros aparecem num aviso, não somem. */

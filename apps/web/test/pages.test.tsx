@@ -18,7 +18,9 @@ import { IssuePage } from '../src/features/issue/IssuePage';
 import { NovaPage } from '../src/features/folha/NovaPage';
 import { RefinarPage } from '../src/features/folha/RefinarPage';
 import { PadroesPage } from '../src/features/padroes/PadroesPage';
-import { DiarioPage } from '../src/features/diario/DiarioPage';
+import { DadosPage } from '../src/features/dados/DadosPage';
+import { PreferenciasPage } from '../src/features/preferencias/PreferenciasPage';
+import { TourProvider } from '../src/features/tour/TourProvider';
 
 beforeEach(() => {
   Object.values(api).forEach(f => f.mockReset());
@@ -38,27 +40,25 @@ describe('Mesa · as 3 portas', () => {
     expect(screen.getByText(/Editou attachments.ts/)).toBeInTheDocument();
   });
 
-  it('sem nada esperando, mostra quantas tarefas há e por onde começar', async () => {
+  it('sem nada esperando, diz quantas há no backlog, e R abre o quadro', async () => {
     api.overview.mockResolvedValue(fakeOverview({ doors: fakeOverview().doors.map(d => ({ ...d, count: 0, items: [] })) }));
     api.state.mockResolvedValue(fakeState({ proposals: {} }));
     renderAt('/', '/', <PortasPage />);
-    expect(await screen.findByText(/3 tarefas na mesa/)).toBeInTheDocument();
-    await userEvent.click(within(screen.getByTestId('porta-1')).getByRole('link', { name: 'Testes E2E com Playwright' }));
-    expect(await screen.findByText('outra tela')).toBeInTheDocument();
+    expect(await screen.findByText(/2 no backlog\./)).toBeInTheDocument();
+    await userEvent.keyboard('r');
+    expect(screen.getByRole('button', { name: /^Backlog/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('todas as tarefas ficam na coluna do PO, na ordem, até seguirem para o plano', async () => {
+  it('na coluna do PO fica só o que já saiu do backlog', async () => {
     const s = fakeState();
-    s.backlog.order = [23, 41, 40, 22];
-    s.issues.push({ ...s.issues[1]!, number: 41, title: 'Clara', body: 'Pronto quando: soma' });
+    s.issues.push({ ...s.issues[1]!, number: 41, title: 'Refinada' });
+    s.backlog.order.push(41);
+    s.proposals[41] = { ...s.proposals[40]!, issue: 41, status: 'accepted', questions: [] };
     api.state.mockResolvedValue(s);
     renderAt('/', '/', <PortasPage />);
     const p1 = within(await screen.findByTestId('porta-1'));
-    await p1.findByRole('link', { name: 'Clara' });
-    // A #22 está com o Dev: aparece só na Construção.
-    expect(p1.getAllByRole('article').map(x => x.textContent)).toEqual([expect.stringMatching(/#40.*1 pergunta para você.*Refinar/), expect.stringMatching(/#23.*ainda não refinada.*Refinar/), expect.stringMatching(/#41.*já está clara.*Refinar/)]);
-    expect(p1.getByRole('heading', { name: 'Refinar' }).parentElement).toHaveTextContent('Refinar· PO3');
-    expect(p1.queryByText('Ordenar')).not.toBeInTheDocument();
+    await p1.findByRole('link', { name: 'Refinada' });
+    expect(p1.getAllByRole('article').map(x => x.textContent)).toEqual([expect.stringMatching(/#40.*1 pergunta para você.*Refinar/), expect.stringMatching(/#41.*refinada.*Mandar para o Plano/)]);
   });
 
   it('a Construção mostra o PR que espera você e o que está andando, e leva à lista', async () => {
@@ -87,12 +87,12 @@ describe('Mesa · as 3 portas', () => {
   it('tenta de novo a issue com erro sem sair da Mesa, e só nela há o botão', async () => {
     const run = { phase: 'build' as const, role: 'dv' as const, note: '', log: [], updatedAt: '' };
     api.overview.mockResolvedValue(fakeOverview({ running: [{ ...run, issue: 22, status: 'working' }, { ...run, issue: 23, status: 'error' }] }));
-    api.retry.mockRejectedValue(new Error('Esta issue não parou com erro.'));
+    api.retry.mockRejectedValue(new Error('Esta tarefa não parou com erro.'));
     renderAt('/', '/', <PortasPage />);
     const button = await screen.findByRole('button', { name: /Tentar de novo/ });
     await userEvent.click(button);
     expect(api.retry).toHaveBeenCalledExactlyOnceWith(23);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Esta issue não parou com erro.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta tarefa não parou com erro.');
     expect(screen.queryByText('outra tela')).not.toBeInTheDocument();
   });
 
@@ -188,7 +188,7 @@ describe('Mesa · as 3 portas', () => {
 
 describe('Tarefa nova', () => {
   it.each([['o botão', () => userEvent.click(screen.getByRole('button', { name: 'Nova tarefa' }))], ['a tecla N', () => userEvent.keyboard('n')]])('%s cria uma tarefa a partir de qualquer tela', async (_, act) => {
-    renderAt('/documentacao', '/documentacao', <DiarioPage />);
+    renderAt('/dados', '/dados', <DadosPage />);
     await screen.findByRole('button', { name: 'Nova tarefa' });
     await act();
     expect(await screen.findByText('outra tela')).toBeInTheDocument();
@@ -198,43 +198,41 @@ describe('Tarefa nova', () => {
     api.createTask.mockRejectedValue(new Error('Para criar issues, ponha um GITHUB_TOKEN no .env.'));
     renderAt('/nova', '/nova', <NovaPage />);
     await userEvent.type(await screen.findByLabelText('O que você quer fazer'), 'Calculadora');
-    expect(screen.getByText(/Ele detalha quando/)).toBeInTheDocument();
+    expect(screen.getByText(/O PO detalha quando/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/Detalhes/), 'Pronto quando: soma dois números');
-    expect(screen.getByText(/vai direto para o Tech Lead\.$/, { selector: '[role=status]' })).toBeInTheDocument();
+    expect(screen.getByText(/dá para ir direto para o Plano\.$/, { selector: '[role=status]' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Criar no GitHub' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('GITHUB_TOKEN');
     expect(screen.getByLabelText('O que você quer fazer')).toHaveValue('Calculadora');
   });
 });
 
-describe('Porta 1 · a tarefa que ainda não começou', () => {
+describe('Porta 1 · a tarefa sem proposta aberta', () => {
   const open = () => renderAt('/refinar/23', '/refinar/:n', <RefinarPage />);
+  const refined = () => { const s = fakeState(); s.proposals[23] = { ...s.proposals[40]!, issue: 23, status: 'accepted', questions: [] }; return s; };
 
-  it('manda refinar pela própria folha, sem mexer no resto da fila', async () => {
-    const s = fakeState();
+  it('a que está no backlog abre lá, por cima da Mesa', async () => {
+    open();
+    expect(await screen.findByText('outra tela')).toBeInTheDocument();
+  });
+
+  it('a refinada vai para o Plano, sem mexer no resto', async () => {
+    const s = refined();
     s.backlog.week = [40, 22];
     s.runs[22] = { issue: 22, phase: 'done', status: 'idle', role: 'qa', note: '', log: [], updatedAt: '' };
     api.state.mockResolvedValue(s);
     open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Refinar com o PO' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar para o Plano' }));
     expect(api.setWeek).toHaveBeenCalledExactlyOnceWith([40, 23]);
   });
 
-  it('com a fila cheia, diz o motivo e não deixa mandar', async () => {
-    const s = fakeState();
+  it('com a Mesa cheia, diz o motivo e não deixa mandar', async () => {
+    const s = refined();
     s.settings.capacity = 1;
     api.state.mockResolvedValue(s);
     open();
-    expect(await screen.findByText('A fila está cheia.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Refinar com o PO' })).toBeDisabled();
-  });
-
-  it('a que já está clara vai direto para o Plano', async () => {
-    const s = fakeState();
-    s.issues[1]!.body = 'Pronto quando: roda no CI';
-    api.state.mockResolvedValue(s);
-    open();
-    expect(await screen.findByRole('button', { name: 'Mandar para o Plano' })).toBeEnabled();
+    expect(await screen.findByText('A Mesa está cheia.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mandar para o Plano' })).toBeDisabled();
   });
 
   it('se o PO parou com erro, mostra o motivo e tenta de novo', async () => {
@@ -248,7 +246,7 @@ describe('Porta 1 · a tarefa que ainda não começou', () => {
     expect(api.retry).toHaveBeenCalledWith(23);
   });
 
-  it('a tarefa nova é uma folha em branco e, criada, abre na coluna do PO', async () => {
+  it('a tarefa nova é uma folha em branco e, criada, abre por cima da Mesa', async () => {
     api.createTask.mockResolvedValue({ ...fakeState().issues[1]!, number: 41 });
     renderAt('/nova', '/nova', <NovaPage />);
     expect(await screen.findByRole('button', { name: 'Criar no GitHub' })).toBeDisabled();
@@ -353,8 +351,8 @@ describe('Porta 1 · a folha do PO', () => {
 
   it('leva uma opção para uma issue separada, só com o clique final', async () => {
     open();
-    await userEvent.click(await screen.findByRole('button', { name: 'levar para outra issue' }));
-    const title = screen.getByLabelText('Título da nova issue');
+    await userEvent.click(await screen.findByRole('button', { name: 'levar para outra tarefa' }));
+    const title = screen.getByLabelText('Título da nova tarefa');
     expect(title).toHaveValue('Sim');
     await userEvent.clear(title);
     await userEvent.type(title, 'Implementar testes E2E');
@@ -400,7 +398,7 @@ describe('Porta 1 · a folha do PO', () => {
     open();
     await userEvent.click(await send());
     expect(await screen.findByRole('button', { name: 'Mandando…' })).toBeDisabled();
-    expect(screen.getByText('Atualizando a issue no GitHub…')).toBeInTheDocument();
+    expect(screen.getByText('Atualizando a tarefa no GitHub…')).toBeInTheDocument();
     const s = answered();
     s.proposals[40]!.status = 'accepted';
     s.plans[40] = { issue: 40, status: 'planning', summary: '', steps: [{ title: 'a', detail: '' }], questions: [], filesRead: 0, answers: {}, updatedAt: '' };
@@ -453,7 +451,7 @@ describe('Portas 2 e 3 · a lista vem primeiro', () => {
     const review = { issue: 22, summary: '', suggestions: [{ text: 'x', severity: 'baixa' as const }], updatedAt: '' };
     api.state.mockResolvedValue(fakeState({ reviews: { 22: review }, runs: { 22: run(22, 'preview', 'waiting', 'qa'), 40: run(40, 'build', 'working', 'dv'), 23: run(23, 'done', 'idle', 'qa') } }));
     renderAt('/construcao', '/construcao', <ListaPage door={3} />);
-    expect(await screen.findByText('1 issue precisa de você')).toBeInTheDocument();
+    expect(await screen.findByText('1 tarefa precisa de você')).toBeInTheDocument();
     expect(row(22)).toHaveTextContent('1 sugestão. Falta abrir o PR.');
     expect(row(22)).toHaveAttribute('href', '/issue/22?aba=andamento');
     expect(row(40)).toHaveTextContent('construindo');
@@ -500,7 +498,7 @@ describe('Portas 2 e 3 · issue', () => {
     api.state.mockResolvedValue(s);
     renderAt('/issue/22?aba=plano', '/issue/:n', <IssuePage />);
     expect(await screen.findByText('Não')).toBeInTheDocument();
-    for (const name of [/^Mudar a resposta/, 'Sim', 'levar para outra issue', 'Aprovar o plano']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    for (const name of [/^Mudar a resposta/, 'Sim', 'levar para outra tarefa', 'Aprovar o plano']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ver a construção' })).toBeInTheDocument();
   });
 
@@ -746,7 +744,7 @@ describe('Construção · o Dev e o QA', () => {
       22: { ...run, issue: 22, status: 'working' }, 23: { ...run, issue: 23, status: 'error' }, 40: { ...run, issue: 40, role: 'qa', phase: 'review', status: 'working' },
     } }));
     renderAt('/construcao', '/construcao', <ListaPage door={3} />);
-    expect(await screen.findByText('1 issue precisa de você')).toBeInTheDocument();
+    expect(await screen.findByText('1 tarefa precisa de você')).toBeInTheDocument();
     const group = (name: string) => within(screen.getByRole('heading', { name }).closest('section')!).getAllByRole('link').map(l => l.getAttribute('href'));
     expect(group('Precisam de você')).toEqual(['/issue/23?aba=andamento']);
     expect(group('Em construção')).toEqual(['/issue/22?aba=andamento', '/issue/40?aba=andamento']);
@@ -769,7 +767,7 @@ describe('Diário', () => {
       { id: '1', at: '2026-12-24T10:00:00Z', issue: 40, door: 2, title: 'Formato de 24 h?', choice: 'Seguir o sistema', outcome: 'different', reason: 'uso 12 h' },
       { id: '2', at: '2026-12-24T10:05:00Z', issue: null, door: 1, title: 'Semana', choice: '#22', outcome: 'accepted' },
     ] }));
-    renderAt('/documentacao', '/documentacao', <DiarioPage />);
+    renderAt('/dados', '/dados', <DadosPage />);
     expect(await screen.findByText('Seu motivo: “uso 12 h”')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Refinar · 1' }));
     expect(screen.queryByText('Formato de 24 h?')).not.toBeInTheDocument();
@@ -822,13 +820,16 @@ describe('Barra lateral', () => {
   it('todo item tem nome, na ordem da tela', async () => {
     renderAt('/', '/', <PortasPage />);
     const rail = within(await screen.findByRole('navigation', { name: 'Navegação' }));
-    const names = ['Mesa', 'Documentação', 'Projeto', 'Padrões', 'Time'];
+    const names = ['Mesa', 'Tarefas', 'Documentação', 'Dados', 'Projeto', 'Padrões', 'Time', 'Preferências'];
     expect(rail.getAllByRole('link').map(i => i.textContent)).toEqual(names);
-    expect(rail.getByRole('button', { name: 'Tour desta tela' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tour desta tela' })).toBeInTheDocument();
   });
+});
+
+describe('Preferências', () => {
   it('troca entre claro e escuro, e lembra da escolha', async () => {
     localStorage.clear();
-    renderAt('/', '/', <PortasPage />);
+    renderAt('/preferencias', '/preferencias', <TourProvider><PreferenciasPage /></TourProvider>);
     await userEvent.click(await screen.findByRole('button', { name: 'Modo escuro' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(localStorage.getItem('cleandeski.theme')).toBe('dark');

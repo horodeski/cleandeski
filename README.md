@@ -8,7 +8,7 @@ Uma mini empresa de agentes para quem trabalha sozinha. Quatro papéis trabalham
 | 2 · Aprovar o plano | Tech Lead | O plano em passos, antes de qualquer código (responder, editar, pedir ajuste ou aprovar) |
 | 3 · Construção | Dev e QA | As sugestões da revisão, o código que mudou (com comentário por linha), os ajustes para o Dev e o PR em rascunho |
 
-O fluxo é de Kanban, com um limite de tarefas ao mesmo tempo (em Time). Uma **tarefa nova** só precisa de um título e entra no **backlog**: um quadro que desce por cima da Mesa, com tudo o que ainda não começou, separado em bugs, melhorias, ideias e dúvidas. Arraste a borda de baixo dele para aumentar ou diminuir. Clique num cartão para ler a tarefa e **levar para o Refinar**, e o PO começa. As que já têm critérios ou uma boa descrição também podem ir direto para o Plano. Se o PO descobrir que uma tarefa é maior do que valia, você a devolve ao backlog e a vaga fica livre.
+O fluxo é de Kanban, com um limite de tarefas ao mesmo tempo (em `/time`). Uma **tarefa nova** só precisa de um título e entra no **backlog**: um quadro que desce por cima da Mesa, com tudo o que ainda não começou, separado em bugs, melhorias, ideias e dúvidas. Arraste a borda de baixo dele para aumentar ou diminuir. Clique num cartão para ler a tarefa e **levar para o Refinar**, e o PO começa. As que já têm critérios ou uma boa descrição também podem ir direto para o Plano. Se o PO descobrir que uma tarefa é maior do que valia, você a devolve ao backlog e a vaga fica livre.
 
 A Mesa tem duas vistas, em colunas ou em pastas (**Lista**), e uma busca por título ou número. O que fica 2 dias sem ninguém mexer vai para a **gaveta**, embaixo da Mesa, e volta com um clique. Para guardar antes disso, arraste a folha até ela; para tirar, arraste de volta.
 
@@ -16,7 +16,7 @@ A tela **Tarefas** mostra todas numa tabela, com busca, filtros e ordem, e leva 
 
 A **Documentação** é a pasta `docs/` do seu repositório, em forma de caderno: visão geral, decisões (`adr/`), regras de negócio (`regras/`), guias e histórico. Os agentes leem as decisões aceitas e as regras antes de cada etapa. Quando um plano pede uma decisão nova, o Tech Lead escreve uma proposta, e ela só vale depois do seu aceite. Se uma tarefa mudar o que uma página diz, aparece um aviso, e você pode pedir para o PO revisar. Editar, aceitar e criar páginas vira um commit na branch principal do seu clone, sem mexer nos arquivos que você tem abertos. O push fica com você.
 
-Na Construção, o Dev escreve o código e o QA revisa, sem precisar de você. Eles só chamam se der erro ou quando falta abrir o PR. Tudo que você decide vai para o diário de decisões, na tela **Dados**, e entra na descrição do PR.
+Na Construção, o Dev escreve o código e o QA revisa, sem precisar de você. Eles só chamam se der erro ou quando falta abrir o PR. Tudo que você decide fica guardado no diário de decisões e entra na descrição do PR.
 
 ## Rodar em 1 minuto (modo de exemplo)
 
@@ -53,7 +53,7 @@ No Windows, rode o servidor e a web em dois terminais: `npm run dev -w @cleandes
 
 ## Os padrões do seu projeto
 
-Na barra lateral, em **Padrões**, você escreve a arquitetura, o design, o jeito de escrever o código, os testes e o que não fazer. Os quatro agentes seguem em toda tarefa. O que ficar vazio, eles tiram do código.
+Em `/padroes` (na barra lateral, **Padrões** ainda está “em breve”), você escreve a arquitetura, o design, o jeito de escrever o código, os testes e o que não fazer. Os quatro agentes seguem em toda tarefa. O que ficar vazio, eles tiram do código.
 
 ## O que cada papel pode fazer
 
@@ -81,7 +81,7 @@ apps/server         Fastify + TypeScript
   http/             rotas, validação com zod e eventos (SSE) para a tela se atualizar sozinha
 apps/web            React 19 + Vite + TanStack Query + React Router
   api/              cliente tipado e hooks (useAction, useLiveUpdates)
-  features/         uma pasta por tela: portas, tarefas, docs, dados, folha, issue, time, conectar
+  features/         uma pasta por tela: portas, tarefas, docs, dados, folha, issue, time, configuracoes
   ui/               kit visual (Panel, Well, KV, Pill…) e o CSS
 ```
 
@@ -107,10 +107,16 @@ O servidor testa o fluxo inteiro com o MockRunner e o GitHub e o git em memória
 
 ## Consumo
 
-- **No topo de toda tela:** quanto todas as tarefas gastaram hoje. Clique para ver a semana (desde segunda) e quanto foi de cada tarefa. A tela Dados mostra tudo, também por papel.
+- **No topo de toda tela:** quanto todas as tarefas gastaram hoje. Clique para ver a semana (desde segunda) e quanto foi de cada tarefa.
 - **Dentro de cada tarefa:** só o que ela gastou, por papel. Trabalhos que pararam com erro também contam.
 
 O valor é a estimativa do Claude pelo preço da API, em dólar. Na assinatura, ele não é cobrado à parte: conta no limite do seu plano. Um trabalho só entra na conta quando termina, e um trabalho interrompido porque o servidor parou não é contado.
+
+**Limite por dia.** Em **Preferências**, você diz quanto os agentes podem gastar (começa em US$ 5,00). Ao chegar nele, a tarefa para, e você aumenta o limite ou tenta de novo amanhã. Cada trabalho recebe o que sobra do dia; com vários ao mesmo tempo, a soma pode passar um pouco.
+
+## Avisos
+
+O cleandeski chama você quando um agente pergunta, um plano fica pronto, algo dá erro, o PR está pronto, uma tarefa vai para a gaveta ou chega uma nova do GitHub. Em **Preferências**, você escolhe quais, e se aparecem no app, no sistema ou nos dois. Os do sistema são do navegador: precisam da sua permissão e do cleandeski aberto numa aba. No “Não incomodar”, tudo fica guardado até o fim do horário.
 
 ## Tour guiado
 

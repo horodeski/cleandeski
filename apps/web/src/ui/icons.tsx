@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   arrow: 'M5 12h14M13 6l6 6-6 6', back: 'M15 18l-6-6 6-6', down: 'M6 9l6 6 6-6', bars: 'M5 20V10M12 20V4M19 20v-7M3 20h18', timer: 'M12 6a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10v4M9 2h6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', board: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z', up: 'M12 19V5M6 11l6-6 6 6', guardar: 'M12 3v10M8 9l4 4 4-4M4 14v5h16v-5', cima: 'M6 15l6-6 6 6',
   expandir: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7', encolher: 'M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7',
+  lock: 'M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3',
   bell: 'M18 9a6 6 0 0 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9zM10 20a2.2 2.2 0 0 0 4 0',
 };
 export type IconName = keyof typeof P;

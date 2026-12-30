@@ -1,18 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BuildDraft, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, STARTERS, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, statusOf,
-  type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
+  BuildDraft, DIGEST_HOUR, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
+  type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
 } from '@cleandeski/shared';
-import type { AgentRequest, AgentRunner } from '../agents/runner';
+import { OverBudget, type AgentRequest, type AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM, brief, standardsText } from '../agents/prompts';
 import type { GitHub } from '../github/github';
 import type { Git, Worktree } from '../git/git';
 import type { StateStore } from '../store/stateStore';
 import type { EventBus } from '../events';
 import { adrText, buildDocs, docsText } from './docs';
+import { buildDoors } from './overview';
 
 const now = () => new Date().toISOString();
 const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+const DAY = 86_400_000;
+/** Por quantos dias um aviso fica guardado. */
+const NOTICE_DAYS = 14;
+/** De quanto em quanto tempo o login do Claude é conferido de novo. */
+const LOGIN_TTL = 5 * 60_000;
 
 const RESTARTED = 'O cleandeski foi reiniciado no meio do trabalho.';
 
@@ -60,6 +67,30 @@ export class Company {
       if (plan?.status === 'planning') { plan.status = 'error'; plan.error = message; }
     });
     this.setRun(n, { status: 'error', note: message });
+    this.notify('error', n, `“${this.titleOf(n)}” parou: ${message}`);
+  }
+
+  private titleOf(n: number) { return this.state.issues.find(i => i.number === n)?.title ?? `Tarefa #${n}`; }
+
+  /** Guarda um aviso para a pessoa. A web mostra na hora certa, onde ela escolheu. */
+  private notify(kind: Notice['kind'], issue: number | null, text: string) {
+    const since = Date.now() - NOTICE_DAYS * DAY;
+    this.store.update(s => { s.notices = [...s.notices.filter(x => Date.parse(x.at) > since), { id: randomUUID(), at: now(), kind, issue, text }]; });
+    this.bus.emit({ topic: 'state', reason: 'notice' }); // sem o número: avisar não é mexer na tarefa
+  }
+
+  /** Os avisos com hora marcada: a tarefa que acabou de ir para a gaveta e o resumo do dia. Roda de minuto em minuto. */
+  tick(at = new Date()) {
+    const s = this.state, last = Date.parse(s.clockAt ?? ''), t = at.getTime();
+    const passed = (when: number) => last < when && when <= t; // na primeira vez, `last` é NaN e nada passou
+    this.store.update(st => { st.clockAt = at.toISOString(); });
+    for (const { number: n, title } of s.issues) {
+      if (!s.shelved[n] && passed(Date.parse(s.touched[n] ?? '') + DRAWER_DAYS * DAY) && inDrawer(s, n, t)) this.notify('drawer', n, `“${title}” foi para a gaveta: ficou ${DRAWER_DAYS} dias sem ninguém mexer.`);
+    }
+    if (s.settings.prefs.digest && passed(new Date(at).setHours(DIGEST_HOUR, 0, 0, 0))) {
+      const text = digestText(s, at);
+      if (text) this.notify('digest', null, text);
+    }
   }
 
   /** Ao iniciar, nenhum agente está rodando: o que ficou pela metade vira erro, em vez de esperar para sempre. */
@@ -143,19 +174,46 @@ export class Company {
     // Sem docs/, ou se o git não responder, o agente trabalha só com o código.
     const docs = await this.git.readDocs().then(docsText, () => '');
     const system = req.system + standardsText(this.state.settings.standards) + docs;
-    return this.agents.run({ ...req, system, onUsage: spent => {
+    const budgetUsd = this.budgetLeft();
+    if (budgetUsd <= 0) throw new Error(this.overLimit());
+    return this.agents.run({ ...req, system, budgetUsd, onUsage: spent => {
       if (!spent.costUsd && !spent.inputTokens && !spent.outputTokens) return; // caiu antes de chamar o modelo
+      const { limitUsd, warn } = this.state.settings.prefs, before = spentOn(this.state.usage);
       this.store.update(s => { s.usage.push({ ...spent, id: randomUUID(), at: now(), issue, role: req.role }); });
+      if (warn && before < limitUsd * WARN_AT && before + spent.costUsd >= limitUsd * WARN_AT) this.notify('budget', null, `Os agentes já usaram ${usd(before + spent.costUsd)} de ${usd(limitUsd)} hoje.`);
       this.change('usage', issue);
-    } });
+    } }).catch(e => { throw e instanceof OverBudget ? new Error(this.overLimit()) : e; });
   }
+  private budgetLeft() { return this.state.settings.prefs.limitUsd - spentOn(this.state.usage); }
+  private overLimit() { return `O limite de gasto de hoje, ${usd(this.state.settings.prefs.limitUsd)}, acabou. Aumente em Preferências, ou tente de novo amanhã.`; }
   private progress(issue: number, role: RoleId) {
     return (text: string) => this.setRun(issue, { note: text }, { role, text });
   }
 
   /* ---------------- 0 · conectar e sincronizar ---------------- */
+  /** O que deu errado na última leitura do GitHub. */
+  private syncError?: string;
+  private login?: { at: number; ok: Promise<boolean> };
+
+  /** Como estão o GitHub, o Claude e o clone. O login do Claude fica guardado por alguns minutos: conferir abre um processo. */
+  async connection(): Promise<Connection> {
+    const branch = await this.git.readDocs().then(d => d.branch, () => null);
+    if (this.agents.kind === 'mock') return { branch, github: { status: 'mock' }, claude: { status: 'mock' } };
+    if (!this.login || Date.now() - this.login.at > LOGIN_TTL) this.login = { at: Date.now(), ok: this.agents.loggedIn() };
+    const problem = this.syncError ?? (this.github.canWrite ? undefined : 'Falta o GITHUB_TOKEN no .env.');
+    return {
+      branch,
+      github: problem ? { status: 'error', note: problem } : { status: 'ok' },
+      claude: await this.login.ok ? { status: 'ok' } : { status: 'error', note: 'O login do Claude Code não respondeu.' },
+    };
+  }
+
   async sync() {
-    const issues = await this.github.listIssues();
+    this.login = undefined;
+    const issues = await this.github.listIssues().catch(e => { this.syncError = e instanceof Error ? e.message : String(e); throw e; });
+    this.syncError = undefined;
+    // Na primeira leitura, tudo é novo: não há o que avisar.
+    const known = this.state.syncedAt ? new Set(this.state.issues.map(i => i.number)) : undefined;
     this.store.update(s => {
       // A que chegou agora, ou que a pessoa editou no GitHub, conta como mexida.
       for (const i of issues) {
@@ -168,6 +226,7 @@ export class Company {
       s.backlog.week = s.backlog.week.filter(n => open.has(n));
       s.syncedAt = now();
     });
+    if (known) for (const i of issues) if (!known.has(i.number)) this.notify('new', i.number, `“${i.title}” chegou do GitHub e entrou no backlog.`);
     this.change('sync');
     return { issues: issues.length, shallow: issues.filter(isShallow).length };
   }
@@ -289,6 +348,7 @@ export class Company {
       const draft = await this.ask(n, { role: 'po', mode: 'read', model: this.model('po'), system: SYSTEM.po, prompt: PROMPT.refine(i, this.state.settings), schema: ProposalDraft, context: { issue: i, goals: this.state.settings.goals }, onProgress: this.progress(n, 'po') });
       this.store.update(s => { s.proposals[n] = { ...draft, issue: n, status: 'pending', answers: {}, updatedAt: now() }; });
       this.setRun(n, { status: 'waiting', note: 'Proposta pronta: espera você na porta 1' });
+      this.notify('question', n, draft.questions.length ? `O PO tem ${count(draft.questions.length, 'pergunta', 'perguntas')} sobre “${draft.title}”.` : `O PO refinou “${draft.title}” e espera a sua resposta.`);
     });
   }
 
@@ -350,6 +410,8 @@ export class Company {
       this.store.update(s => { s.plans[n] = { ...draft, issue: n, status: 'pending', answers: {}, earlier: withFeedback(earlier, feedback), updatedAt: now() }; });
       await this.propose(n, draft.decision);
       this.setRun(n, { status: 'waiting', note: 'Plano pronto: espera você na porta 2' });
+      if (draft.questions.length) this.notify('question', n, `O Tech Lead tem ${count(draft.questions.length, 'pergunta', 'perguntas')} sobre o plano de “${this.titleOf(n)}”.`);
+      else this.notify('plan', n, `O plano de “${this.titleOf(n)}” espera o seu ok.`);
     }));
   }
 
@@ -454,6 +516,7 @@ export class Company {
       s.reviews[n] = { issue: n, summary: r.summary, suggestions: r.suggestions, updatedAt: now(), prUrl: s.reviews[n]?.prUrl };
     });
     this.setRun(n, { phase: 'preview', status: 'waiting', role: 'qa', note: 'Revisão pronta: o PR espera você na porta 3' });
+    this.notify('pr', n, `O QA revisou “${this.titleOf(n)}”. Falta você abrir o PR.`);
   }
 
   /* ---------------- documentação (docs/) ---------------- */
@@ -661,6 +724,17 @@ export class Company {
     this.setRun(n, { phase: 'done', status: 'idle', note: `PR em rascunho: ${url}`, ...(closed && { worktree: undefined }) });
     return url;
   }
+}
+
+const usd = (n: number) => `US$ ${n.toFixed(2).replace('.', ',')}`;
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** O que andou hoje e o que espera a pessoa. Vazio num dia parado. */
+function digestText(s: State, at: Date) {
+  const moved = s.issues.filter(i => !inBacklog(s, i.number) && new Date(s.touched[i.number] ?? '').toDateString() === at.toDateString()).length;
+  const waiting = buildDoors(s).reduce((a, d) => a + d.count, 0) + Object.values(s.runs).filter(r => r.status === 'error').length;
+  if (!moved && !waiting) return '';
+  return `Hoje ${moved ? count(moved, 'tarefa andou', 'tarefas andaram') : 'nenhuma tarefa andou'}. ${waiting ? count(waiting, 'espera', 'esperam') : 'Nada espera'} você.`;
 }
 
 /** O que passa de uma versão do plano para a próxima. Se a tentativa parou com erro, vale o que ela já tinha recebido. */

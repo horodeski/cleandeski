@@ -16,6 +16,7 @@ const EXAMPLE_SPENT: Record<AgentRequest<unknown>['role'], Spent> = {
 export class MockRunner implements AgentRunner {
   readonly kind = 'mock' as const;
   constructor(private delayMs = 600) {}
+  async loggedIn() { return true; }
 
   async run<T>(req: AgentRequest<T>): Promise<T> {
     const steps = req.role === 'po' ? ['Procurou hora', 'Leu form/Campo.tsx', 'Leu form/Campo.test.tsx', 'Leu lib/format.ts', PO_WRITING] : ['Leu a issue', 'Procurou arquivos parecidos', 'Leu o código relacionado'];

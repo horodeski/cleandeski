@@ -1,4 +1,4 @@
-import { STATE_VERSION, type State } from '@cleandeski/shared';
+import { DEFAULT_PREFS, STATE_VERSION, type State } from '@cleandeski/shared';
 
 export function initialState(repo: string, repoPath: string): State {
   return {
@@ -13,6 +13,7 @@ export function initialState(repo: string, repoPath: string): State {
         dv: { enabled: true, model: 'fast' },
         qa: { enabled: true, model: 'big' },
       },
+      prefs: structuredClone(DEFAULT_PREFS),
     },
     issues: [],
     proposals: {},
@@ -25,6 +26,8 @@ export function initialState(repo: string, repoPath: string): State {
     touched: {},
     shelved: {},
     docs: {},
+    notices: [],
+    clockAt: null,
     syncedAt: null,
   };
 }

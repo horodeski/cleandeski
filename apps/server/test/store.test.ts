@@ -22,6 +22,16 @@ describe('StateStore', () => {
     expect(s.settings.repo).toBe('antigo');
     expect(s.usage).toEqual([]);
   });
+  it('abre um estado salvo antes de existirem as preferências e os avisos', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'cleandeski-')), 'state.json');
+    const { notices: _, clockAt: __, ...old } = initialState('antigo', '/p');
+    const { prefs: ___, ...settings } = old.settings;
+    writeFileSync(file, JSON.stringify({ ...old, settings }));
+    const s = new StateStore(file, initialState('novo', '/p')).get();
+    expect(s.settings.repo).toBe('antigo');
+    expect(s.settings.prefs.limitUsd).toBe(5);
+    expect(s.notices).toEqual([]);
+  });
   it('um diário antigo continua na porta certa depois da troca, e a troca só acontece uma vez', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'cleandeski-')), 'state.json');
     const { version: _, ...old } = initialState('r', '/p');

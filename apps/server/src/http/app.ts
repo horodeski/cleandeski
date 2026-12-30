@@ -25,6 +25,7 @@ export function buildApp(company: Company, bus: EventBus) {
 
   app.get('/api/overview', async () => buildOverview(company.state, company.agentKind));
   app.get('/api/state', async () => company.state);
+  app.get('/api/connection', async () => company.connection());
 
   app.get('/api/events', (req, reply) => {
     reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'access-control-allow-origin': '*' });

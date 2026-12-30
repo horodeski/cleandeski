@@ -18,8 +18,8 @@ import { IssuePage } from '../src/features/issue/IssuePage';
 import { NovaPage } from '../src/features/folha/NovaPage';
 import { RefinarPage } from '../src/features/folha/RefinarPage';
 import { PadroesPage } from '../src/features/padroes/PadroesPage';
+import { AppRoutes } from '../src/app/App';
 import { DadosPage } from '../src/features/dados/DadosPage';
-import { PreferenciasPage } from '../src/features/preferencias/PreferenciasPage';
 import { TourProvider } from '../src/features/tour/TourProvider';
 
 beforeEach(() => {
@@ -820,22 +820,18 @@ describe('Barra lateral', () => {
   it('todo item tem nome, na ordem da tela', async () => {
     renderAt('/', '/', <PortasPage />);
     const rail = within(await screen.findByRole('navigation', { name: 'Navegação' }));
-    const names = ['Mesa', 'Tarefas', 'Documentação', 'Dados', 'Projeto', 'Padrões', 'Time', 'Preferências'];
+    const names = ['Mesa', 'Tarefas', 'Documentação', 'Projeto', 'Preferências'];
     expect(rail.getAllByRole('link').map(i => i.textContent)).toEqual(names);
+    for (const soon of ['Dados', 'Padrões', 'Time']) expect(rail.getByText(soon)).toHaveTextContent('em breve');
     expect(screen.getByRole('button', { name: 'Tour desta tela' })).toBeInTheDocument();
   });
 });
 
-describe('Preferências', () => {
-  it('troca entre claro e escuro, e lembra da escolha', async () => {
-    localStorage.clear();
-    renderAt('/preferencias', '/preferencias', <TourProvider><PreferenciasPage /></TourProvider>);
-    await userEvent.click(await screen.findByRole('button', { name: 'Modo escuro' }));
-    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    expect(localStorage.getItem('cleandeski.theme')).toBe('dark');
-    await userEvent.click(screen.getByRole('button', { name: 'Modo claro' }));
-    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
-    delete document.documentElement.dataset.theme;
+describe('Dados', () => {
+  it('ainda não abre: o endereço volta para a Mesa', async () => {
+    renderAt('/dados', '/*', <AppRoutes />);
+    expect(await screen.findByTestId('porta-1')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Dados' })).not.toBeInTheDocument();
   });
 });
 

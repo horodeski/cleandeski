@@ -20,7 +20,11 @@ const git: Git = mock ? new MemoryGit(sampleDocs()) : new LocalGit(cfg.repoPath,
 const runner = mock ? new MockRunner(2500) : new ClaudeRunner(cfg.repoPath, cfg.models);
 const company = new Company(store, github, git, runner, bus);
 
+// O .env é quem manda: o repositório e a pasta da tela são os que o servidor usa.
+store.update(s => { s.settings.repo = cfg.github.repo; s.settings.repoPath = cfg.repoPath; });
 company.recover();
+company.tick();
+setInterval(() => company.tick(), 60_000);
 
 const app = buildApp(company, bus);
 await app.listen({ port: cfg.port, host: '127.0.0.1' });

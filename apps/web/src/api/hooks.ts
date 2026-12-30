@@ -6,6 +6,8 @@ export const keys = { overview: ['overview'] as const, state: ['state'] as const
 
 export const useOverview = () => useQuery({ queryKey: keys.overview, queryFn: api.overview });
 export const useAppState = () => useQuery({ queryKey: keys.state, queryFn: api.state });
+/** Como estão o GitHub, o Claude e o clone. */
+export const useConnection = () => useQuery({ queryKey: ['connection'], queryFn: api.connection });
 /** A pasta docs/ do repositório, com o que os agentes escreveram e espera a pessoa. */
 export const useDocs = () => useQuery({ queryKey: ['docs'], queryFn: api.docs });
 /** O que o Dev mudou nesta tarefa. */

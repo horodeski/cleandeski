@@ -2,7 +2,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { query, type CanUseTool, type HookCallback, type SDKPartialAssistantMessage, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { PO_WRITING } from '@cleandeski/shared';
-import type { AgentMode, AgentRequest, AgentRunner, Spent } from './runner';
+import { OverBudget, type AgentMode, type AgentRequest, type AgentRunner, type Spent } from './runner';
 
 const TOOLS: Record<AgentMode, string[]> = {
   read: ['Read', 'Grep', 'Glob'],
@@ -50,6 +50,19 @@ export class ClaudeRunner implements AgentRunner {
   readonly kind = 'claude' as const;
   constructor(private cwd: string, private models: { big: string; fast: string }) {}
 
+  /** Abre o Claude Code sem mandar nenhuma mensagem, só para ler a conta. */
+  async loggedIn() {
+    let close = () => {};
+    const silent = (async function* (): AsyncGenerator<never> { await new Promise<void>(r => { close = r; }); })();
+    const q = query({ prompt: silent, options: { cwd: this.cwd, tools: [], settingSources: [] } });
+    const late = new Promise<never>((_, no) => { setTimeout(() => no(new Error('O Claude Code não respondeu.')), 15_000).unref(); });
+    try {
+      const a = await Promise.race([q.accountInfo(), late]);
+      const has = (v?: string) => Boolean(v) && v !== 'none';
+      return Boolean(a.email) || has(a.tokenSource) || has(a.apiKeySource) || (a.apiProvider !== undefined && a.apiProvider !== 'firstParty');
+    } catch { return false; } finally { close(); q.close(); }
+  }
+
   async run<T>(req: AgentRequest<T>): Promise<T> {
     const cwd = req.cwd ?? this.cwd;
     const canUseTool: CanUseTool = async (tool, input) => {
@@ -75,6 +88,7 @@ export class ClaudeRunner implements AgentRunner {
         permissionMode: 'default',
         canUseTool,
         hooks: { PreToolUse: [{ hooks: [guard] }] },
+        maxBudgetUsd: req.budgetUsd,
         maxTurns: req.mode === 'write' ? 60 : 25,
         // Só o PO: a tela dele mostra quando a leitura acaba e a escrita começa.
         includePartialMessages: req.role === 'po',
@@ -92,6 +106,7 @@ export class ClaudeRunner implements AgentRunner {
       }
       if (msg.type === 'result') {
         req.onUsage?.(spentOf(msg)); // antes dos erros: um trabalho que falhou também gastou
+        if (msg.subtype === 'error_max_budget_usd') throw new OverBudget();
         if (msg.subtype !== 'success') throw new Error(`O ${req.role.toUpperCase()} parou: ${msg.subtype}`);
         // Falhas de login ou de limite chegam como "success", com is_error e o motivo em texto.
         if (msg.is_error) throw new Error(explainFailure(msg.result));

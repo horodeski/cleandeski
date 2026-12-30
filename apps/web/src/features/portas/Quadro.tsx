@@ -142,7 +142,7 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, lousa = LOUSA_
 
 const MARKS = Array.from({ length: 24 }, (_, i) => (i + 1) * 4);
 /** As réguas da base: um número a cada quatro quadrados. */
-const Rulers = () => (
+export const Rulers = () => (
   <div aria-hidden="true">
     <span className="rule-t">{MARKS.map(n => <i key={n} style={{ left: n * 24 }}>{n}</i>)}</span>
     <span className="rule-l">{MARKS.map(n => <i key={n} style={{ top: n * 24 }}>{n}</i>)}</span>

@@ -284,6 +284,62 @@ export const STANDARD_LABEL: Record<keyof Standards, string> = {
   avoid: 'O que não fazer',
 };
 
+/** O que faz o cleandeski chamar a pessoa. Cada um liga e desliga em Preferências. */
+export const NoticeKind = z.enum(['question', 'plan', 'error', 'pr', 'drawer', 'new']);
+export type NoticeKind = z.infer<typeof NoticeKind>;
+
+/** Um aviso para a pessoa. Quem decide se ele aparece, onde e quando é a web, pelas preferências. */
+export const Notice = z.object({
+  id: z.string(),
+  at: z.string(),
+  /** budget: perto do limite de gasto. digest: o resumo do dia. */
+  kind: z.union([NoticeKind, z.enum(['budget', 'digest'])]),
+  issue: z.number().int().nullable(),
+  text: z.string(),
+});
+export type Notice = z.infer<typeof Notice>;
+
+const Channels = z.object({ app: z.boolean(), system: z.boolean() });
+const Hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Escreva a hora assim: 19:00.');
+/** As preferências da pessoa: como o cleandeski a chama e quanto os agentes podem gastar. O tema fica no navegador. */
+export const Prefs = z.object({
+  notices: z.object({ question: Channels, plan: Channels, error: Channels, pr: Channels, drawer: Channels, new: Channels }),
+  quiet: z.object({ on: z.boolean(), from: Hour, to: Hour }),
+  digest: z.boolean(),
+  /** Quanto os agentes podem gastar por dia, em dólar. */
+  limitUsd: z.number().min(0, 'O limite não pode ser negativo.').max(10_000, 'O limite vai até US$ 10.000.'),
+  /** Avisa ao chegar a 80% do limite. */
+  warn: z.boolean(),
+});
+export type Prefs = z.infer<typeof Prefs>;
+export const DEFAULT_PREFS: Prefs = {
+  notices: {
+    question: { app: true, system: true }, plan: { app: true, system: true }, error: { app: true, system: true },
+    pr: { app: true, system: false }, drawer: { app: true, system: false }, new: { app: false, system: false },
+  },
+  quiet: { on: true, from: '19:00', to: '08:00' },
+  digest: true,
+  limitUsd: 5,
+  warn: true,
+};
+export const DIGEST_HOUR = 18;
+export const WARN_AT = 0.8;
+
+const minutes = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
+/** Agora é hora de não incomodar. O horário pode passar da meia-noite. */
+export const isQuiet = ({ on, from, to }: Prefs['quiet'], at = new Date()) => {
+  const now = at.getHours() * 60 + at.getMinutes(), a = minutes(from), b = minutes(to);
+  return on && (a <= b ? now >= a && now < b : now >= a || now < b);
+};
+/** O que os agentes gastaram no dia, pelo relógio da pessoa. */
+export const spentOn = (list: Usage[], day = new Date()) =>
+  list.filter(u => new Date(u.at).toDateString() === day.toDateString()).reduce((a, u) => a + u.costUsd, 0);
+
+/** Como estão as ligações do projeto. mock: o modo de exemplo. */
+const Link = z.object({ status: z.enum(['ok', 'mock', 'error']), note: z.string().optional() });
+export const Connection = z.object({ branch: z.string().nullable(), github: Link, claude: Link });
+export type Connection = z.infer<typeof Connection>;
+
 export const Settings = z.object({
   repo: z.string(),
   repoPath: z.string(),
@@ -291,6 +347,7 @@ export const Settings = z.object({
   capacity: z.number().int().min(1).max(10).default(4),
   roles: z.record(RoleId, RoleSettings),
   standards: Standards.optional(),
+  prefs: Prefs.default(DEFAULT_PREFS),
 });
 export type Settings = z.infer<typeof Settings>;
 
@@ -357,6 +414,10 @@ export const State = z.object({
   shelved: z.record(z.string(), z.string()).default({}),
   /** O que os agentes escreveram para docs/ e espera a pessoa, pelo caminho da página. */
   docs: z.record(z.string(), DocDraft).default({}),
+  /** Os avisos dos últimos dias, do mais antigo para o mais novo. */
+  notices: z.array(Notice).default([]),
+  /** Até que hora os avisos com hora marcada (a gaveta e o resumo do dia) já foram conferidos. */
+  clockAt: z.string().nullable().default(null),
   syncedAt: z.string().nullable(),
 });
 export type State = z.infer<typeof State>;

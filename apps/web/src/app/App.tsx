@@ -7,11 +7,10 @@ import { IssuePage } from '../features/issue/IssuePage';
 import { NovaPage } from '../features/folha/NovaPage';
 import { RefinarPage } from '../features/folha/RefinarPage';
 import { TimePage } from '../features/time/TimePage';
-import { DadosPage } from '../features/dados/DadosPage';
 import { DocsPage } from '../features/docs/DocsPage';
-import { PreferenciasPage } from '../features/preferencias/PreferenciasPage';
+import { ConfiguracoesPage } from '../features/configuracoes/ConfiguracoesPage';
+import { Avisos } from '../features/avisos/Avisos';
 import { TarefasPage } from '../features/tarefas/TarefasPage';
-import { ConectarPage } from '../features/conectar/ConectarPage';
 import { PadroesPage } from '../features/padroes/PadroesPage';
 import { TourProvider } from '../features/tour/TourProvider';
 
@@ -21,7 +20,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<PortasPage />} />
-      <Route path="/conectar" element={<ConectarPage />} />
+      <Route path="/conectar" element={<ConfiguracoesPage />} />
       <Route path="/padroes" element={<PadroesPage />} />
       <Route path="/nova" element={<NovaPage />} />
       <Route path="/refinar/:n" element={<RefinarPage />} />
@@ -36,9 +35,10 @@ export function AppRoutes() {
       <Route path="/time" element={<TimePage />} />
       <Route path="/tarefas" element={<TarefasPage />} />
       <Route path="/documentacao" element={<DocsPage />} />
-      <Route path="/dados" element={<DadosPage />} />
-      <Route path="/diario" element={<Navigate to="/dados" replace />} />
-      <Route path="/preferencias" element={<PreferenciasPage />} />
+      {/* Dados ainda está "em breve": a tela existe em features/dados, mas não abre. */}
+      <Route path="/dados" element={<Navigate to="/" replace />} />
+      <Route path="/diario" element={<Navigate to="/" replace />} />
+      <Route path="/preferencias" element={<ConfiguracoesPage />} />
     </Routes>
   );
 }
@@ -47,7 +47,7 @@ export function App() {
   const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: true, staleTime: 2000 } } });
   return (
     <QueryClientProvider client={qc}>
-      <BrowserRouter><Live /><TourProvider><AppRoutes /></TourProvider></BrowserRouter>
+      <BrowserRouter><Live /><TourProvider><AppRoutes /><Avisos /></TourProvider></BrowserRouter>
     </QueryClientProvider>
   );
 }

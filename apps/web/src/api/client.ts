@@ -1,4 +1,4 @@
-import type { Changes, Docs, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
+import type { Changes, Connection, Docs, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -17,6 +17,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   overview: () => call<Overview>('GET', '/overview'),
   state: () => call<State>('GET', '/state'),
+  connection: () => call<Connection>('GET', '/connection'),
   sync: () => call<{ issues: number; shallow: number }>('POST', '/sync'),
   settings: (patch: Partial<Settings>) => call<Settings>('PUT', '/settings', patch),
 

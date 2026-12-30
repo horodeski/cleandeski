@@ -11,23 +11,24 @@ import { useAvisos, type Aviso } from '../lib/avisos';
 import { UsageMenu } from '../features/consumo/UsageMenu';
 import { useTour } from '../features/tour/TourProvider';
 
-const RAIL = [
+interface Item { to: string; label: string; end?: boolean; /** Ainda não abre. */ soon?: boolean }
+const RAIL: Item[] = [
   { to: '/', label: 'Mesa', end: true },
   { to: '/tarefas', label: 'Tarefas' },
   { to: '/documentacao', label: 'Documentação' },
-  { to: '/dados', label: 'Dados' },
+  { to: '/dados', label: 'Dados', soon: true },
 ];
-const CONFIG = [
+const CONFIG: Item[] = [
   { to: '/conectar', label: 'Projeto' },
-  { to: '/padroes', label: 'Padrões' },
-  { to: '/time', label: 'Time' },
+  { to: '/padroes', label: 'Padrões', soon: true },
+  { to: '/time', label: 'Time', soon: true },
   { to: '/preferencias', label: 'Preferências' },
 ];
 
 /** A barra lateral: só o nome de cada tela, sempre à vista. */
 export function Rail() {
   const { data } = useOverview();
-  const item = (r: { to: string; label: string; end?: boolean }) => (
+  const item = (r: Item) => (r.soon ? <span key={r.to} className="rail-soon">{r.label}<small>em breve</small></span> :
     <NavLink key={r.to} to={r.to} end={r.end} className={({ isActive }) => (isActive ? 'active' : '')}>{r.label}</NavLink>
   );
   return (

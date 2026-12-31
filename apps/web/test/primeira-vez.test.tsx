@@ -89,7 +89,7 @@ describe('primeira vez', () => {
     await user.click(screen.getByRole('button', { name: 'Seguir' }));
     await user.click(screen.getByRole('button', { name: 'Conferir a pasta' }));
     await user.click(await screen.findByRole('button', { name: 'Ler o repositório' }));
-    expect(await screen.findByText(/Nenhuma tarefa ainda: crie a primeira na Mesa/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nenhuma tarefa ainda: o Tech Lead ajuda a começar/)).toBeInTheDocument();
     api.setup.mockResolvedValue({ needed: false, home: '/home/voce' });
     await user.click(screen.getByRole('button', { name: 'Ir para a Mesa' }));
     expect(await screen.findByText('a mesa')).toBeInTheDocument();

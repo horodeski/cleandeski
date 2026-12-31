@@ -9,6 +9,8 @@ import { plural } from '../../lib/format';
 import { lessMotion } from '../../lib/motion';
 import { useStored } from '../../lib/useStored';
 import { Alternador, Busca, type View } from './Busca';
+import { Convite } from '../comecar/Convite';
+import { MesaLimpa } from '../comecar/MesaLimpa';
 import { Detalhe } from './Detalhe';
 import { LOUSA_FECHADA, type LousaState } from './Lousa';
 import { matcher } from './matcher';
@@ -68,6 +70,8 @@ export function PortasPage() {
     <Shell crumbs={['Mesa']} find={<><Busca q={q} onChange={setQ} hotkey={!lousa.open} /><Alternador view={view} onChange={show} /></>} bare
       hero={<Hero tour="mesa-hero" title="Mesa" sub={sub} />}>
       <ErrorNote error={pull.error ?? shelve.error} />
+      {s && <Convite s={s} />}
+      {s && <MesaLimpa s={s} />}
       <Quadro q={q} landed={landed} lousa={lousa} onLousa={changeLousa} onShelve={async n => { if (!shelve.isPending) await shelve.mutateAsync([n]); }} onPull={async n => { if (pull.isPending) return; await pull.mutateAsync([n]); setLanded(n); }}>
         {view === 'lista' ? <Pastas q={q} landed={landed} /> : undefined}
       </Quadro>

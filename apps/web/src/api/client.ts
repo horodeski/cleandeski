@@ -1,4 +1,4 @@
-import type { Changes, Connection, Docs, HarnessView, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
+import type { Changes, Connection, Docs, HarnessView, Issue, KickoffAccept, KickoffAnswers, NewImage, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
 
 /** Um repositório da pessoa, para escolher na primeira vez. */
 export interface SetupRepo { name: string; branch: string; pushedAt: string }
@@ -36,7 +36,14 @@ export const api = {
   sync: () => call<{ issues: number; shallow: number }>('POST', '/sync'),
   settings: (patch: Partial<Settings>) => call<Settings>('PUT', '/settings', patch),
 
-  createTask: (title: string, body: string) => call<Issue>('POST', '/tasks', { title, body }),
+  /** Um projeto novo: manda as respostas e recebe uma proposta. Só o aceite cria tarefas. */
+  startKickoff: (a: KickoffAnswers) => call('POST', '/kickoff', a),
+  adjustKickoff: (feedback: string, edits: KickoffAccept) => call('POST', '/kickoff/adjust', { feedback, ...edits }),
+  retryKickoff: () => call('POST', '/kickoff/retry'),
+  acceptKickoff: (a: KickoffAccept) => call<{ created: number[] }>('POST', '/kickoff/accept', a),
+
+  /** As imagens ficam no computador da pessoa; para o GitHub, vai só o texto. */
+  createTask: (title: string, body: string, images: NewImage[] = []) => call<Issue>('POST', '/tasks', { title, body, images }),
   createIssue: (p: { door: 1 | 2; from: number; qid: string; option: string; title: string }) => call<Issue>('POST', '/issues', p),
   /** Guarda a tarefa na gaveta. */
   shelve: (n: number) => call('POST', `/tasks/${n}/shelve`),

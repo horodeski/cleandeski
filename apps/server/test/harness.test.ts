@@ -19,7 +19,7 @@ describe('harness', () => {
   it('o modo de cada papel bate com o que o company pede', () => {
     const src = readFileSync(new URL('../src/services/company.ts', import.meta.url), 'utf8');
     for (const [role, { mode, desk }] of Object.entries(ROLE_MODE)) {
-      const call = src.match(new RegExp(`role: '${role}', mode: '(\\w+)'(, cwd: desk\\.dir)?`));
+      const call = src.match(new RegExp(`this\\.ask\\(n, \\{ role: '${role}', mode: '(\\w+)'(, cwd: desk\\.dir)?`));
       expect(call, role).not.toBeNull();
       expect(call![1], role).toBe(mode);
       expect(Boolean(call![2]), role).toBe(desk);

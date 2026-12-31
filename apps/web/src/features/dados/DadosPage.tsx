@@ -36,7 +36,7 @@ function Consumo({ s }: { s: State }) {
         [`Tudo, desde ${dayMonth(new Date(first.at))}`, <b key="a" className="mono">{money(costOf(s.usage))}</b>],
       ]} />
       <KVs rows={(Object.keys(ROLE_INFO) as RoleId[]).map(r => [ROLE_INFO[r].name, <span key={r} className="mono">{money(costOf(s.usage.filter(u => u.role === r)))}</span>])} />
-      <KVs rows={byIssue(s.usage).slice(0, 8).map(t => [t.issue === null ? 'Ordem de prioridade (PO)' : `#${t.issue} · ${titleOf(s, t.issue)}`, <span key="v" className="mono">{money(t.cost)}</span>])} />
+      <KVs rows={byIssue(s.usage).slice(0, 8).map(t => [t.issue === null ? 'Fora das tarefas' : `#${t.issue} · ${titleOf(s, t.issue)}`, <span key="v" className="mono">{money(t.cost)}</span>])} />
     </Panel>
   );
 }

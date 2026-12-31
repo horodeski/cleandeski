@@ -24,6 +24,7 @@ export function due(notices: Notice[], done: string[], prefs: Prefs, now: Date) 
 
 function where(n: Notice, s: State) {
   if (n.kind === 'budget') return '/preferencias';
+  if (n.issue === null && (n.kind === 'plan' || n.kind === 'error')) return '/comecar'; // a proposta de um projeto novo
   if (n.issue === null || n.kind === 'drawer') return '/';
   if (n.kind === 'new') return `/?tarefa=${n.issue}`;
   return n.kind === 'question' && s.proposals[n.issue]?.status === 'pending' ? `/refinar/${n.issue}` : `/issue/${n.issue}`;

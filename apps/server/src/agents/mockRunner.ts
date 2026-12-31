@@ -1,4 +1,4 @@
-import type { BuildDraft, Issue, PageDraft, PlanDraft, ProposalDraft, ReviewDraft } from '@cleandeski/shared';
+import type { BuildDraft, Issue, KickoffDraft, PageDraft, PlanDraft, ProposalDraft, ReviewDraft } from '@cleandeski/shared';
 import { PO_WRITING } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner, Spent } from './runner';
 
@@ -10,6 +10,20 @@ const EXAMPLE_SPENT: Record<AgentRequest<unknown>['role'], Spent> = {
   tl: { costUsd: 0.25, inputTokens: 210_000, outputTokens: 3_200 },
   dv: { costUsd: 0.6, inputTokens: 900_000, outputTokens: 14_000 },
   qa: { costUsd: 0.2, inputTokens: 160_000, outputTokens: 2_500 },
+};
+
+const EXAMPLE_KICKOFF: KickoffDraft = {
+  summary: 'Um sistema em que o profissional monta orçamentos e o cliente aprova por um link.',
+  architecture: { choice: 'Uma aplicação só, separada por assunto', why: 'É você cuidando de tudo, com pouca gente usando ao mesmo tempo. Uma aplicação só é mais fácil de testar e de publicar.', later: 'Separe uma parte só quando ela precisar crescer ou ser publicada sozinha.' },
+  stack: [{ name: 'React e TypeScript', why: 'A tela avisa dos erros antes de rodar.' }, { name: 'Node e Fastify', why: 'A mesma linguagem na tela e no servidor.' }, { name: 'SQLite', why: 'Um arquivo só, sem servidor de banco para cuidar.' }],
+  assumptions: ['O cliente não precisa de conta: basta o link.'],
+  standards: { architecture: 'Uma pasta por assunto: servicos, orcamentos, clientes.\nA rota chama o serviço; só o serviço fala com o banco.', design: 'Componentes em src/ui. Textos curtos, em português.', code: 'TypeScript estrito, sem any.\nDinheiro sempre em centavos inteiros.', tests: 'Vitest. Todo cálculo de total tem teste. npm test roda tudo.', avoid: 'Microsserviços, filas e cache.\nBiblioteca nova sem motivo no plano.' },
+  tasks: [
+    { title: 'Criar a base do projeto', body: 'React, Node e SQLite numa aplicação só.\n\nPronto quando:\n- um comando abre a tela e o servidor\n- a tela mostra um dado que veio do banco\n- há um teste passando' },
+    { title: 'Cadastrar serviços com preço', body: 'O profissional guarda o que oferece.\n\nPronto quando:\n- dá para criar, editar e apagar um serviço\n- um preço negativo mostra um erro' },
+    { title: 'Montar um orçamento', body: 'Juntar serviços e quantidades para um cliente.\n\nPronto quando:\n- o total é calculado no servidor\n- o orçamento aparece numa lista' },
+    { title: 'Aprovar o orçamento por um link', body: 'O cliente abre o link, sem conta.\n\nPronto quando:\n- o link não dá para adivinhar\n- aprovar ou recusar aparece para o profissional' },
+  ],
 };
 
 /** Respostas de exemplo, coerentes com a issue. Sem custo, para testar a interface e para os testes. */
@@ -31,6 +45,7 @@ export class MockRunner implements AgentRunner {
     const issue = c.issue as Issue | undefined;
     const t = issue?.title ?? 'a issue';
     if (typeof c.page === 'string') return { text: `${c.page.trimEnd()}\n\n> Revisto agora, no modo de exemplo.\n` } satisfies PageDraft;
+    if (c.kickoff) return EXAMPLE_KICKOFF;
     switch (req.role) {
       case 'po': return {
         title: t.replace(/^melhorar\s+/i, '').replace(/^./, s => s.toUpperCase()),

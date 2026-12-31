@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BuildDraft, DIGEST_HOUR, SKIPPABLE, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
-  type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
+  BuildDraft, DIGEST_HOUR, SKIPPABLE, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, KickoffDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
+  type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type KickoffAccept, type KickoffAnswers, type NewImage, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
 } from '@cleandeski/shared';
 import { buildDelivery, codeSize } from './delivery';
 import { OverBudget, type AgentRequest, type AgentRunner } from '../agents/runner';
-import { PROMPT, SYSTEM, brief, standardsText } from '../agents/prompts';
+import { KICKOFF_SYSTEM, PROMPT, SYSTEM, brief, imagesText, standardsText } from '../agents/prompts';
 import type { GitHub } from '../github/github';
 import type { Git, Worktree } from '../git/git';
+import type { ImageStore } from '../store/imageStore';
 import type { StateStore } from '../store/stateStore';
 import type { EventBus } from '../events';
 import { adrText, buildDocs, docsText } from './docs';
@@ -43,6 +44,7 @@ export class Company {
     private git: Git,
     private agents: AgentRunner,
     private bus: EventBus,
+    private images: ImageStore,
   ) {}
 
   /** Liga o app a outro repositório: usado no fim da primeira vez, sem reiniciar o servidor. */
@@ -103,7 +105,7 @@ export class Company {
   /** Ao iniciar, nenhum agente está rodando: o que ficou pela metade vira erro, em vez de esperar para sempre. */
   recover() {
     this.startClocks();
-    this.store.update(st => { for (const d of Object.values(st.docs)) if (d.status === 'writing') { d.status = 'error'; d.error = RESTARTED; } });
+    this.store.update(st => { for (const d of Object.values(st.docs)) if (d.status === 'writing') { d.status = 'error'; d.error = RESTARTED; } if (st.kickoff?.status === 'working') st.kickoff = { ...st.kickoff, status: 'error', error: RESTARTED }; });
     const s = this.state;
     const stuck = new Set([
       ...Object.values(s.runs).filter(r => r.status === 'working').map(r => r.issue),
@@ -187,21 +189,29 @@ export class Company {
   private enabled(role: RoleId) { return this.state.settings.roles[role]?.enabled !== false; }
   /** O que a pessoa tirou deste papel em Time, só dentro do que o papel deixa tirar. */
   private skip(role: RoleId) { return (this.state.settings.roles[role]?.skip ?? []).filter(k => SKIPPABLE[role].includes(k)); }
-  /** Todo trabalho de agente passa por aqui: o que ele gastou fica guardado na issue. */
-  private async ask<T>(issue: number, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
+  /** Todo trabalho de agente passa por aqui: o que ele gastou fica guardado na issue. null: não é de uma tarefa. */
+  private async ask<T>(issue: number | null, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
     // Sem docs/, ou se o git não responder, o agente trabalha só com o código.
     const skip = this.skip(req.role);
     const docs = skip.includes('docs') ? '' : await this.git.readDocs().then(docsText, () => '');
     const system = req.system + (skip.includes('standards') ? '' : standardsText(this.state.settings.standards)) + docs;
     const budgetUsd = this.budgetLeft();
     if (budgetUsd <= 0) throw new Error(this.overLimit());
-    return this.agents.run({ ...req, system, budgetUsd, skip, onUsage: spent => {
+    const prompt = req.prompt + imagesText(issue === null ? [] : this.imagesOf(issue));
+    return this.agents.run({ ...req, prompt, system, budgetUsd, skip, onUsage: spent => {
       if (!spent.costUsd && !spent.inputTokens && !spent.outputTokens) return; // caiu antes de chamar o modelo
       const { limitUsd, warn } = this.state.settings.prefs, before = spentOn(this.state.usage);
       this.store.update(s => { s.usage.push({ ...spent, id: randomUUID(), at: now(), issue, role: req.role }); });
       if (warn && before < limitUsd * WARN_AT && before + spent.costUsd >= limitUsd * WARN_AT) this.notify('budget', null, `Os agentes já usaram ${usd(before + spent.costUsd)} de ${usd(limitUsd)} hoje.`);
-      this.change('usage', issue);
+      this.change('usage', issue ?? undefined);
     } }).catch(e => { throw e instanceof OverBudget ? new Error(this.overLimit()) : e; });
+  }
+  /** As imagens que ela juntou à tarefa, com o caminho no disco. Uma que sumiu da pasta fica de fora. */
+  private imagesOf(n: number) { return (this.state.images[n] ?? []).flatMap(i => { const path = this.images.path(i.file); return path ? [{ name: i.name, path }] : []; }); }
+  image(file: string) {
+    const img = this.images.read(file);
+    if (!img) throw new NotFound('Esta imagem não está mais no seu computador.');
+    return img;
   }
   private budgetLeft() { return this.state.settings.prefs.limitUsd - spentOn(this.state.usage); }
   private overLimit() { return `O limite de gasto de hoje, ${usd(this.state.settings.prefs.limitUsd)}, acabou. Aumente em Preferências, ou tente de novo amanhã.`; }
@@ -259,13 +269,84 @@ export class Company {
   }
 
   /** Tarefa nova, escrita pela pessoa. Basta o título: entra no backlog, e só vai para o PO quando a pessoa levar. */
-  async createTask(title: string, body = '') {
+  async createTask(title: string, body = '', images: NewImage[] = []) {
     if (!this.github.canWrite) throw new Conflict('Para criar tarefas, ponha um GITHUB_TOKEN no .env.');
-    const created = await this.github.createIssue({ title, body });
+    // As imagens vêm antes: se uma não serve, a tarefa não chega a ser criada. Para o GitHub, vai só o texto.
+    const saved = this.images.save(images);
+    const created = await this.github.createIssue({ title, body }).catch(e => { this.images.remove(saved); throw e; });
+    if (saved.length) this.store.update(s => { s.images[created.number] = saved; });
     this.addToBacklog(created);
     this.decide({ issue: created.number, door: null, title: 'Nova tarefa', choice: `criou a #${created.number}`, outcome: 'accepted' });
     this.change('issue', created.number);
     return created;
+  }
+
+  /* ---------------- por onde começar (projeto novo) ---------------- */
+  /** Ela contou o que quer construir: o Tech Lead propõe a arquitetura, os padrões e as primeiras tarefas. Nada é criado aqui. */
+  startKickoff(answers: KickoffAnswers) {
+    this.notCreating();
+    this.store.update(s => { s.kickoff = { status: 'working', answers, note: 'O Tech Lead está lendo as suas respostas', created: [], updatedAt: now() }; });
+    this.runKickoff();
+  }
+
+  /** Refaz a partir da versão dela, e não da que o agente escreveu. */
+  adjustKickoff(feedback: string, edits: KickoffAccept) {
+    this.notCreating();
+    const k = this.state.kickoff;
+    if (k?.status !== 'pending' || !k.draft) throw new Conflict('Esta proposta não está esperando você.');
+    this.store.update(s => { s.kickoff = { ...k, status: 'working', draft: { ...k.draft!, ...edits }, feedback, note: 'O Tech Lead está refazendo a proposta', updatedAt: now() }; });
+    this.decide({ issue: null, door: null, title: 'Começo do projeto', choice: 'pediu ajuste', outcome: 'adjusted', reason: feedback });
+    this.runKickoff();
+  }
+
+  retryKickoff() {
+    this.notCreating();
+    if (this.state.kickoff?.status !== 'error') throw new Conflict('A proposta não parou com erro.');
+    this.store.update(s => { s.kickoff = { ...s.kickoff!, status: 'working', error: undefined, note: 'O Tech Lead está tentando de novo', updatedAt: now() }; });
+    this.runKickoff();
+  }
+
+  private runKickoff() {
+    const { answers, draft, feedback } = this.state.kickoff!;
+    const set = (patch: Partial<NonNullable<State['kickoff']>>) => { this.store.update(s => { if (s.kickoff) s.kickoff = { ...s.kickoff, ...patch, updatedAt: now() }; }); this.change('kickoff'); };
+    this.change('kickoff');
+    this.background(undefined, async () => {
+      try {
+        const next = await this.ask(null, { role: 'tl', mode: 'read', model: this.model('tl'), system: KICKOFF_SYSTEM, prompt: PROMPT.kickoff(answers, draft && feedback ? { draft, feedback } : undefined), schema: KickoffDraft, context: { kickoff: answers }, onProgress: note => set({ note }) });
+        set({ status: 'pending', draft: next, feedback: undefined, note: undefined, error: undefined });
+        this.notify('plan', null, 'A proposta para começar o projeto espera você.');
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        set({ status: 'error', error, note: undefined });
+        this.notify('error', null, `A proposta para começar o projeto parou: ${error}`);
+      }
+    });
+  }
+
+  private creating = false;
+  private notCreating() {
+    if (this.creating) throw new Conflict('As tarefas ainda estão sendo criadas.');
+    if (this.state.kickoff?.status === 'working') throw new Conflict('O Tech Lead ainda está escrevendo a proposta.');
+  }
+
+  /** Ela aceitou: guarda os padrões e cria as tarefas que ficaram, em ordem. Se o GitHub falhar no meio, o que falta continua na proposta. */
+  async acceptKickoff({ standards, tasks }: KickoffAccept) {
+    this.notCreating();
+    const k = this.state.kickoff;
+    if (k?.status !== 'pending' || !k.draft) throw new Conflict('Esta proposta não está esperando você.');
+    if (tasks.length && !this.github.canWrite) throw new Conflict('Para criar tarefas, ponha um GITHUB_TOKEN no .env.');
+    this.creating = true;
+    try {
+      const was = k.draft, edited = tasks.length !== was.tasks.length || JSON.stringify(tasks) !== JSON.stringify(was.tasks) || Object.entries(standards).some(([f, v]) => v !== was.standards[f as keyof typeof was.standards].trim());
+      this.store.update(s => { s.settings.standards = standards; s.kickoff!.draft = { ...was, standards, tasks }; });
+      for (const t of tasks) {
+        const { number } = await this.createTask(t.title, t.body);
+        this.store.update(s => { const x = s.kickoff!; x.created.push(number); x.draft!.tasks.shift(); });
+      }
+      this.store.update(s => { s.kickoff = { ...s.kickoff!, status: 'done', updatedAt: now() }; });
+      this.decide({ issue: null, door: null, title: 'Começo do projeto', choice: edited ? 'aceitou com edição' : 'aceitou', outcome: edited ? 'adjusted' : 'accepted' });
+      return { created: this.state.kickoff!.created };
+    } finally { this.creating = false; this.change('kickoff'); }
   }
 
   /** Guarda a tarefa na gaveta sem esperar os dias. A que está com um agente anda sozinha, e fica na Mesa. */

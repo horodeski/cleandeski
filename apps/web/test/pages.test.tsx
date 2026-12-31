@@ -238,7 +238,7 @@ describe('Porta 1 · a tarefa sem proposta aberta', () => {
     expect(await screen.findByRole('button', { name: 'Criar no GitHub' })).toBeDisabled();
     await userEvent.type(screen.getByLabelText('O que você quer fazer'), 'Calculadora');
     await userEvent.click(screen.getByRole('button', { name: 'Criar no GitHub' }));
-    expect(api.createTask).toHaveBeenCalledWith('Calculadora', '');
+    expect(api.createTask).toHaveBeenCalledWith('Calculadora', '', []);
     expect(await screen.findByText('outra tela')).toBeInTheDocument();
   });
 });
@@ -774,7 +774,7 @@ describe('Consumo', () => {
     await userEvent.click(top);
     expect(screen.getByRole('button', { name: /^#22 · PUT de anexos.*1,50$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^#40 · Melhorar o campo de hora.*0,25$/ })).toBeInTheDocument();
-    expect(screen.getByText('Ordem de prioridade (PO)')).toBeInTheDocument();
+    expect(screen.getByText('Fora das tarefas')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Semana/ }));
     expect(screen.getByText('Na semana, por tarefa')).toBeInTheDocument();
   });

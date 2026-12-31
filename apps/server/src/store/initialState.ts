@@ -29,6 +29,7 @@ export function initialState(repo: string, repoPath: string): State {
     shelved: {},
     docs: {},
     notices: [],
+    images: {},
     clockAt: null,
     syncedAt: null,
   };

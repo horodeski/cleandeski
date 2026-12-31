@@ -9,6 +9,7 @@ import { useHotkeys } from '../../lib/useHotkeys';
 import { SIZE_NAME } from '../../lib/format';
 import { Celula, FROM_REFINAR, FolhaShell, Papel, Parte, faltam } from './FolhaShell';
 import { RefinarEscrevendo } from './RefinarEscrevendo';
+import { Imagens } from './Imagens';
 import { RefinarPapel } from './RefinarPapel';
 
 const SIZES = ['P', 'M', 'G'];
@@ -88,6 +89,7 @@ export function RefinarPage() {
               <span className="mono faint">#{n} · tarefa</span>
               <h2>{issue.title}</h2>
               <p className="lead" style={{ whiteSpace: 'pre-wrap' }}>{issue.body || 'Sem descrição.'}</p>
+              <Imagens n={n} />
             </Parte>
           </Papel>
         )}

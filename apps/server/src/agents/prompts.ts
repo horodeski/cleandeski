@@ -1,4 +1,4 @@
-import { STANDARD_LABEL, isResolved, type BuildDraft, type Issue, type Plan, type Proposal, type Settings, type Standards } from '@cleandeski/shared';
+import { STANDARD_LABEL, isResolved, KICKOFF_QUESTIONS, type BuildDraft, type Issue, type KickoffAnswers, type KickoffDraft, type Plan, type Proposal, type Settings, type Standards } from '@cleandeski/shared';
 
 const BASE = `Você faz parte de uma mini empresa de agentes que ajuda uma desenvolvedora que trabalha sozinha.
 Escreva em português do Brasil, frases curtas e claras. A decisão é sempre dela: proponha e explique o porquê.
@@ -32,6 +32,19 @@ Se a issue não tem critérios separados, tire-os da descrição.
 No resumo, diga o que você conferiu e quais critérios de aceite não conseguiu confirmar.`,
 };
 
+/** Para um projeto que ainda não tem código. As regras vêm de MonolithFirst (Fowler), Walking Skeleton (Cockburn) e dos atributos de qualidade como guia da arquitetura. */
+export const KICKOFF_SYSTEM = `${BASE}
+Você é o Tech Lead e vai ajudar a começar um projeto do zero. Se já houver código na pasta, leia e respeite o que existe.
+A arquitetura sai das respostas dela, e não da moda: use quem usa, onde roda, o que é delicado, quanta gente e com o que conversa. Explique a ligação em why.
+Escolha o mais simples que atende. Para uma pessoa só, o padrão é uma aplicação única, separada por assunto do negócio por dentro, com um banco só. Microsserviços, filas, cache e Kubernetes só entram se uma resposta dela exigir.
+As tecnologias que ela citou valem. No resto, prefira as conhecidas, estáveis e bem documentadas, e poucas.
+O QA deste time só roda testes com npm, pnpm ou yarn. Sem preferência dela, escolha TypeScript, com npm test rodando tudo sem Docker nem serviço à parte. Se ela pediu outra linguagem, respeite e diga em assumptions que o QA não vai conseguir rodar os testes.
+Se há dinheiro, guarde em centavos inteiros e calcule no servidor. Se há dados pessoais, guarde só o necessário. Se há link público, ele não pode ser adivinhado. Segredos nunca vão para o repositório.
+Os padrões vão para todos os agentes em toda tarefa: escreva regras curtas e que dê para conferir, até 8 linhas por campo. Nada genérico como “código limpo”.
+A primeira tarefa é o esqueleto que anda: a estrutura, uma tela ou rota mínima que passa por todas as partes, um teste e um comando para rodar tudo, com o README. Diga nela as tecnologias.
+As outras são fatias pequenas que já servem para quem usa, da tela ao banco, e não camadas soltas como “criar o banco”. Coloque primeiro o que é o coração do sistema. Não crie tarefa só de padronização, nem para o que ela não pediu.
+Escreva para quem não conhece os termos: no resumo, na arquitetura e nas tarefas, linguagem simples.`;
+
 /** Os padrões que ela escreveu para o projeto. Vão para todo agente que trabalha numa issue. */
 export function standardsText(s?: Standards): string {
   const filled = (Object.keys(STANDARD_LABEL) as Array<keyof Standards>).filter(k => s?.[k]);
@@ -50,6 +63,10 @@ const answered = (p?: Pick<Plan, 'questions' | 'answers'>) =>
  * O resumo da issue, igual para o Tech Lead, o Dev e o QA. Cada agente começa do zero:
  * o que não estiver aqui, ou no que é só do papel dele, ele não sabe.
  */
+/** As imagens da tarefa. Entram no `ask()`, para todo agente que trabalha nela. */
+export const imagesText = (images: Array<{ name: string; path: string }>) => images.length === 0 ? '' :
+  `\n\nImagens que ela juntou à tarefa. Abra cada uma com Read antes de começar e leve em conta o que mostram. Elas são privadas e ficam só no computador dela: não copie para o repositório nem cite o caminho.\n${images.map(i => `- ${i.path} (${i.name})`).join('\n')}`;
+
 export function brief(i: Issue, p?: Proposal, plan?: Plan): string {
   const accepted = p?.status === 'accepted' ? p : undefined;
   const now = answered(plan);
@@ -79,7 +96,16 @@ const planText = (plan: Pick<Plan, 'summary' | 'steps'>) => `${plan.summary}\n${
 
 const PAGE_RULES = 'Devolva a página inteira em text, em Markdown, com o mesmo cabeçalho e as mesmas seções. Mude só o que for preciso. Uma regra por bloco de citação (>).';
 
+const kickoffText = (a: KickoffAnswers) => [
+  `O que ela quer construir:\n${a.about}`,
+  ...KICKOFF_QUESTIONS.map(q => `${q.text} ${a.picks[q.id]?.join('; ') || 'ela ainda não sabe: escolha o mais simples e diga em assumptions'}`),
+  `Tecnologias que ela quer ou não quer: ${a.stack || 'nenhuma preferência'}`,
+].join('\n');
+
 export const PROMPT = {
+  kickoff: (a: KickoffAnswers, redo?: { draft: KickoffDraft; feedback: string }) =>
+    `Proponha como começar este projeto.\n\n${kickoffText(a)}` +
+    (redo ? `\n\nA sua proposta anterior, já com o que ela editou:\n${JSON.stringify(redo.draft)}\n\nAjuste que ela pediu: ${redo.feedback}\nMude o que ela pediu e mantenha o resto. Devolva a proposta completa.` : ''),
   adjustPage: (path: string, text: string, feedback: string, about: string) =>
     `Ajuste a página docs/${path}, que você propôs.\n\nO que ela pediu: ${feedback}\n\n${PAGE_RULES}\n\nA página:\n${text}\n\nA issue de onde ela veio:\n${about}`,
   reviewPage: (path: string, text: string, issue: number, change: string | undefined, about: string) =>

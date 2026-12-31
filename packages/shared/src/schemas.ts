@@ -258,7 +258,7 @@ export type Decision = z.infer<typeof Decision>;
 export const Usage = z.object({
   id: z.string(),
   at: z.string(),
-  /** null: um trabalho antigo do backlog inteiro, de quando o PO montava a ordem. O gasto continua contando. */
+  /** null: um trabalho que não é de uma tarefa, como o começo do projeto. */
   issue: z.number().int().nullable(),
   role: RoleId,
   costUsd: z.number(),
@@ -463,8 +463,76 @@ export type DocPage = z.infer<typeof DocPage>;
 export const Docs = z.object({ branch: z.string(), pages: z.array(DocPage) });
 export type Docs = z.infer<typeof Docs>;
 
+/* ---------- Por onde começar ---------- */
+/** O que muda a arquitetura de um projeto novo, numa pergunta curta. `many`: dá para marcar mais de uma. */
+export const KICKOFF_QUESTIONS: Array<{ id: string; text: string; why: string; options: string[]; many?: boolean }> = [
+  { id: 'who', text: 'Quem vai usar?', why: 'Decide se precisa de login e de quem vê o quê.', options: ['Só eu', 'Uma equipe', 'Clientes com conta', 'Qualquer pessoa com um link'], many: true },
+  { id: 'where', text: 'Onde vai funcionar?', why: 'Decide se há tela, e de que tipo.', options: ['No navegador', 'App de celular', 'Nos dois', 'Sem tela: API ou terminal'] },
+  { id: 'data', text: 'O que ele guarda de delicado?', why: 'Muda os cuidados com segurança e com os cálculos.', options: ['Dados pessoais', 'Dinheiro', 'Arquivos e fotos', 'Nada disso'], many: true },
+  { id: 'load', text: 'Quantas pessoas ao mesmo tempo, no primeiro ano?', why: 'Evita montar uma estrutura maior do que precisa.', options: ['Até 50', 'Centenas', 'Milhares'] },
+  { id: 'links', text: 'Conversa com outros sistemas?', why: 'Cada ligação é um ponto que pode falhar.', options: ['E-mail ou WhatsApp', 'Pagamento', 'Outra API', 'Nenhum'], many: true },
+  { id: 'goal', text: 'Para que é o projeto?', why: 'Muda o quanto vale investir em deploy e em operação.', options: ['Estudar e mostrar', 'Usar no dia a dia', 'Vender'] },
+];
+export const KickoffAnswers = z.object({
+  about: z.string().trim().min(20, 'Conte um pouco mais: o que o sistema faz e para quem.').max(4000),
+  /** O que ela marcou em cada pergunta. Vazio: ainda não sabe. */
+  picks: z.record(z.string(), z.array(z.string().max(100)).max(6)),
+  stack: z.string().trim().max(1000).default(''),
+});
+export type KickoffAnswers = z.infer<typeof KickoffAnswers>;
+
+const KickoffTask = z.object({
+  title: z.string().trim().min(3).max(200).describe('O que passa a existir, no infinitivo, em até 10 palavras'),
+  body: z.string().trim().max(20_000).describe('O contexto em 1 a 3 frases e, numa linha própria, "Pronto quando:" com 2 a 4 itens de lista que dê para testar'),
+});
+/** O que o Tech Lead devolve para um projeto que ainda não tem código. */
+export const KickoffDraft = z.object({
+  summary: z.string().describe('O sistema que você entendeu, em 1 ou 2 frases simples'),
+  architecture: z.object({
+    choice: z.string().describe('A arquitetura escolhida, em até 12 palavras'),
+    why: z.string().describe('Por que ela serve para as respostas dela, em 1 a 3 frases simples'),
+    later: z.string().describe('O sinal concreto de que é hora de mudar, em 1 frase'),
+  }),
+  stack: z.array(z.object({ name: z.string(), why: z.string().describe('O motivo, em uma frase curta') })).min(1).max(8),
+  assumptions: z.array(z.string()).max(4).describe('O que ela não disse e você supôs, uma frase por item'),
+  standards: z.object({
+    architecture: z.string().describe('A estrutura de pastas, as camadas e quem pode chamar quem'),
+    design: z.string().describe('Componentes, cores, tom dos textos e acessibilidade. Vazio se não há tela'),
+    code: z.string().describe('Idioma dos nomes, tipos, erros e bibliotecas'),
+    tests: z.string().describe('O que testar, com o quê e o comando que roda tudo'),
+    avoid: z.string().describe('O que não entra agora'),
+  }),
+  tasks: z.array(KickoffTask).min(3).max(8).describe('As primeiras tarefas, na ordem de fazer'),
+});
+export type KickoffDraft = z.infer<typeof KickoffDraft>;
+/** O que ela aceitou: os padrões e só as tarefas que quer criar. */
+export const KickoffAccept = z.object({ standards: Standards, tasks: z.array(KickoffTask).max(8) });
+export type KickoffAccept = z.infer<typeof KickoffAccept>;
+export const Kickoff = z.object({
+  status: z.enum(['working', 'pending', 'error', 'done']),
+  answers: KickoffAnswers,
+  draft: KickoffDraft.extend({ tasks: z.array(KickoffTask) }).optional(),
+  feedback: z.string().optional(),
+  note: z.string().optional(),
+  error: z.string().optional(),
+  /** As tarefas que já foram criadas no GitHub. */
+  created: z.array(z.number().int()).default([]),
+  updatedAt: z.string(),
+});
+export type Kickoff = z.infer<typeof Kickoff>;
+
 /** 1: a porta 1 era Refinar e a 2, Priorizar. 2: Priorizar vem primeiro. 3: o PO também ordena, e o papel `sm` saiu. 4: priorizar e refinar viraram uma porta só. */
 export const STATE_VERSION = 4;
+
+/* ---------- Imagens da tarefa: ficam só no computador da pessoa ---------- */
+export const IMAGE_MAX_COUNT = 6;
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+/** Uma imagem guardada. `file` é o nome na pasta `data/images`; `name`, o que ela tinha. */
+export const TaskImage = z.object({ file: z.string(), name: z.string() });
+export type TaskImage = z.infer<typeof TaskImage>;
+/** Uma imagem que chega com a tarefa nova, em base64. */
+export const NewImage = z.object({ name: z.string().trim().min(1).max(200).transform(n => n.replace(/\s+/g, ' ')), data: z.string().min(1) });
+export type NewImage = z.infer<typeof NewImage>;
 
 export const State = z.object({
   version: z.number().int().default(1),
@@ -491,6 +559,10 @@ export const State = z.object({
   notices: z.array(Notice).default([]),
   /** Até que hora os avisos com hora marcada (a gaveta e o resumo do dia) já foram conferidos. */
   clockAt: z.string().nullable().default(null),
+  /** As imagens de cada tarefa. Não vão para o GitHub. */
+  images: z.record(z.string(), z.array(TaskImage)).default({}),
+  /** A conversa de um projeto novo: as respostas dela e a proposta do Tech Lead. */
+  kickoff: Kickoff.optional(),
   syncedAt: z.string().nullable(),
 });
 export type State = z.infer<typeof State>;

@@ -1,9 +1,10 @@
 import Fastify, { type FastifyReply } from 'fastify';
 import cors from '@fastify/cors';
 import { z } from 'zod';
-import { PlanEdits, ProposalEdits, ReviewComment, Settings, isDocPath } from '@cleandeski/shared';
+import { KickoffAccept, KickoffAnswers, IMAGE_MAX_BYTES, IMAGE_MAX_COUNT, NewImage, PlanEdits, ProposalEdits, ReviewComment, Settings, isDocPath } from '@cleandeski/shared';
 import { Company, Conflict, NotFound } from '../services/company';
 import { buildOverview } from '../services/overview';
+import { BadImage } from '../store/imageStore';
 import { SetupError, type Setup } from '../services/setup';
 import type { HarnessInfo } from '../services/harness';
 import type { EventBus } from '../events';
@@ -14,12 +15,13 @@ const Answer = z.object({ qid: z.string(), answer: z.string().min(1) });
 
 export function buildApp(company: Company, bus: EventBus, setup?: Setup, info: HarnessInfo = { models: { big: 'claude-opus-5-5', fast: 'claude-sonnet-5-5' } }) {
   const app = Fastify({ logger: false });
-  app.register(cors, { origin: true });
+  // Só a web local lê a API: outro site aberto no navegador não pode ver o estado nem as imagens.
+  app.register(cors, { origin: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/ });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof NotFound) return reply.code(404).send({ error: err.message });
     if (err instanceof Conflict) return reply.code(409).send({ error: err.message });
-    if (err instanceof SetupError) return reply.code(400).send({ error: err.message });
+    if (err instanceof SetupError || err instanceof BadImage) return reply.code(400).send({ error: err.message });
     if (err instanceof z.ZodError) return reply.code(400).send({ error: err.issues[0]?.message ?? 'Dados inválidos' });
     return reply.code(500).send({ error: err instanceof Error ? err.message : 'Erro' });
   });
@@ -31,7 +33,7 @@ export function buildApp(company: Company, bus: EventBus, setup?: Setup, info: H
   app.get('/api/connection', async () => company.connection());
 
   app.get('/api/events', (req, reply) => {
-    reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'access-control-allow-origin': '*' });
+    reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     reply.raw.write('event: hello\ndata: {}\n\n');
     const off = bus.on(e => reply.raw.write(`event: change\ndata: ${JSON.stringify(e)}\n\n`));
     const ping = setInterval(() => reply.raw.write(': ping\n\n'), 20_000);
@@ -64,10 +66,22 @@ export function buildApp(company: Company, bus: EventBus, setup?: Setup, info: H
     return ok(reply, await company.createFollowUp(b.door, b.from, b.qid, b.option, b.title), 201);
   });
 
-  app.post('/api/tasks', async (req, reply) => {
-    const b = z.object({ title: z.string().trim().min(3, 'Escreva um título com pelo menos 3 letras.').max(200), body: z.string().trim().max(20_000).default('') }).parse(req.body);
-    return ok(reply, await company.createTask(b.title, b.body), 201);
+  app.get('/api/images/:file', async (req, reply) => {
+    const img = company.image(z.object({ file: z.string() }).parse(req.params).file);
+    return reply.header('x-content-type-options', 'nosniff').header('cache-control', 'private, max-age=86400').type(img.type).send(img.bytes);
   });
+
+  // Em base64, cada imagem cresce um terço.
+  app.post('/api/tasks', { bodyLimit: Math.ceil(IMAGE_MAX_COUNT * IMAGE_MAX_BYTES * 1.4) }, async (req, reply) => {
+    const b = z.object({ title: z.string().trim().min(3, 'Escreva um título com pelo menos 3 letras.').max(200), body: z.string().trim().max(20_000).default(''), images: z.array(NewImage).max(IMAGE_MAX_COUNT, `Cabem até ${IMAGE_MAX_COUNT} imagens por tarefa.`).default([]) }).parse(req.body);
+    return ok(reply, await company.createTask(b.title, b.body, b.images), 201);
+  });
+
+  // um projeto novo: as respostas dela viram uma proposta, e só o aceite cria tarefas
+  app.post('/api/kickoff', async (req, reply) => { company.startKickoff(KickoffAnswers.parse(req.body)); return ok(reply, { ok: true }, 202); });
+  app.post('/api/kickoff/adjust', async (req, reply) => { const b = KickoffAccept.extend({ feedback: z.string().trim().min(3, 'Escreva o que mudar.').max(4000) }).parse(req.body); company.adjustKickoff(b.feedback, { standards: b.standards, tasks: b.tasks }); return ok(reply, { ok: true }, 202); });
+  app.post('/api/kickoff/retry', async (_req, reply) => { company.retryKickoff(); return ok(reply, { ok: true }, 202); });
+  app.post('/api/kickoff/accept', async (req, reply) => ok(reply, await company.acceptKickoff(KickoffAccept.parse(req.body)), 201));
 
   app.post('/api/tasks/:n/shelve', async (req, reply) => { company.shelve(N.parse(req.params).n); return ok(reply); });
   app.post('/api/tasks/:n/pull', async (req, reply) => { company.pullBack(N.parse(req.params).n); return ok(reply); });

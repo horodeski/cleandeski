@@ -5,6 +5,7 @@ import { Chip, Pill, Rich } from '../../ui/kit';
 import { Texto } from '../../ui/Texto';
 import { SIZE_NAME } from '../../lib/format';
 import { Question } from '../perguntas/Question';
+import { Imagens } from './Imagens';
 import { Canhoto, Celula, Papel, Parte, type Atras } from './FolhaShell';
 
 interface Props {
@@ -35,6 +36,7 @@ export function RefinarPapel({ issue, p, onEdit, onAnswer, note, hint }: Props) 
         <span className="mono faint">#{issue.number} · tarefa</span>
         <h2><Texto label="Título" value={p.title} onChange={onEdit && (title => onEdit({ title }))} /></h2>
         <div className="lead"><Texto label="Descrição" value={p.problem} onChange={onEdit && (problem => onEdit({ problem }))} /></div>
+        <Imagens n={issue.number} />
         {note}
       </Parte>
       {(rules.length > 0 || onEdit) && <Parte title="Regras de negócio">{list('rules', rules, 'Regra', 'rule')}</Parte>}

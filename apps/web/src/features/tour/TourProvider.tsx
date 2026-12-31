@@ -7,8 +7,8 @@ const safe = <T,>(fn: () => T, fallback: T) => { try { return fn(); } catch { re
 const seen = (id: string) => safe(() => localStorage.getItem(SEEN(id)) === '1', false);
 const markSeen = (id: string) => safe(() => localStorage.setItem(SEEN(id), '1'), undefined);
 
-interface TourApi { start: (id: string) => void; startForPage: () => void; active: string | null }
-const Ctx = createContext<TourApi>({ start: () => {}, startForPage: () => {}, active: null });
+interface TourApi { start: (id: string) => void; startForPage: () => void; active: string | null; /** Aberto, ou prestes a abrir sozinho nesta tela: outro pop-up espera. */ busy: boolean }
+const Ctx = createContext<TourApi>({ start: () => {}, startForPage: () => {}, active: null, busy: false });
 export const useTour = () => useContext(Ctx);
 
 /** Tours guiados: destaca uma parte da tela por vez, com Voltar, Próximo e Pular. */
@@ -47,7 +47,9 @@ export function TourProvider({ children, autoStart = true }: { children: ReactNo
     return () => window.removeEventListener('keydown', onKey);
   }, [tour, startForPage]);
 
-  const api = useMemo(() => ({ start, startForPage, active: tour?.id ?? null }), [start, startForPage, tour]);
+  const own = tourFor(loc.pathname);
+  const busy = Boolean(tour) || (autoStart && Boolean(own) && !seen(own!.id));
+  const api = useMemo(() => ({ start, startForPage, active: tour?.id ?? null, busy }), [start, startForPage, tour, busy]);
   return (
     <Ctx.Provider value={api}>
       {children}

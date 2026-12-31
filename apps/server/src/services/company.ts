@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BuildDraft, DIGEST_HOUR, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
+  BuildDraft, DIGEST_HOUR, SKIPPABLE, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
   type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
 } from '@cleandeski/shared';
 import { OverBudget, type AgentRequest, type AgentRunner } from '../agents/runner';
@@ -175,14 +175,17 @@ export class Company {
 
   private model(role: RoleId) { return this.state.settings.roles[role]?.model ?? 'big'; }
   private enabled(role: RoleId) { return this.state.settings.roles[role]?.enabled !== false; }
+  /** O que a pessoa tirou deste papel em Time, só dentro do que o papel deixa tirar. */
+  private skip(role: RoleId) { return (this.state.settings.roles[role]?.skip ?? []).filter(k => SKIPPABLE[role].includes(k)); }
   /** Todo trabalho de agente passa por aqui: o que ele gastou fica guardado na issue. */
   private async ask<T>(issue: number, req: Omit<AgentRequest<T>, 'onUsage'>): Promise<T> {
     // Sem docs/, ou se o git não responder, o agente trabalha só com o código.
-    const docs = await this.git.readDocs().then(docsText, () => '');
-    const system = req.system + standardsText(this.state.settings.standards) + docs;
+    const skip = this.skip(req.role);
+    const docs = skip.includes('docs') ? '' : await this.git.readDocs().then(docsText, () => '');
+    const system = req.system + (skip.includes('standards') ? '' : standardsText(this.state.settings.standards)) + docs;
     const budgetUsd = this.budgetLeft();
     if (budgetUsd <= 0) throw new Error(this.overLimit());
-    return this.agents.run({ ...req, system, budgetUsd, onUsage: spent => {
+    return this.agents.run({ ...req, system, budgetUsd, skip, onUsage: spent => {
       if (!spent.costUsd && !spent.inputTokens && !spent.outputTokens) return; // caiu antes de chamar o modelo
       const { limitUsd, warn } = this.state.settings.prefs, before = spentOn(this.state.usage);
       this.store.update(s => { s.usage.push({ ...spent, id: randomUUID(), at: now(), issue, role: req.role }); });
@@ -238,7 +241,9 @@ export class Company {
   }
 
   updateSettings(patch: Partial<Settings>) {
-    this.store.update(s => { s.settings = { ...s.settings, ...patch, roles: { ...s.settings.roles, ...(patch.roles ?? {}) } }; });
+    // O Dev não desliga, e cada papel só tira o que pode tirar.
+    const roles = Object.fromEntries(Object.entries(patch.roles ?? {}).map(([r, v]) => [r, { ...v, enabled: r === 'dv' ? true : v.enabled, skip: [...new Set(v.skip ?? [])].filter(k => SKIPPABLE[r as RoleId].includes(k)) }]));
+    this.store.update(s => { s.settings = { ...s.settings, ...patch, roles: { ...s.settings.roles, ...roles } }; });
     this.change('settings');
     return this.state.settings;
   }

@@ -21,8 +21,7 @@ const RAIL: Item[] = [
 const CONFIG: Item[] = [
   { to: '/conectar', label: 'Projeto' },
   { to: '/padroes', label: 'Padrões', soon: true },
-  { to: '/time', label: 'Time', soon: true },
-  { to: '/harness', label: 'Harness' },
+  { to: '/time', label: 'Time' },
   { to: '/preferencias', label: 'Preferências' },
 ];
 

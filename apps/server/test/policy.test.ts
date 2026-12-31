@@ -70,3 +70,13 @@ describe('a pasta da issue', () => {
     expect(edit('../38/src/a.ts')).toBe(false);
   });
 });
+
+describe('o que a pessoa tira em Time', () => {
+  it('só acrescenta recusas: o bloqueio de push e rede vem antes de tudo', () => {
+    expect(bashPolicy('write', 'git push', ['commands']).ok).toBe(false);
+    expect(bashPolicy('write', 'git commit -m "x"', ['commands']).ok).toBe(true);
+    expect(bashPolicy('write', 'npm test', ['commands'])).toEqual({ ok: false, why: 'Você tirou o rodar comandos do Dev em Time. Ele só faz commit.' });
+    expect(bashPolicy('test', 'npm test', ['tests'])).toEqual({ ok: false, why: 'Você tirou o rodar testes do QA em Time.' });
+    expect(bashPolicy('read', 'ls', ['search']).ok).toBe(false);
+  });
+});

@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import { query, type CanUseTool, type HookCallback, type SDKPartialAssistantMessage, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { PO_WRITING } from '@cleandeski/shared';
+import { PO_WRITING, type Skip } from '@cleandeski/shared';
 import { OverBudget, type AgentMode, type AgentRequest, type AgentRunner, type Spent } from './runner';
 
 export const TOOLS: Record<AgentMode, string[]> = {
@@ -16,10 +16,17 @@ export const BLOCKED_LABELS = ['git push', 'git reset --hard', 'rm -rf / ou ~', 
 const BLOCKED = [/\bgit\s+push\b/, /\bgit\s+reset\s+--hard\b/, /\brm\s+-rf?\s+[/~]/, /\bcurl\b|\bwget\b/, /\bnpm\s+publish\b/, /\bgh\s+/];
 const TEST_ONLY = [/\b(npm|pnpm|yarn|npx)\s+(run\s+)?(test|vitest|jest|lint|typecheck|tsc)\b/, /\bgit\s+(status|diff|log|show)\b/, /^\s*(ls|cat|pwd)\b/];
 
-export function bashPolicy(mode: AgentMode, command: string): { ok: true } | { ok: false; why: string } {
+const RUNS_TESTS = TEST_ONLY[0]!, READS_GIT = TEST_ONLY[1]!;
+const COMMITS = /^\s*git\s+(add|commit|status|diff)\b/;
+
+/** As regras do papel vêm primeiro. O que a pessoa tirou em Time só acrescenta recusas: nunca libera nada. */
+export function bashPolicy(mode: AgentMode, command: string, skip: Skip[] = []): { ok: true } | { ok: false; why: string } {
   if (BLOCKED.some(r => r.test(command))) return { ok: false, why: 'Comando bloqueado pelo cleandeski: push, rede e apagar ficam com você.' };
   if (mode === 'test' && !TEST_ONLY.some(r => r.test(command))) return { ok: false, why: 'O QA só roda testes e lê o git.' };
   if (mode === 'read') return { ok: false, why: 'Este papel só lê o código.' };
+  if (mode === 'test' && skip.includes('tests') && RUNS_TESTS.test(command)) return { ok: false, why: 'Você tirou o rodar testes do QA em Time.' };
+  if (mode === 'test' && skip.includes('git') && READS_GIT.test(command)) return { ok: false, why: 'Você tirou o consultar o git do QA em Time.' };
+  if (mode === 'write' && skip.includes('commands') && !COMMITS.test(command)) return { ok: false, why: 'Você tirou o rodar comandos do Dev em Time. Ele só faz commit.' };
   return { ok: true };
 }
 
@@ -29,9 +36,10 @@ const ANSWER = 'StructuredOutput';
 const inside = (dir: string, file: string) => { const r = relative(dir, resolve(dir, file)); return r !== '' && !/^\.\.(\/|$)/.test(r) && !isAbsolute(r); };
 
 /** O que cada papel pode usar. Vale para qualquer ferramenta, inclusive as de conectores. */
-export function toolPolicy(mode: AgentMode, tool: string, input: Record<string, unknown>, cwd = process.cwd()): { ok: true } | { ok: false; why: string } {
+export function toolPolicy(mode: AgentMode, tool: string, input: Record<string, unknown>, cwd = process.cwd(), skip: Skip[] = []): { ok: true } | { ok: false; why: string } {
   if (tool === ANSWER) return { ok: true };
-  if (tool === 'Bash') return bashPolicy(mode, String(input.command ?? ''));
+  if (tool === 'Bash') return bashPolicy(mode, String(input.command ?? ''), skip);
+  if ((tool === 'Grep' || tool === 'Glob') && skip.includes('search') && TOOLS[mode].includes(tool)) return { ok: false, why: 'Você tirou o procurar deste papel em Time.' };
   // Cada issue tem a sua pasta: ninguém edita o seu clone nem a pasta de outra issue.
   if ((tool === 'Edit' || tool === 'Write') && !inside(cwd, String(input.file_path ?? ''))) return { ok: false, why: 'Só dá para editar dentro da pasta desta issue.' };
   return TOOLS[mode].includes(tool) ? { ok: true } : { ok: false, why: `${tool} não está liberado para este papel.` };
@@ -68,14 +76,14 @@ export class ClaudeRunner implements AgentRunner {
   async run<T>(req: AgentRequest<T>): Promise<T> {
     const cwd = req.cwd ?? this.cwd;
     const canUseTool: CanUseTool = async (tool, input) => {
-      const verdict = toolPolicy(req.mode, tool, input, cwd);
+      const verdict = toolPolicy(req.mode, tool, input, cwd, req.skip);
       return verdict.ok ? { behavior: 'allow' } : { behavior: 'deny', message: verdict.why };
     };
     // O Claude Code libera sozinho comandos de leitura e o que estiver nas suas permissões, sem chamar canUseTool.
     // O hook roda antes de toda ferramenta: é ele que garante a regra do papel.
     const guard: HookCallback = async input => {
       if (input.hook_event_name !== 'PreToolUse') return {};
-      const verdict = toolPolicy(req.mode, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>, cwd);
+      const verdict = toolPolicy(req.mode, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>, cwd, req.skip);
       return verdict.ok ? {} : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: verdict.why } };
     };
 
@@ -85,8 +93,8 @@ export class ClaudeRunner implements AgentRunner {
         cwd,
         model: this.models[req.model],
         systemPrompt: { type: 'preset', preset: 'claude_code', append: req.system },
-        tools: TOOLS[req.mode],
-        allowedTools: req.mode === 'read' ? TOOLS.read : ['Read', 'Grep', 'Glob'],
+        tools: TOOLS[req.mode].filter(t => !(req.skip?.includes('search') && (t === 'Grep' || t === 'Glob'))),
+        allowedTools: (req.mode === 'read' ? TOOLS.read : ['Read', 'Grep', 'Glob']).filter(t => !(req.skip?.includes('search') && (t === 'Grep' || t === 'Glob'))),
         permissionMode: 'default',
         canUseTool,
         hooks: { PreToolUse: [{ hooks: [guard] }] },

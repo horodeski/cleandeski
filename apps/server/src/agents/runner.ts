@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { RoleId, Usage } from '@cleandeski/shared';
+import type { RoleId, Skip, Usage } from '@cleandeski/shared';
 
 /** O que um trabalho gastou. */
 export type Spent = Pick<Usage, 'costUsd' | 'inputTokens' | 'outputTokens'>;
@@ -24,6 +24,8 @@ export interface AgentRequest<T> {
   context: Record<string, unknown>;
   /** Quanto este trabalho ainda pode gastar, em dólar. Ao passar disso, ele para com OverBudget. */
   budgetUsd?: number;
+  /** O que a pessoa tirou deste papel em Time. Só restringe. */
+  skip?: Skip[];
   onProgress?: (text: string) => void;
   /** Chamado uma vez, ao terminar, mesmo quando o agente para com erro: o que ele gastou conta igual. */
   onUsage?: (spent: Spent) => void;

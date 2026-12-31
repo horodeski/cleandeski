@@ -1,4 +1,4 @@
-import { STANDARD_LABEL, parsePage, sectionOf, spentOn, statusOf, type HarnessView, type RoleId, type State } from '@cleandeski/shared';
+import { SKIPPABLE, STANDARD_LABEL, parsePage, sectionOf, spentOn, statusOf, type HarnessView, type RoleId, type State } from '@cleandeski/shared';
 import { BLOCKED_LABELS, TOOLS } from '../agents/claudeRunner';
 import type { AgentMode } from '../agents/runner';
 import { SYSTEM } from '../agents/prompts';
@@ -29,9 +29,10 @@ export function buildHarness(s: State, folder: DocFolder | null, info: HarnessIn
   }
   return {
     repo: s.settings.repo,
+    models: info.models,
     roles: (['po', 'tl', 'dv', 'qa'] as const).map(role => {
       const set = s.settings.roles[role], model = set?.model ?? 'big', { mode, desk } = ROLE_MODE[role];
-      return { role, enabled: set?.enabled !== false, model, modelName: info.models[model], mode, tools: TOOLS[mode], desk, manual: SYSTEM[role] };
+      return { role, enabled: set?.enabled !== false, skip: (set?.skip ?? []).filter(k => SKIPPABLE[role].includes(k)), skippable: SKIPPABLE[role], model, modelName: info.models[model], mode, tools: TOOLS[mode], desk, manual: SYSTEM[role] };
     }),
     standards: filled.map(k => STANDARD_LABEL[k]),
     docs: { branch: folder?.branch ?? null, decisions, rules, others },

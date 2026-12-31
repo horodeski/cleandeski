@@ -269,7 +269,20 @@ export const Usage = z.object({
 export type Usage = z.infer<typeof Usage>;
 
 /* ---------- Configurações ---------- */
-export const RoleSettings = z.object({ enabled: z.boolean(), model: z.enum(['big', 'fast']) });
+/**
+ * O que a pessoa pode tirar de um papel, em Time. Só tira: nada aqui libera o que o papel não faz.
+ * standards e docs saem do pacote; search, commands, tests e git saem das ferramentas.
+ */
+export const Skip = z.enum(['standards', 'docs', 'search', 'commands', 'tests', 'git']);
+export type Skip = z.infer<typeof Skip>;
+/** O que cada papel deixa tirar. O manual, a tarefa e o que define o papel (o Dev editar, fazer commit) ficam sempre. */
+export const SKIPPABLE: Record<'po' | 'tl' | 'dv' | 'qa', Skip[]> = {
+  po: ['standards', 'docs', 'search'],
+  tl: ['standards', 'docs', 'search'],
+  dv: ['standards', 'docs', 'commands'],
+  qa: ['standards', 'docs', 'tests', 'git'],
+};
+export const RoleSettings = z.object({ enabled: z.boolean(), model: z.enum(['big', 'fast']), skip: z.array(Skip).optional() });
 const Standard = z.string().trim().max(4000, 'Cada campo aceita até 4.000 letras.').default('');
 /** Os padrões do projeto, com as palavras da pessoa. O que fica vazio, os agentes tiram do código. */
 export const Standards = z.object({ architecture: Standard, design: Standard, code: Standard, tests: Standard, avoid: Standard });
@@ -357,6 +370,9 @@ export type Settings = z.infer<typeof Settings>;
 export const HarnessRole = z.object({
   role: RoleId,
   enabled: z.boolean(),
+  /** O que a pessoa tirou deste papel, e o que ela pode tirar. */
+  skip: z.array(Skip),
+  skippable: z.array(Skip),
   model: z.enum(['big', 'fast']),
   modelName: z.string(),
   /** O que o harness libera: ler, editar, rodar comandos. */
@@ -369,6 +385,8 @@ export const HarnessRole = z.object({
 });
 export const HarnessView = z.object({
   repo: z.string(),
+  /** Os dois modelos que dá para escolher em Time. */
+  models: z.object({ big: z.string(), fast: z.string() }),
   roles: z.array(HarnessRole),
   /** Os padrões preenchidos na tela Padrões. Vazios, não entram no pacote. */
   standards: z.array(z.string()),

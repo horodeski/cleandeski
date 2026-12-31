@@ -12,7 +12,6 @@ vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
 import { usageSince } from '../src/lib/usage';
 import { PortasPage } from '../src/features/portas/PortasPage';
-import { TimePage } from '../src/features/time/TimePage';
 import { ListaPage } from '../src/features/lista/ListaPage';
 import { IssuePage } from '../src/features/issue/IssuePage';
 import { NovaPage } from '../src/features/folha/NovaPage';
@@ -103,18 +102,6 @@ describe('Mesa · as 3 portas', () => {
     const p3 = within(await screen.findByTestId('porta-3'));
     expect(p3.getByText('Nada em construção.')).toBeInTheDocument();
     expect(p3.queryByRole('article')).not.toBeInTheDocument();
-  });
-
-  it('a tela Time mostra o que cada papel está fazendo', async () => {
-    const run = { status: 'working' as const, note: '', log: [], updatedAt: new Date().toISOString() };
-    api.state.mockResolvedValue(fakeState({ runs: {
-      22: { ...run, issue: 22, phase: 'build', role: 'dv' }, 26: { ...run, issue: 26, phase: 'build', role: 'dv' },
-      32: { ...run, issue: 32, phase: 'plan', role: 'tl' }, 23: { ...run, issue: 23, phase: 'done', status: 'idle', role: 'qa' },
-    } }));
-    renderAt('/time', '/time', <TimePage />);
-    expect(await screen.findByText('#22 e #26')).toBeInTheDocument();
-    expect(screen.getByText('planejando a #32')).toBeInTheDocument();
-    expect(await screen.findByText('refinou a #40')).toBeInTheDocument();
   });
 
   it('a Mesa não tem mais o foco', async () => {
@@ -817,9 +804,9 @@ describe('Barra lateral', () => {
   it('todo item tem nome, na ordem da tela', async () => {
     renderAt('/', '/', <PortasPage />);
     const rail = within(await screen.findByRole('navigation', { name: 'Navegação' }));
-    const names = ['Mesa', 'Tarefas', 'Documentação', 'Projeto', 'Harness', 'Preferências'];
+    const names = ['Mesa', 'Tarefas', 'Documentação', 'Projeto', 'Time', 'Preferências'];
     expect(rail.getAllByRole('link').map(i => i.textContent)).toEqual(names);
-    for (const soon of ['Dados', 'Padrões', 'Time']) expect(rail.getByText(soon)).toHaveTextContent('em breve');
+    for (const soon of ['Dados', 'Padrões']) expect(rail.getByText(soon)).toHaveTextContent('em breve');
     expect(screen.getByRole('button', { name: 'Tour desta tela' })).toBeInTheDocument();
   });
 });

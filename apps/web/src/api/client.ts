@@ -1,4 +1,4 @@
-import type { Changes, Connection, Docs, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
+import type { Changes, Connection, Docs, HarnessView, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
 
 /** Um repositório da pessoa, para escolher na primeira vez. */
 export interface SetupRepo { name: string; branch: string; pushedAt: string }
@@ -19,6 +19,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 /** Todas as chamadas da interface. Uma função por ação: é só isso que as telas conhecem. */
 export const api = {
   overview: () => call<Overview>('GET', '/overview'),
+  /** A tela Harness: como o programa entre você e o modelo está montado neste projeto. */
+  harness: () => call<HarnessView>('GET', '/harness'),
 
   /** A primeira vez: sem repositório configurado, a web abre nela. */
   setup: () => call<{ needed: boolean; home: string }>('GET', '/setup'),

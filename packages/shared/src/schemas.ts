@@ -351,6 +351,36 @@ export const Settings = z.object({
 });
 export type Settings = z.infer<typeof Settings>;
 
+/* ---------- Harness ---------- */
+
+/** O que a tela Harness mostra: como o programa entre a pessoa e o modelo está montado neste projeto. Só leitura. */
+export const HarnessRole = z.object({
+  role: RoleId,
+  enabled: z.boolean(),
+  model: z.enum(['big', 'fast']),
+  modelName: z.string(),
+  /** O que o harness libera: ler, editar, rodar comandos. */
+  mode: z.enum(['read', 'test', 'write']),
+  tools: z.array(z.string()),
+  /** Trabalha numa pasta só da tarefa (git worktree)? */
+  desk: z.boolean(),
+  /** O manual do papel, como vai para o modelo. */
+  manual: z.string(),
+});
+export const HarnessView = z.object({
+  repo: z.string(),
+  roles: z.array(HarnessRole),
+  /** Os padrões preenchidos na tela Padrões. Vazios, não entram no pacote. */
+  standards: z.array(z.string()),
+  /** O que da pasta docs/ entra no pacote: decisões aceitas e regras por inteiro, o resto só pelo nome. */
+  docs: z.object({ branch: z.string().nullable(), decisions: z.number(), rules: z.number(), others: z.number() }),
+  limitUsd: z.number(),
+  spentUsd: z.number(),
+  blocked: z.array(z.string()),
+  worktrees: z.string(),
+});
+export type HarnessView = z.infer<typeof HarnessView>;
+
 /* ---------- Documentação ---------- */
 /** O que o agente devolve quando reescreve uma página. */
 export const PageDraft = z.object({ text: z.string().min(1).describe('A página inteira, em Markdown') });

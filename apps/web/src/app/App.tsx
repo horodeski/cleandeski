@@ -16,6 +16,7 @@ import { ConfiguracoesPage } from '../features/configuracoes/ConfiguracoesPage';
 import { Avisos } from '../features/avisos/Avisos';
 import { TarefasPage } from '../features/tarefas/TarefasPage';
 import { PadroesPage } from '../features/padroes/PadroesPage';
+import { HarnessPage } from '../features/harness/HarnessPage';
 import { TourProvider } from '../features/tour/TourProvider';
 
 function Live() { useLiveUpdates(); return null; }
@@ -35,6 +36,7 @@ export function AppRoutes() {
       <Route path="/" element={<PortasPage />} />
       <Route path="/conectar" element={<ConfiguracoesPage />} />
       <Route path="/padroes" element={<PadroesPage />} />
+      <Route path="/harness" element={<HarnessPage />} />
       <Route path="/nova" element={<NovaPage />} />
       <Route path="/refinar/:n" element={<RefinarPage />} />
       {/* Endereços de telas que mudaram. A antiga ordem de prioridade virou o quadro do backlog. */}

@@ -49,7 +49,7 @@ const setup = new Setup(company, mock
       },
     });
 
-const app = buildApp(company, bus, setup);
+const app = buildApp(company, bus, setup, { models: cfg.models, worktrees: cfg.worktreesPath });
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
 console.log(`cleandeski · http://127.0.0.1:${cfg.port} · agentes: ${cfg.agents} · repo: ${cfg.github.repo}${mock ? '' : ` em ${cfg.repoPath}`}`);
 // Lê as issues ao iniciar. Se o GitHub falhar, o app abre com a última leitura, e "Ler as issues" tenta de novo.

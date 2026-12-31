@@ -4,6 +4,7 @@ import { useAppState, useOverview } from '../../api/hooks';
 import { Shell } from '../../app/Shell';
 import { Empty, Hero, KVs, Panel, Pill, Well } from '../../ui/kit';
 import { dayMonth, mondayOf, time } from '../../lib/format';
+import { Entregas, Numeros } from './Numeros';
 import { byIssue, costOf, money, usageSince } from '../../lib/usage';
 
 const OUTCOME = {
@@ -17,8 +18,8 @@ const titleOf = (s: State, n: number | null) => (n === null ? '' : s.issues.find
 export function DadosPage() {
   const { data: s } = useAppState();
   return (
-    <Shell crumbs={['Dados']} hero={<Hero title="Dados" sub="Quanto o time gastou, o que você escolheu e por quê." />}>
-      <div className="col">{s && <><Consumo s={s} /><Diario s={s} /></>}</div>
+    <Shell crumbs={['Dados']} hero={<Hero title="Dados" sub="O que já saiu, quanto custou e o que você escolheu." />}>
+      <div className="col">{s && <><Numeros s={s} /><Entregas s={s} /><Consumo s={s} /><Diario s={s} /></>}</div>
     </Shell>
   );
 }

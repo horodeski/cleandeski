@@ -23,6 +23,8 @@ export function initialState(repo: string, repoPath: string): State {
     reviews: {},
     decisions: [],
     usage: [],
+    trail: {},
+    deliveries: [],
     touched: {},
     shelved: {},
     docs: {},

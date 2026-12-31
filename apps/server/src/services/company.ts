@@ -3,6 +3,7 @@ import {
   BuildDraft, DIGEST_HOUR, SKIPPABLE, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
   type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
 } from '@cleandeski/shared';
+import { buildDelivery, codeSize } from './delivery';
 import { OverBudget, type AgentRequest, type AgentRunner } from '../agents/runner';
 import { PROMPT, SYSTEM, brief, standardsText } from '../agents/prompts';
 import type { GitHub } from '../github/github';
@@ -109,7 +110,12 @@ export class Company {
       ...Object.values(s.proposals).filter(p => p.status === 'refining').map(p => p.issue),
       ...Object.values(s.plans).filter(p => p.status === 'planning').map(p => p.issue),
     ]);
-    for (const n of stuck) this.fail(n, s.runs[n]?.status === 'error' ? s.runs[n]!.note : RESTARTED);
+    for (const n of stuck) {
+      const stopped = s.runs[n];
+      this.fail(n, stopped?.status === 'error' ? stopped.note : RESTARTED);
+      // O agente parou quando o servidor caiu, e não agora.
+      if (stopped?.status === 'working') this.store.update(st => { const last = st.trail[n]?.at(-1); if (last?.status === 'error') last.at = stopped.updatedAt; });
+    }
   }
 
   /** Um estado salvo antes de existir a gaveta: vale a última mexida que ficou registrada. Sem nenhuma, conta a partir de agora. */
@@ -169,6 +175,10 @@ export class Company {
       const next = { ...prev, ...patch, updatedAt: now() };
       if (logLine) next.log = [...prev.log, { at: now(), ...logLine }].slice(-200);
       s.runs[issue] = next;
+      // Uma tarefa que já estava no meio do caminho fica sem tempo: começar a contar agora daria um número errado.
+      const trail = s.trail[issue] ?? (prev.status === 'idle' ? [] : undefined);
+      const last = trail?.at(-1);
+      if (trail && next.phase !== 'done' && (last?.phase !== next.phase || last.status !== next.status)) s.trail[issue] = [...trail, { at: next.updatedAt, phase: next.phase, status: next.status }];
     });
     this.change('run', issue);
   }
@@ -733,6 +743,11 @@ export class Company {
     const url = await this.github.createDraftPR({ head: run.branch, title: `#${n} ${i.title}`, body: prMarkdown(this.state, n) });
     this.store.update(s => { s.reviews[n]!.prUrl = url; s.backlog.week = s.backlog.week.filter(x => x !== n); });
     this.decide({ issue: n, door: 3, title: 'Construção', choice: 'abriu o PR em rascunho', outcome: 'accepted' });
+    const code = await this.git.changes(run.branch).then(codeSize, () => undefined);
+    this.store.update(s => {
+      s.deliveries.push(buildDelivery(s, { issue: n, title: i.title, prUrl: url, at: now(), code }));
+      delete s.trail[n];
+    });
     const closed = await this.git.closeWorktree(run.branch); // a branch continua, no computador e no GitHub
     this.setRun(n, { phase: 'done', status: 'idle', note: `PR em rascunho: ${url}`, ...(closed && { worktree: undefined }) });
     return url;

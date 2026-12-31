@@ -10,6 +10,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
+import type { Delivery } from '@cleandeski/shared';
+import { duration } from '../src/lib/numeros';
 import { usageSince } from '../src/lib/usage';
 import { PortasPage } from '../src/features/portas/PortasPage';
 import { ListaPage } from '../src/features/lista/ListaPage';
@@ -804,18 +806,53 @@ describe('Barra lateral', () => {
   it('todo item tem nome, na ordem da tela', async () => {
     renderAt('/', '/', <PortasPage />);
     const rail = within(await screen.findByRole('navigation', { name: 'Navegação' }));
-    const names = ['Mesa', 'Tarefas', 'Documentação', 'Projeto', 'Time', 'Preferências'];
+    const names = ['Mesa', 'Tarefas', 'Documentação', 'Dados', 'Projeto', 'Time', 'Preferências'];
     expect(rail.getAllByRole('link').map(i => i.textContent)).toEqual(names);
-    for (const soon of ['Dados', 'Padrões']) expect(rail.getByText(soon)).toHaveTextContent('em breve');
+    expect(rail.getByText('Padrões')).toHaveTextContent('em breve');
     expect(screen.getByRole('button', { name: 'Tour desta tela' })).toBeInTheDocument();
   });
 });
 
 describe('Dados', () => {
-  it('ainda não abre: o endereço volta para a Mesa', async () => {
-    renderAt('/dados', '/*', <AppRoutes />);
-    expect(await screen.findByTestId('porta-1')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Dados' })).not.toBeInTheDocument();
+  const MIN = 60_000;
+  const delivery = (issue: number, patch: Partial<Delivery> = {}): Delivery => ({ issue, repo: 'a/b', title: `Tarefa ${issue}`, prUrl: `https://x/pull/${issue}`, at: '2026-12-24T10:00:00Z', costUsd: 1, time: { agentsMs: 10 * MIN, waitingMs: 80 * MIN }, redos: 0, code: { files: 2, additions: 1200, deletions: 30 }, ...patch });
+  const deliveries = [delivery(1), delivery(2, { costUsd: 2, redos: 1, time: { agentsMs: 20 * MIN, waitingMs: 100 * MIN } }), delivery(3, { costUsd: 3, time: undefined, redos: undefined, code: undefined })];
+
+  it('o endereço antigo do diário abre a tela, e sem entregas ela não inventa números', async () => {
+    renderAt('/diario', '/*', <AppRoutes />);
+    expect(await screen.findByRole('heading', { name: 'Dados' })).toBeInTheDocument();
+    expect(await screen.findByText(/começam quando você abrir o próximo PR/)).toBeInTheDocument();
+  });
+
+  it('mostra os números, e o que não foi contado fica de fora', async () => {
+    api.state.mockResolvedValue(fakeState({ deliveries }));
+    renderAt('/dados', '/dados', <DadosPage />);
+    const box = async (label: string) => (await screen.findByText(label, { selector: 'dt' })).parentElement;
+    expect(await box('Tarefas viraram PR')).toHaveTextContent('3');
+    expect(await box('Trabalho dos agentes')).toHaveTextContent('15 min');
+    expect(await box('Esperando você')).toHaveTextContent('1 h 30');
+    expect(await box('Custo por tarefa')).toHaveTextContent(/2,00/);
+    expect(await box('De primeira')).toHaveTextContent('1 de 2');
+    expect(await box('Linhas novas')).toHaveTextContent('+2.400');
+    expect(screen.getByRole('link', { name: 'Tarefa 3' })).toHaveAttribute('href', 'https://x/pull/3');
+    expect(screen.queryByRole('button', { name: 'Copiar resumo' })).not.toBeInTheDocument(); // o modo de exemplo não é real
+  });
+
+  it('copia o resumo sem o nome do projeto nem das tarefas', async () => {
+    const user = userEvent.setup();
+    api.overview.mockResolvedValue(fakeOverview({ agents: 'claude' }));
+    api.state.mockResolvedValue(fakeState({ deliveries }));
+    renderAt('/dados', '/dados', <DadosPage />);
+    await user.click(await screen.findByRole('button', { name: 'Copiar resumo' }));
+    expect(await screen.findByText('Copiado')).toBeInTheDocument();
+    const text = await navigator.clipboard.readText();
+    expect(text).toContain('3 tarefas viraram PR');
+    expect(text).toContain('15 min de trabalho dos agentes');
+    expect(text).not.toMatch(/a\/b|Tarefa \d|workspace/);
+  });
+
+  it('escreve a duração numa medida que dá para ler', () => {
+    expect([10_000, 8 * MIN, 60 * MIN, 65 * MIN, 1440 * MIN, 51 * 60 * MIN].map(duration)).toEqual(['menos de 1 min', '8 min', '1 h', '1 h 05', '1 dia', '2 dias e 3 h']);
   });
 });
 

@@ -88,6 +88,13 @@ export function sampleState(repo: string, repoPath: string): State {
     22: run(22, 'done', 'idle', 'qa', 'PR em rascunho', 24),
   };
   s.reviews = { 22: { issue: 22, summary: 'Os testes passam.', suggestions: [], prUrl: 'https://github.com/exemplo/pull/39', updatedAt: ago(24) } };
+  const delivery = (issue: number, title: string, hours: number, agents: number, waiting: number, costUsd: number, redos: number, files: number, additions: number, deletions: number) =>
+    ({ issue, title, repo, prUrl: `https://github.com/exemplo/pull/${issue + 17}`, at: ago(hours), costUsd, redos, time: { agentsMs: agents * 60_000, waitingMs: waiting * 60_000 }, code: { files, additions, deletions } });
+  s.deliveries = [
+    delivery(18, 'Filtro por etiqueta no Kanban', 170, 24, 95, 1.32, 0, 6, 214, 38),
+    delivery(19, 'Lembrete repetido ao trocar o fuso', 120, 17, 40, 0.88, 1, 3, 76, 21),
+    delivery(22, 'Envio de anexos grandes', 24, 38, 310, 2.05, 0, 9, 342, 57),
+  ];
   s.backlog.week = [33, 35, 26];
   s.touched = { 33: ago(0.7), 35: ago(0.25), 26: ago(0.1), 22: ago(24), 38: ago(73), 29: ago(97) };
   for (const i of sampleTasks()) s.touched[i.number] ??= i.createdAt;

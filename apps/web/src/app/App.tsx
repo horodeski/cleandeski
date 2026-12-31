@@ -14,6 +14,7 @@ import { TimePage } from '../features/time/TimePage';
 import { DocsPage } from '../features/docs/DocsPage';
 import { ConfiguracoesPage } from '../features/configuracoes/ConfiguracoesPage';
 import { Avisos } from '../features/avisos/Avisos';
+import { DadosPage } from '../features/dados/DadosPage';
 import { TarefasPage } from '../features/tarefas/TarefasPage';
 import { PadroesPage } from '../features/padroes/PadroesPage';
 import { TourProvider } from '../features/tour/TourProvider';
@@ -49,9 +50,8 @@ export function AppRoutes() {
       <Route path="/time" element={<TimePage />} />
       <Route path="/tarefas" element={<TarefasPage />} />
       <Route path="/documentacao" element={<DocsPage />} />
-      {/* Dados ainda está "em breve": a tela existe em features/dados, mas não abre. */}
-      <Route path="/dados" element={<Navigate to="/" replace />} />
-      <Route path="/diario" element={<Navigate to="/" replace />} />
+      <Route path="/dados" element={<DadosPage />} />
+      <Route path="/diario" element={<Navigate to="/dados" replace />} />
       <Route path="/preferencias" element={<ConfiguracoesPage />} />
     </Routes>
   );

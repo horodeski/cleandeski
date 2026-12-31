@@ -16,7 +16,7 @@ const RAIL: Item[] = [
   { to: '/', label: 'Mesa', end: true },
   { to: '/tarefas', label: 'Tarefas' },
   { to: '/documentacao', label: 'Documentação' },
-  { to: '/dados', label: 'Dados', soon: true },
+  { to: '/dados', label: 'Dados' },
 ];
 const CONFIG: Item[] = [
   { to: '/conectar', label: 'Projeto' },

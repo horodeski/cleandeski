@@ -268,6 +268,28 @@ export const Usage = z.object({
 });
 export type Usage = z.infer<typeof Usage>;
 
+/* ---------- Entregas ---------- */
+/** Um trecho do caminho de uma tarefa. Dura até o próximo começar. */
+export const Step = z.object({ at: z.string(), phase: Phase, status: RunState.shape.status });
+export type Step = z.infer<typeof Step>;
+
+/** Uma tarefa que virou PR, com os números daquele dia. Fica guardada mesmo depois de a tarefa fechar no GitHub. */
+export const Delivery = z.object({
+  issue: z.number().int(),
+  repo: z.string(),
+  title: z.string(),
+  prUrl: z.string(),
+  at: z.string(),
+  costUsd: z.number(),
+  /** O tempo com os agentes e o tempo esperando a pessoa. Vazio: a tarefa começou antes de existir a contagem. */
+  time: z.object({ agentsMs: z.number(), waitingMs: z.number() }).optional(),
+  /** Quantas vezes ela mandou refazer o plano ou o código. */
+  redos: z.number().int().optional(),
+  /** Sem os arquivos de versões, como o package-lock. Vazio: o git não respondeu. */
+  code: z.object({ files: z.number().int(), additions: z.number().int(), deletions: z.number().int() }).optional(),
+});
+export type Delivery = z.infer<typeof Delivery>;
+
 /* ---------- Configurações ---------- */
 /**
  * O que a pessoa pode tirar de um papel, em Time. Só tira: nada aqui libera o que o papel não faz.
@@ -456,6 +478,9 @@ export const State = z.object({
   decisions: z.array(Decision),
   // O padrão mantém válido um state.json salvo antes de existir a contagem.
   usage: z.array(Usage).default([]),
+  /** O caminho de cada tarefa que ainda não tem PR. Ao abrir o PR, vira uma entrega e sai daqui. */
+  trail: z.record(z.string(), z.array(Step)).default({}),
+  deliveries: z.array(Delivery).default([]),
   /** Quando alguém mexeu em cada tarefa pela última vez: a pessoa ou um agente. É o que decide a gaveta. */
   touched: z.record(z.string(), z.string()).default({}),
   /** As que a pessoa guardou na gaveta, e quando. Saem daqui na próxima mexida. */

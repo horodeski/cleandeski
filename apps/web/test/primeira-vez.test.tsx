@@ -72,6 +72,29 @@ describe('primeira vez', () => {
     expect(await screen.findByText('a mesa')).toBeInTheDocument();
   });
 
+  it('num repositório novo, sem nenhuma tarefa, também chega na Mesa', async () => {
+    const user = userEvent.setup();
+    api.setup.mockResolvedValue({ needed: true, home: '/home/voce' });
+    api.setupClaude.mockResolvedValue({ ok: true });
+    api.setupGitHub.mockResolvedValue({ repos });
+    api.setupFolder.mockResolvedValue({ ok: true, branch: 'main' });
+    api.setupFinish.mockResolvedValue({ issues: 0, docs: 0, tasks: [] });
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Começar' }));
+    await user.click(await screen.findByRole('button', { name: 'Conferir o login' }));
+    await user.click(await screen.findByRole('button', { name: 'Seguir' }));
+    await user.type(screen.getByLabelText('Token do GitHub'), 'ghp_certo');
+    await user.click(screen.getByRole('button', { name: 'Conectar' }));
+    await user.click(await screen.findByRole('radio', { name: /horodeski\/workspace/ }));
+    await user.click(screen.getByRole('button', { name: 'Seguir' }));
+    await user.click(screen.getByRole('button', { name: 'Conferir a pasta' }));
+    await user.click(await screen.findByRole('button', { name: 'Ler o repositório' }));
+    expect(await screen.findByText(/Nenhuma tarefa ainda: crie a primeira na Mesa/)).toBeInTheDocument();
+    api.setup.mockResolvedValue({ needed: false, home: '/home/voce' });
+    await user.click(screen.getByRole('button', { name: 'Ir para a Mesa' }));
+    expect(await screen.findByText('a mesa')).toBeInTheDocument();
+  });
+
   it('mostra o erro numa frase e deixa tentar de novo', async () => {
     const user = userEvent.setup();
     api.setup.mockResolvedValue({ needed: true, home: '/home/voce' });

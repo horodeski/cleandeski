@@ -74,7 +74,7 @@ export function PrimeiraVez({ home }: { home: string }) {
     setLeitura({ tasks: [], total: 0, docs: 0, caiu: 0, pronta: false });
     try {
       const r = await api.setupFinish({ token, repo: repo.name, branch: pasta.branch ?? repo.branch, path });
-      setLeitura({ tasks: r.tasks.slice(0, CAEM), total: r.issues, docs: r.docs, caiu: 0, pronta: false });
+      setLeitura({ tasks: r.tasks.slice(0, CAEM), total: r.issues, docs: r.docs, caiu: 0, pronta: !r.tasks.length }); // sem tarefas, não há queda para esperar
     } catch (e) { setLeitura(l => ({ ...l, erro: msg(e) })); }
   };
 
@@ -192,7 +192,7 @@ export function PrimeiraVez({ home }: { home: string }) {
             <div className={`pv-pronta ${leitura.pronta || leitura.erro ? 'on' : ''}`} role="status">
               {leitura.erro
                 ? <><div><h3>Não consegui ler o repositório.</h3><p className="pv-erro">{leitura.erro}</p></div><button className="pv-go" onClick={ler}>Tentar de novo</button></>
-                : <><div><h3>Sua mesa está pronta.</h3><p>{plural(leitura.total, 'tarefa', 'tarefas')} no backlog · {plural(leitura.docs, 'página', 'páginas')} na Documentação</p></div>
+                : <><div><h3>Sua mesa está pronta.</h3><p>{leitura.pronta && !leitura.total ? 'Nenhuma tarefa ainda: crie a primeira na Mesa' : `${plural(leitura.total, 'tarefa', 'tarefas')} no backlog`} · {plural(leitura.docs, 'página', 'páginas')} na Documentação</p></div>
                   <button className="pv-go" onClick={irParaMesa} disabled={!leitura.pronta}>Ir para a Mesa</button></>}
             </div>
           </div>

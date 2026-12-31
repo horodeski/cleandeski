@@ -1,5 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { api } from '../api/client';
+import { PrimeiraVez } from '../features/primeira-vez/PrimeiraVez';
 import { useLiveUpdates } from '../api/hooks';
 import { PortasPage } from '../features/portas/PortasPage';
 import { ListaPage } from '../features/lista/ListaPage';
@@ -15,6 +19,15 @@ import { PadroesPage } from '../features/padroes/PadroesPage';
 import { TourProvider } from '../features/tour/TourProvider';
 
 function Live() { useLiveUpdates(); return null; }
+
+/** Sem repositório configurado, o app abre na primeira vez, sem barra lateral. `/primeira-vez` abre ela de novo, para ver. */
+export function Portao({ children }: { children: ReactNode }) {
+  const { data, isPending } = useQuery({ queryKey: ['setup'], queryFn: api.setup, retry: false, staleTime: Infinity });
+  const { pathname } = useLocation();
+  if (pathname === '/primeira-vez' || data?.needed) return <PrimeiraVez home={data?.home ?? ''} />;
+  if (isPending) return null;
+  return <>{children}</>;
+}
 
 export function AppRoutes() {
   return (
@@ -47,7 +60,7 @@ export function App() {
   const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: true, staleTime: 2000 } } });
   return (
     <QueryClientProvider client={qc}>
-      <BrowserRouter><Live /><TourProvider><AppRoutes /><Avisos /></TourProvider></BrowserRouter>
+      <BrowserRouter><Portao><Live /><TourProvider><AppRoutes /><Avisos /></TourProvider></Portao></BrowserRouter>
     </QueryClientProvider>
   );
 }

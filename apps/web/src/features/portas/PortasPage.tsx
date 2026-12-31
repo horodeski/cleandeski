@@ -3,10 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useAction, useAppState, useOverview } from '../../api/hooks';
 import { Shell, doorHref } from '../../app/Shell';
-import { FocusPill } from '../../app/FocusPill';
 import { ErrorNote, Hero } from '../../ui/kit';
 import { useHotkeys } from '../../lib/useHotkeys';
-import { useFocus } from '../../lib/focus';
 import { plural } from '../../lib/format';
 import { lessMotion } from '../../lib/motion';
 import { useStored } from '../../lib/useStored';
@@ -25,7 +23,6 @@ const RING_MS = 2000;
 export function PortasPage() {
   const { isLoading } = useOverview();
   const nav = useNavigate();
-  const focus = useFocus();
   const { data: s } = useAppState();
   const { lanes, drawer, backlog } = useMesa();
   const [q, setQ] = useState('');
@@ -45,7 +42,7 @@ export function PortasPage() {
   /** Abre a primeira folha que espera a pessoa. Sem nenhuma, a refinada que falta mandar, ou o quadro do backlog. */
   const ronda = () => { const next = mine[0] ?? all.find(x => x.kind === 'todo'); if (next) nav(next.to); else if (backlog.length) setLousa({ ...LOUSA_FECHADA, open: true }); };
   const first = () => { const x = lanes[0]?.all.find(isYours); if (x) nav(x.to); };
-  useHotkeys({ '1': first, '2': () => nav(doorHref(2)), '3': () => nav(doorHref(3)), r: ronda, f: focus.toggle });
+  useHotkeys({ '1': first, '2': () => nav(doorHref(2)), '3': () => nav(doorHref(3)), r: ronda });
 
   const pull = useAction(api.pull);
   const shelve = useAction(api.shelve);
@@ -68,7 +65,7 @@ export function PortasPage() {
       {backlog.length + drawer.length > 0 && `${apart(backlog.length, drawer.length)}.`}</>;
 
   return (
-    <Shell crumbs={['Mesa']} tools={<FocusPill />} find={<><Busca q={q} onChange={setQ} hotkey={!lousa.open} /><Alternador view={view} onChange={show} /></>} bare
+    <Shell crumbs={['Mesa']} find={<><Busca q={q} onChange={setQ} hotkey={!lousa.open} /><Alternador view={view} onChange={show} /></>} bare
       hero={<Hero tour="mesa-hero" title="Mesa" sub={sub} />}>
       <ErrorNote error={pull.error ?? shelve.error} />
       <Quadro q={q} landed={landed} lousa={lousa} onLousa={changeLousa} onShelve={async n => { if (!shelve.isPending) await shelve.mutateAsync([n]); }} onPull={async n => { if (pull.isPending) return; await pull.mutateAsync([n]); setLanded(n); }}>

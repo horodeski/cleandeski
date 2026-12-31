@@ -9,6 +9,8 @@ export interface Config {
   /** Onde ficam as pastas das issues. Sem valor, ao lado do clone: <clone>-worktrees. */
   worktreesPath?: string;
   dataFile: string;
+  /** Falta configurar? Sem token, repositório ou pasta, o app abre na primeira vez. */
+  configured: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -21,5 +23,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     repoPath: env.REPO_PATH ?? process.cwd(),
     worktreesPath: env.WORKTREES_PATH || undefined,
     dataFile: env.DATA_FILE ?? new URL('../data/state.json', import.meta.url).pathname,
+    configured: env.SETUP === '1' ? false : agents === 'mock' || Boolean(env.GITHUB_TOKEN && env.GITHUB_REPO && env.REPO_PATH),
   };
 }

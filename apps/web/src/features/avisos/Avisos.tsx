@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppState } from '../../api/hooks';
-import { useFocus } from '../../lib/focus';
 import { sendSystem } from '../../lib/sistema';
 import { useNow } from '../../lib/useNow';
 import { Icon } from '../../ui/icons';
@@ -13,7 +12,6 @@ const SECONDS = 10;
 /** Entrega os avisos: dentro do app, num cartão no canto, e pelo sistema. Fica montado em toda tela. */
 export function Avisos() {
   const { data: s } = useAppState();
-  const { focusing } = useFocus();
   const now = useNow();
   const nav = useNavigate();
   const [shown, setShown] = useState<Recado[]>([]);
@@ -22,13 +20,13 @@ export function Avisos() {
     if (!s) return;
     const all = s.notices.map(n => n.id), done = readDone();
     if (!done) return writeDone(all); // primeira visita: o que já passou não vira aviso
-    const list = due(s.notices, done, s.settings.prefs, new Date(), focusing);
+    const list = due(s.notices, done, s.settings.prefs, new Date());
     if (!list.length) return;
     writeDone([...done.filter(id => all.includes(id)), ...list.map(n => n.id)]);
     const app = toRecados(list.filter(n => n.app), s);
     if (app.length) setShown(old => [...old, ...app]);
     for (const r of toRecados(list.filter(n => n.system), s)) void sendSystem({ ...r, tag: r.id, onClick: () => nav(r.to) });
-  }, [s, now, focusing, nav]);
+  }, [s, now, nav]);
 
   const drop = (id: string) => setShown(old => old.filter(r => r.id !== id));
   return (

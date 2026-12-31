@@ -10,6 +10,8 @@ import { ClaudeRunner } from './agents/claudeRunner';
 import { MockRunner } from './agents/mockRunner';
 import { Company } from './services/company';
 import { buildApp } from './http/app';
+import { Setup, inspectFolder, listRepos, sampleSetup, writeEnv } from './services/setup';
+import { homedir } from 'node:os';
 
 const cfg = loadConfig();
 const mock = cfg.agents === 'mock';
@@ -26,11 +28,32 @@ company.recover();
 company.tick();
 setInterval(() => company.tick(), 60_000);
 
-const app = buildApp(company, bus);
+// Sem token, repositório ou pasta, a web abre na primeira vez. Ao terminar, tudo vai para o .env e o app se liga sem reiniciar.
+let configured = cfg.configured;
+const envFile = new URL('../../../.env', import.meta.url).pathname;
+const setup = new Setup(company, mock
+  ? { configured: () => configured, ...sampleSetup(() => { configured = true; }) }
+  : {
+      configured: () => configured,
+      home: homedir(),
+      claudeOk: () => runner.loggedIn(),
+      listRepos: token => listRepos(token),
+      inspect: inspectFolder,
+      connect: async c => {
+        writeEnv(envFile, { GITHUB_TOKEN: c.token, GITHUB_REPO: c.repo, REPO_PATH: c.path }, new URL('../../../.env.example', import.meta.url).pathname);
+        Object.assign(process.env, { GITHUB_TOKEN: c.token, GITHUB_REPO: c.repo, REPO_PATH: c.path });
+        company.reconnect(new RestGitHub(c.repo, c.token), new LocalGit(c.path, cfg.worktreesPath), new ClaudeRunner(c.path, cfg.models));
+        store.update(s => { s.settings.repo = c.repo; s.settings.repoPath = c.path; });
+        configured = true;
+      },
+    });
+
+const app = buildApp(company, bus, setup);
 await app.listen({ port: cfg.port, host: '127.0.0.1' });
 console.log(`cleandeski · http://127.0.0.1:${cfg.port} · agentes: ${cfg.agents} · repo: ${cfg.github.repo}${mock ? '' : ` em ${cfg.repoPath}`}`);
 // Lê as issues ao iniciar. Se o GitHub falhar, o app abre com a última leitura, e "Ler as issues" tenta de novo.
-try {
+if (!configured) console.log('cleandeski · falta configurar: abra a web e siga a primeira vez');
+else try {
   const { issues } = await company.sync();
   console.log(`cleandeski · ${issues} tarefas lidas`);
 } catch (e) {

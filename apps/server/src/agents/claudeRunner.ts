@@ -4,13 +4,15 @@ import { z } from 'zod';
 import { PO_WRITING } from '@cleandeski/shared';
 import { OverBudget, type AgentMode, type AgentRequest, type AgentRunner, type Spent } from './runner';
 
-const TOOLS: Record<AgentMode, string[]> = {
+export const TOOLS: Record<AgentMode, string[]> = {
   read: ['Read', 'Grep', 'Glob'],
   test: ['Read', 'Grep', 'Glob', 'Bash'],
   write: ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash'],
 };
 
 /** Comandos que nunca rodam, em nenhum papel: nada sai do seu computador sem você. */
+/** Os comandos que ninguém roda, em palavras, para a tela Harness. O teste confere que cada um bate com BLOCKED. */
+export const BLOCKED_LABELS = ['git push', 'git reset --hard', 'rm -rf / ou ~', 'curl', 'wget', 'npm publish', 'gh'];
 const BLOCKED = [/\bgit\s+push\b/, /\bgit\s+reset\s+--hard\b/, /\brm\s+-rf?\s+[/~]/, /\bcurl\b|\bwget\b/, /\bnpm\s+publish\b/, /\bgh\s+/];
 const TEST_ONLY = [/\b(npm|pnpm|yarn|npx)\s+(run\s+)?(test|vitest|jest|lint|typecheck|tsc)\b/, /\bgit\s+(status|diff|log|show)\b/, /^\s*(ls|cat|pwd)\b/];
 

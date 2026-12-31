@@ -817,7 +817,7 @@ describe('Barra lateral', () => {
   it('todo item tem nome, na ordem da tela', async () => {
     renderAt('/', '/', <PortasPage />);
     const rail = within(await screen.findByRole('navigation', { name: 'Navegação' }));
-    const names = ['Mesa', 'Tarefas', 'Documentação', 'Projeto', 'Preferências'];
+    const names = ['Mesa', 'Tarefas', 'Documentação', 'Projeto', 'Harness', 'Preferências'];
     expect(rail.getAllByRole('link').map(i => i.textContent)).toEqual(names);
     for (const soon of ['Dados', 'Padrões', 'Time']) expect(rail.getByText(soon)).toHaveTextContent('em breve');
     expect(screen.getByRole('button', { name: 'Tour desta tela' })).toBeInTheDocument();

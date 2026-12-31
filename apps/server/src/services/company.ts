@@ -11,6 +11,7 @@ import type { StateStore } from '../store/stateStore';
 import type { EventBus } from '../events';
 import { adrText, buildDocs, docsText } from './docs';
 import { buildDoors } from './overview';
+import { buildHarness, type HarnessInfo } from './harness';
 
 const now = () => new Date().toISOString();
 const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -526,6 +527,8 @@ export class Company {
 
   /* ---------------- documentação (docs/) ---------------- */
   async docs(): Promise<Docs> { return buildDocs(this.state, await this.git.readDocs()); }
+  /** A tela Harness: só leitura. Sem docs/, ou se o git não responder, mostra o resto. */
+  async harness(info: HarnessInfo) { return buildHarness(this.state, await this.git.readDocs().catch(() => null), info); }
 
   /** Uma gravação por página de cada vez: um clique duplo não vira dois commits. */
   private saving = new Set<string>();

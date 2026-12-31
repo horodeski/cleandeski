@@ -5,13 +5,14 @@ import { PlanEdits, ProposalEdits, ReviewComment, Settings, isDocPath } from '@c
 import { Company, Conflict, NotFound } from '../services/company';
 import { buildOverview } from '../services/overview';
 import { SetupError, type Setup } from '../services/setup';
+import type { HarnessInfo } from '../services/harness';
 import type { EventBus } from '../events';
 
 const N = z.object({ n: z.coerce.number().int() });
 const Path = z.object({ path: z.string().refine(isDocPath, 'O caminho precisa ser um arquivo .md dentro de docs/.') });
 const Answer = z.object({ qid: z.string(), answer: z.string().min(1) });
 
-export function buildApp(company: Company, bus: EventBus, setup?: Setup) {
+export function buildApp(company: Company, bus: EventBus, setup?: Setup, info: HarnessInfo = { models: { big: 'claude-opus-5-5', fast: 'claude-sonnet-5-5' } }) {
   const app = Fastify({ logger: false });
   app.register(cors, { origin: true });
 
@@ -38,6 +39,7 @@ export function buildApp(company: Company, bus: EventBus, setup?: Setup) {
   });
 
   app.post('/api/sync', async () => company.sync());
+  app.get('/api/harness', async () => company.harness(info));
 
   // A primeira vez: sem token, repositório ou pasta, a web abre nela.
   const Token = z.object({ token: z.string().trim().min(1, 'Cole o token do GitHub.') });

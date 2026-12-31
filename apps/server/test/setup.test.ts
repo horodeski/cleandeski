@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Setup, SetupError, listRepos, repoFromRemote, writeEnv, type SetupDeps } from '../src/services/setup';
+import { Setup, SetupError, listRepos, pickFolder, repoFromRemote, writeEnv, type SetupDeps } from '../src/services/setup';
 import { buildApp } from '../src/http/app';
 import { setup as base } from './helpers';
 
@@ -15,6 +15,7 @@ function deps(over: Partial<SetupDeps> = {}) {
     claudeOk: async () => true,
     listRepos: async () => [{ name: 'horodeski/workspace', branch: 'main', pushedAt: '2026-12-30T10:00:00Z' }],
     inspect: async () => ({ remote: 'git@github.com:horodeski/workspace.git', branch: 'main' }),
+    pickFolder: async () => '/home/voce/workspace/',
     connect: async c => { seen.connected = c; configured = true; },
     ...over,
   };
@@ -50,6 +51,18 @@ describe('primeira vez', () => {
     const { company } = await base();
     const s = new Setup(company, deps({ inspect: async () => 'Não achei essa pasta.' }).d);
     await expect(s.folder('/nada', 'horodeski/workspace')).rejects.toBeInstanceOf(SetupError);
+  });
+
+  it('o Escolher devolve a pasta, ou avisa que a pessoa cancelou', async () => {
+    const { company, bus } = await base();
+    const app = buildApp(company, bus, new Setup(company, deps().d));
+    expect((await app.inject({ method: 'POST', url: '/api/setup/pick', payload: { start: '' } })).json()).toEqual({ path: '/home/voce/workspace' });
+    const off = buildApp(company, bus, new Setup(company, deps({ pickFolder: async () => null }).d));
+    expect((await off.inject({ method: 'POST', url: '/api/setup/pick', payload: {} })).json()).toEqual({ canceled: true });
+  });
+
+  it('sem explorador no sistema, pede para escrever o caminho', async () => {
+    await expect(pickFolder('/tmp', 'aix')).rejects.toThrow('Escreva o caminho da pasta.');
   });
 
   it('o token recusado vira uma frase para a tela', async () => {

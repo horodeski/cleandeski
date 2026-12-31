@@ -10,7 +10,7 @@ import { ClaudeRunner } from './agents/claudeRunner';
 import { MockRunner } from './agents/mockRunner';
 import { Company } from './services/company';
 import { buildApp } from './http/app';
-import { Setup, inspectFolder, listRepos, sampleSetup, writeEnv } from './services/setup';
+import { Setup, inspectFolder, listRepos, pickFolder, sampleSetup, writeEnv } from './services/setup';
 import { homedir } from 'node:os';
 
 const cfg = loadConfig();
@@ -39,6 +39,7 @@ const setup = new Setup(company, mock
       claudeOk: () => runner.loggedIn(),
       listRepos: token => listRepos(token),
       inspect: inspectFolder,
+      pickFolder: start => pickFolder(start),
       connect: async c => {
         writeEnv(envFile, { GITHUB_TOKEN: c.token, GITHUB_REPO: c.repo, REPO_PATH: c.path }, new URL('../../../.env.example', import.meta.url).pathname);
         Object.assign(process.env, { GITHUB_TOKEN: c.token, GITHUB_REPO: c.repo, REPO_PATH: c.path });

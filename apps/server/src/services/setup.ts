@@ -22,6 +22,8 @@ export interface SetupDeps {
   listRepos(token: string): Promise<Repo[]>;
   /** O remote e a branch de uma pasta, ou o motivo de não servir. */
   inspect(path: string): Promise<Folder | string>;
+  /** Abre o explorador de arquivos do sistema e devolve a pasta escolhida, ou null se a pessoa cancelou. */
+  pickFolder(start: string): Promise<string | null>;
   /** Guarda a escolha e liga o app a ela. */
   connect(c: Choice): Promise<void>;
   home: string;
@@ -58,6 +60,12 @@ export class Setup {
     if (typeof found === 'string') throw new SetupError(found);
     if (repoFromRemote(found.remote)?.toLowerCase() !== repo.toLowerCase()) throw new SetupError(`Essa pasta não é um clone de ${repo}.`);
     return { ok: true, branch: found.branch };
+  }
+
+  /** O botão Escolher: o servidor roda na máquina da pessoa, então é ele que abre o explorador de arquivos. */
+  async pick(start: string) {
+    const path = await this.deps.pickFolder(start.trim() || this.deps.home);
+    return path ? { path: path.replace(/\/+$/, '') || '/' } : { canceled: true as const };
   }
 
   /** Confere tudo de novo, guarda, liga e faz a primeira leitura. */
@@ -103,6 +111,30 @@ export async function inspectFolder(path: string): Promise<Folder | string> {
   return { remote, branch };
 }
 
+/**
+ * Abre o seletor de pastas do sistema: AppleScript no macOS, PowerShell no Windows, zenity ou kdialog no Linux.
+ * Cancelar devolve null. Sem nenhum deles, a pessoa escreve o caminho.
+ */
+export async function pickFolder(start: string, platform: NodeJS.Platform = process.platform): Promise<string | null> {
+  const title = 'Onde está o clone?';
+  const tries: Array<[string, string[]]> =
+    platform === 'darwin' ? [['osascript', ['-e', `POSIX path of (choose folder with prompt "${title}" default location (POSIX file ${JSON.stringify(existsSync(start) ? start : homedir())}))`]]]
+    : platform === 'win32' ? [['powershell.exe', ['-NoProfile', '-STA', '-Command',
+      `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = '${title}'; $d.SelectedPath = '${start.replace(/'/g, "''")}'; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }`]]]
+    : [['zenity', ['--file-selection', '--directory', `--title=${title}`, `--filename=${start.replace(/\/*$/, '/')}`]], ['kdialog', ['--getexistingdirectory', start, '--title', title]]];
+  for (const [cmd, args] of tries) {
+    try {
+      const out = (await run(cmd, args, { timeout: 10 * 60_000 })).stdout.trim();
+      return out || null;
+    } catch (e) {
+      const err = e as NodeJS.ErrnoException & { code?: string | number };
+      if (err.code === 'ENOENT') continue; // esse programa não existe aqui: tenta o próximo
+      return null; // a pessoa cancelou (o programa sai com erro)
+    }
+  }
+  throw new SetupError('Não consegui abrir o explorador de arquivos aqui. Escreva o caminho da pasta.');
+}
+
 /** Escreve as chaves no .env, sem mexer nas outras linhas. Sem .env, começa do .env.example. */
 export function writeEnv(file: string, values: Record<string, string>, example?: string) {
   const base = existsSync(file) ? readFileSync(file, 'utf8') : example && existsSync(example) ? readFileSync(example, 'utf8') : '';
@@ -130,6 +162,7 @@ export function sampleSetup(onConnect: () => void): Omit<SetupDeps, 'configured'
         { name: 'horodeski/estudos', branch: 'main', pushedAt: new Date(Date.now() - 14 * 864e5).toISOString() },
       ];
     },
+    pickFolder: async () => { await pause(600); return join(homedir(), 'workspace'); },
     inspect: async path => { await pause(900); return path.trim() ? { remote: `https://github.com/horodeski/${path.trim().split('/').pop()}.git`, branch: 'main' } : 'Escreva o caminho da pasta.'; },
     connect: async () => { onConnect(); },
   };

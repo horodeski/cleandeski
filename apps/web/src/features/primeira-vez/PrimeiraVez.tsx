@@ -52,10 +52,20 @@ export function PrimeiraVez({ home }: { home: string }) {
     try { setGh({ st: 'ok', repos: (await api.setupGitHub(token)).repos }); } catch (e) { setGh({ st: 'erro', erro: msg(e) }); }
   };
 
-  const conferirPasta = async () => {
+  const conferirPasta = async (onde = path) => {
     if (!repo) return;
     setPasta({ st: 'esperando' });
-    try { setPasta({ st: 'ok', branch: (await api.setupFolder(path, repo.name)).branch }); } catch (e) { setPasta({ st: 'erro', erro: msg(e) }); }
+    try { setPasta({ st: 'ok', branch: (await api.setupFolder(onde, repo.name)).branch }); } catch (e) { setPasta({ st: 'erro', erro: msg(e) }); }
+  };
+
+  /** O Escolher abre o explorador de arquivos da máquina. Escolhida a pasta, já confere. */
+  const [abrindo, setAbrindo] = useState(false);
+  const escolher = async () => {
+    setAbrindo(true);
+    try {
+      const r = await api.setupPick(path);
+      if (r.path) { mexeu.current = true; setPath(r.path); void conferirPasta(r.path); }
+    } catch (e) { setPasta({ st: 'erro', erro: msg(e) }); } finally { setAbrindo(false); }
   };
 
   const ler = async () => {
@@ -155,12 +165,13 @@ export function PrimeiraVez({ home }: { home: string }) {
               <form className="pv-linha" onSubmit={e => { e.preventDefault(); void conferirPasta(); }}>
                 <input className="pv-campo mono" aria-label="Pasta do clone" spellCheck={false} value={path}
                   onChange={e => { mexeu.current = true; setPath(e.target.value); setPasta(PARADO); }} />
+                <button type="button" className="pv-ghost" disabled={abrindo || pasta.st === 'esperando'} onClick={escolher}>{abrindo ? 'Abrindo…' : 'Escolher'}</button>
               </form>
               <Estado c={pasta} esperando="Olhando a pasta…" ok={`✓ Encontrei o clone de ${repo?.name ?? ''} na branch ${pasta.branch ?? 'main'}.`} />
               <div className="pv-pe">
                 <button className="pv-ghost" onClick={() => setPasso(2)}>Voltar</button>
                 <span className="pv-vao" />
-                {pasta.st !== 'ok' && <button className="pv-ghost" disabled={pasta.st === 'esperando' || !path.trim()} onClick={conferirPasta}>Conferir a pasta</button>}
+                {pasta.st !== 'ok' && <button className="pv-ghost" disabled={pasta.st === 'esperando' || !path.trim()} onClick={() => void conferirPasta()}>Conferir a pasta</button>}
                 <button className="pv-go" disabled={pasta.st !== 'ok'} onClick={ler}>Ler o repositório</button>
               </div>
             </Folha>

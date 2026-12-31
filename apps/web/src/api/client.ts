@@ -24,6 +24,8 @@ export const api = {
   setup: () => call<{ needed: boolean; home: string }>('GET', '/setup'),
   setupClaude: () => call<{ ok: boolean }>('POST', '/setup/claude'),
   setupGitHub: (token: string) => call<{ repos: SetupRepo[] }>('POST', '/setup/github', { token }),
+  /** Abre o explorador de arquivos da máquina e devolve a pasta escolhida. */
+  setupPick: (start: string) => call<{ path?: string; canceled?: true }>('POST', '/setup/pick', { start }),
   setupFolder: (path: string, repo: string) => call<{ ok: true; branch: string }>('POST', '/setup/folder', { path, repo }),
   setupFinish: (c: { token: string; repo: string; branch: string; path: string }) =>
     call<{ issues: number; docs: number; tasks: Array<{ number: number; title: string }> }>('POST', '/setup/finish', c),

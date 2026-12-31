@@ -45,6 +45,7 @@ export function buildApp(company: Company, bus: EventBus, setup?: Setup) {
   app.get('/api/setup', async () => setup?.status() ?? { needed: false, home: '' });
   app.post('/api/setup/claude', async () => setup!.claude());
   app.post('/api/setup/github', async req => setup!.github(Token.parse(req.body).token));
+  app.post('/api/setup/pick', async req => setup!.pick(z.object({ start: z.string().default('') }).parse(req.body ?? {}).start));
   app.post('/api/setup/folder', async req => { const b = Where.parse(req.body); return setup!.folder(b.path, b.repo); });
   app.post('/api/setup/finish', async req => { const b = Token.merge(Where).extend({ branch: z.string().default('main') }).parse(req.body); return setup!.finish(b); });
   app.put('/api/settings', async req => {

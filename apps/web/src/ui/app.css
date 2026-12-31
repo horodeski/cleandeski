@@ -839,7 +839,7 @@ button.usage-row:hover { background: var(--hover); }
 
 /* as folhas dos passos */
 .pv-pilha { position: absolute; left: 50%; top: 44px; width: 640px; margin-left: -320px; }
-.pv-folha { position: absolute; inset: 0 0 auto; background: var(--pv-papel); border-radius: 3px; clip-path: polygon(0 0, calc(100% - 34px) 0, 100% 34px, 100% 100%, 0 100%); opacity: 0; transform: translate(-240px, -90px) rotate(-6deg); pointer-events: none; transition: transform .7s cubic-bezier(.2, .75, .2, 1), opacity .5s ease, background .4s; }
+.pv-folha { position: absolute; inset: 0 0 auto; background: var(--pv-papel); border-radius: 3px; clip-path: polygon(0 0, calc(100% - 34px) 0, 100% 34px, 100% 100%, 0 100%); opacity: 0; transform: translateY(560px) rotate(1.5deg); pointer-events: none; transition: transform .7s cubic-bezier(.2, .75, .2, 1), opacity .45s ease, background .4s; }
 .pv-folha::after { content: ''; position: absolute; right: 0; top: 0; width: 34px; height: 34px; border-bottom-left-radius: 4px; background: linear-gradient(225deg, transparent 50%, var(--pv-dobra) 50%); }
 .pv-folha.cima { z-index: 5; opacity: 1; transform: none; pointer-events: auto; }
 .pv-folha.baixo1 { z-index: 4; opacity: 1; transform: translate(22px, 18px) rotate(1.4deg); background: var(--pv-baixo1); }

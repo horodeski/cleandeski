@@ -117,15 +117,12 @@ describe('Mesa · as 3 portas', () => {
     expect(await screen.findByText('refinou a #40')).toBeInTheDocument();
   });
 
-  it('a tecla F liga o foco, e nele só um erro acende o sino', async () => {
+  it('a Mesa não tem mais o foco', async () => {
     localStorage.clear();
     renderAt('/', '/', <PortasPage />);
     expect(await screen.findByRole('button', { name: 'Avisos: algo espera você' })).toBeInTheDocument();
     await userEvent.keyboard('f');
-    expect(screen.getByRole('button', { name: 'Foco ligado' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Avisos' })).toBeInTheDocument();
-    await userEvent.keyboard('f');
-    expect(screen.getByRole('button', { name: 'Foco' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Foco/ })).not.toBeInTheDocument();
   });
 
   describe('o sino', () => {

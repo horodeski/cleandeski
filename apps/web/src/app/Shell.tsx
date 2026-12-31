@@ -4,8 +4,8 @@ import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useOverview } from '../api/hooks';
 import { Icon } from '../ui/icons';
 import { Avatar, Button, Pill } from '../ui/kit';
+import { Marca } from '../ui/Marca';
 import { Popover } from '../ui/Popover';
-import { useFocus } from '../lib/focus';
 import { useHotkeys } from '../lib/useHotkeys';
 import { useAvisos, type Aviso } from '../lib/avisos';
 import { UsageMenu } from '../features/consumo/UsageMenu';
@@ -33,7 +33,7 @@ export function Rail() {
   );
   return (
     <nav className="rail" aria-label="Navegação" data-tour="rail">
-      <span className="brand">Cleandeski</span>
+      <span className="brand"><Marca /><span>Cleandeski</span></span>
       <span className="rail-h">Trabalho</span>
       {RAIL.map(item)}
       <span className="rail-h sec">Configurações</span>
@@ -81,13 +81,12 @@ export function DoorTabs({ active }: { active?: Stage }) {
 
 const AVISOS = 5;
 
-/** O sino: o que deu erro e o que espera você. No foco, só um erro acende. */
+/** O sino: o que deu erro e o que espera você. */
 function Bell() {
   const { data } = useOverview();
-  const { focusing } = useFocus();
   const { avisos, clear } = useAvisos(data);
   const error = avisos.some(a => a.kind === 'error');
-  const lit = error || (!focusing && avisos.length > 0);
+  const lit = avisos.length > 0;
   return (
     <Popover label={error ? 'Avisos: há um erro' : lit ? 'Avisos: algo espera você' : 'Avisos'} className="btn icon-btn" trigger={<><Icon name="bell" size={16} />{lit && <i className="bell-dot" style={{ background: error ? 'var(--r)' : 'var(--a)' }} />}</>}>
       {close => <BellMenu avisos={avisos} clear={clear} close={close} />}

@@ -1,5 +1,8 @@
 import type { Changes, Connection, Docs, Issue, Overview, PlanEdits, ProposalEdits, ReviewComment, Settings, State } from '@cleandeski/shared';
 
+/** Um repositório da pessoa, para escolher na primeira vez. */
+export interface SetupRepo { name: string; branch: string; pushedAt: string }
+
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -16,6 +19,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 /** Todas as chamadas da interface. Uma função por ação: é só isso que as telas conhecem. */
 export const api = {
   overview: () => call<Overview>('GET', '/overview'),
+
+  /** A primeira vez: sem repositório configurado, a web abre nela. */
+  setup: () => call<{ needed: boolean; home: string }>('GET', '/setup'),
+  setupClaude: () => call<{ ok: boolean }>('POST', '/setup/claude'),
+  setupGitHub: (token: string) => call<{ repos: SetupRepo[] }>('POST', '/setup/github', { token }),
+  setupFolder: (path: string, repo: string) => call<{ ok: true; branch: string }>('POST', '/setup/folder', { path, repo }),
+  setupFinish: (c: { token: string; repo: string; branch: string; path: string }) =>
+    call<{ issues: number; docs: number; tasks: Array<{ number: number; title: string }> }>('POST', '/setup/finish', c),
   state: () => call<State>('GET', '/state'),
   connection: () => call<Connection>('GET', '/connection'),
   sync: () => call<{ issues: number; shallow: number }>('POST', '/sync'),

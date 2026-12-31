@@ -16,10 +16,10 @@ export function writeDone(ids: string[]) {
 
 const channels = (n: Notice, p: Prefs) => (n.kind === 'budget' || n.kind === 'digest' ? { app: true, system: true } : p.notices[n.kind]);
 
-/** Os avisos que podem sair agora. No "Não incomodar", todos esperam. No foco, só um erro passa, como no sino. */
-export function due(notices: Notice[], done: string[], prefs: Prefs, now: Date, focusing: boolean) {
+/** Os avisos que podem sair agora. No "Não incomodar", todos esperam. */
+export function due(notices: Notice[], done: string[], prefs: Prefs, now: Date) {
   if (isQuiet(prefs.quiet, now)) return [];
-  return notices.filter(n => !done.includes(n.id) && (!focusing || n.kind === 'error')).map(n => ({ ...n, ...channels(n, prefs) }));
+  return notices.filter(n => !done.includes(n.id)).map(n => ({ ...n, ...channels(n, prefs) }));
 }
 
 function where(n: Notice, s: State) {

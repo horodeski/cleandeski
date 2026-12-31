@@ -43,6 +43,11 @@ export class Company {
     private bus: EventBus,
   ) {}
 
+  /** Liga o app a outro repositório: usado no fim da primeira vez, sem reiniciar o servidor. */
+  reconnect(github: GitHub, git: Git, agents: AgentRunner) {
+    this.github = github; this.git = git; this.agents = agents; this.login = undefined; this.syncError = undefined;
+  }
+
   /* ---------------- infraestrutura ---------------- */
   get state() { return this.store.get(); }
   get agentKind() { return this.agents.kind; }

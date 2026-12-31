@@ -6,7 +6,8 @@ Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do
 
 - `npm install`
 - `npm run dev:mock`: servidor e web com agentes de exemplo, sem Claude nem GitHub. A web roda em http://localhost:5317 e a API em :4317.
-- `npm run dev`: modo real, que lê o `.env` (veja `.env.example`).
+- `npm run dev`: modo real, que lê o `.env` (veja `.env.example`). Sem `GITHUB_TOKEN`, `GITHUB_REPO` ou `REPO_PATH`, a web abre na primeira vez.
+- `npm run dev:primeira-vez`: a primeira vez com dados de exemplo, para ver a tela sem Claude nem GitHub.
 - `npm test`: Vitest no shared, no servidor e na web. Rode antes de dizer que terminou.
 - `npm run typecheck`
 
@@ -21,10 +22,12 @@ Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do
   - `agents/`: `AgentRunner` com `ClaudeRunner` (Claude Agent SDK, `outputFormat: json_schema`) e `MockRunner`. Os prompts de cada papel ficam em `prompts.ts`. O que cada papel pode rodar está em `bashPolicy`.
   - `github/` e `git/`: implementações reais e em memória (`MemoryGitHub`, `MemoryGit`) para testes.
   - `http/app.ts`: rotas, validação com zod e SSE em `/api/events`.
+  - `services/setup.ts`: a primeira vez (`/api/setup/*`). Confere o login do Claude, o token (lista os repositórios) e a pasta do clone (o remote precisa ser o repositório escolhido). No fim, grava no `.env`, liga o app com `company.reconnect()` sem reiniciar e faz a primeira leitura. Os erros são `SetupError`: viram 400 com a frase pronta para a tela.
 - `apps/web` (React 19, Vite, TanStack Query, React Router):
   - `api/client.ts`: uma função por ação. As telas só conhecem isso.
   - `api/hooks.ts`: `useAction` invalida as consultas, e `useLiveUpdates` escuta o SSE.
   - `features/<tela>/`: uma pasta por tela.
+  - `app/App.tsx` tem o `Portao`: sem repositório configurado, mostra `features/primeira-vez` no lugar do app, sem barra lateral. `/primeira-vez` abre a tela de novo. A marca fica em `ui/Marca.tsx`: discreta na barra lateral, colorida (`cor`) na primeira vez.
   - `features/tour/tours.ts`: os tours guiados. Cada passo aponta para um `data-tour="…"`.
   - `ui/kit.tsx` e `ui/app.css`: o kit visual (Panel, Well, KV, Pill, Chip, Button, Avatar). Use-os em vez de estilos soltos.
   - O estilo é o de uma mesa: a base de corte azul (`.mat`) com folhas de papel em cima. Toda cor é uma variável em `app.css`, com o par claro e escuro (`light-dark()`); nenhuma cor solta nas telas. O tema fica em `lib/theme.ts`.

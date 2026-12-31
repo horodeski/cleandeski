@@ -21,7 +21,6 @@ export const TOURS: Tour[] = [
       { target: 'vista', title: 'Mesa ou Lista', body: 'As mesmas tarefas, em colunas ou em pastas. Na Lista, cada etapa é uma pasta que abre e fecha.' },
       { target: 'gaveta', title: 'A gaveta', body: 'O que fica 2 dias sem ninguém mexer sai da Mesa e vem para cá. Para guardar antes disso, arraste a folha até aqui. Nada se perde: abra a gaveta e puxe de volta. E a tecla R abre a próxima folha que espera você.' },
       { target: 'consumo', title: 'O consumo', body: 'Quanto todas as tarefas gastaram hoje, somadas. Clique para ver a semana e quanto foi de cada tarefa. O detalhe de uma tarefa fica dentro dela.' },
-      { target: 'foco', title: 'O foco', body: '4 ciclos de 25 minutos, com pausas de 5. No foco, só um erro acende o sino. Atalho: F.' },
       { target: 'rail', title: 'Navegação', body: 'Tarefas tem tudo numa tabela. A Documentação é a pasta docs/ do projeto, que os agentes leem. Embaixo ficam o Projeto, com o repositório e o Claude, e as Preferências.' },
       { target: 'tour-button', title: 'Um tour em cada tela', body: 'As outras telas também têm tour, e ele abre sozinho na primeira visita. Para rever, clique aqui ou aperte ?. Em Preferências, você escolhe o tema, os avisos e o limite de gasto.' },
     ],

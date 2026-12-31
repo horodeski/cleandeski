@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "npm run dev --workspace @cleandeski/server & npm run dev --workspace @cleandeski/web",
     "dev:mock": "AGENTS=mock npm run dev",
+    "dev:primeira-vez": "AGENTS=mock SETUP=1 npm run dev",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspace @cleandeski/web"

@@ -4,19 +4,21 @@ import { z } from 'zod';
 import { PlanEdits, ProposalEdits, ReviewComment, Settings, isDocPath } from '@cleandeski/shared';
 import { Company, Conflict, NotFound } from '../services/company';
 import { buildOverview } from '../services/overview';
+import { SetupError, type Setup } from '../services/setup';
 import type { EventBus } from '../events';
 
 const N = z.object({ n: z.coerce.number().int() });
 const Path = z.object({ path: z.string().refine(isDocPath, 'O caminho precisa ser um arquivo .md dentro de docs/.') });
 const Answer = z.object({ qid: z.string(), answer: z.string().min(1) });
 
-export function buildApp(company: Company, bus: EventBus) {
+export function buildApp(company: Company, bus: EventBus, setup?: Setup) {
   const app = Fastify({ logger: false });
   app.register(cors, { origin: true });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof NotFound) return reply.code(404).send({ error: err.message });
     if (err instanceof Conflict) return reply.code(409).send({ error: err.message });
+    if (err instanceof SetupError) return reply.code(400).send({ error: err.message });
     if (err instanceof z.ZodError) return reply.code(400).send({ error: err.issues[0]?.message ?? 'Dados inválidos' });
     return reply.code(500).send({ error: err instanceof Error ? err.message : 'Erro' });
   });
@@ -36,6 +38,15 @@ export function buildApp(company: Company, bus: EventBus) {
   });
 
   app.post('/api/sync', async () => company.sync());
+
+  // A primeira vez: sem token, repositório ou pasta, a web abre nela.
+  const Token = z.object({ token: z.string().trim().min(1, 'Cole o token do GitHub.') });
+  const Where = z.object({ path: z.string().trim().min(1, 'Escreva o caminho da pasta.'), repo: z.string().regex(/^[^/\s]+\/[^/\s]+$/, 'Escolha um repositório.') });
+  app.get('/api/setup', async () => setup?.status() ?? { needed: false, home: '' });
+  app.post('/api/setup/claude', async () => setup!.claude());
+  app.post('/api/setup/github', async req => setup!.github(Token.parse(req.body).token));
+  app.post('/api/setup/folder', async req => { const b = Where.parse(req.body); return setup!.folder(b.path, b.repo); });
+  app.post('/api/setup/finish', async req => { const b = Token.merge(Where).extend({ branch: z.string().default('main') }).parse(req.body); return setup!.finish(b); });
   app.put('/api/settings', async req => {
     const patch = Settings.partial().parse(req.body);
     // O zod preenche os padrões do que não veio. Só o que foi enviado pode mudar.

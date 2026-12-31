@@ -244,15 +244,6 @@ describe('Avisos', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('no foco, só um erro passa', async () => {
-    seen();
-    localStorage.setItem('cleandeski.focus', JSON.stringify({ phase: 'focus', cycle: 1, left: 60_000, endsAt: Date.now() + 60_000 }));
-    state.notices = [notice('a', 'plan'), notice('b', 'error')];
-    open('/outra');
-    expect(await screen.findByText('texto b')).toBeInTheDocument();
-    expect(screen.queryByText('texto a')).not.toBeInTheDocument();
-  });
-
   it('na primeira visita, o que já passou não vira aviso', async () => {
     state.notices = [notice('a', 'error')];
     open('/outra');

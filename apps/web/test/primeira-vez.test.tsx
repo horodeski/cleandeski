@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const api = vi.hoisted(() => ({ setup: vi.fn(), setupClaude: vi.fn(), setupGitHub: vi.fn(), setupFolder: vi.fn(), setupFinish: vi.fn() }));
+const api = vi.hoisted(() => ({ setup: vi.fn(), setupClaude: vi.fn(), setupGitHub: vi.fn(), setupPick: vi.fn(), setupFolder: vi.fn(), setupFinish: vi.fn() }));
 vi.mock('../src/api/client', () => ({ api, ApiError: Error }));
 
 import { Portao } from '../src/app/App';
@@ -83,6 +83,28 @@ describe('primeira vez', () => {
     await user.click(screen.getByRole('button', { name: 'Conferir o login' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByText(/Login encontrado/)).toBeInTheDocument();
+  });
+
+  it('o Escolher abre o explorador e já confere a pasta escolhida', async () => {
+    const user = userEvent.setup();
+    api.setup.mockResolvedValue({ needed: true, home: '/home/voce' });
+    api.setupClaude.mockResolvedValue({ ok: true });
+    api.setupGitHub.mockResolvedValue({ repos });
+    api.setupPick.mockResolvedValue({ path: '/home/voce/projetos/workspace' });
+    api.setupFolder.mockResolvedValue({ ok: true, branch: 'main' });
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Começar' }));
+    await user.click(await screen.findByRole('button', { name: 'Conferir o login' }));
+    await user.click(await screen.findByRole('button', { name: 'Seguir' }));
+    await user.type(screen.getByLabelText('Token do GitHub'), 'ghp_certo');
+    await user.click(screen.getByRole('button', { name: 'Conectar' }));
+    await user.click(await screen.findByRole('radio', { name: /horodeski\/workspace/ }));
+    await user.click(screen.getByRole('button', { name: 'Seguir' }));
+    await user.click(screen.getByRole('button', { name: 'Escolher' }));
+    expect(api.setupPick).toHaveBeenCalledWith('/home/voce/workspace');
+    expect(await screen.findByText('✓ Encontrei o clone de horodeski/workspace na branch main.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Pasta do clone')).toHaveValue('/home/voce/projetos/workspace');
+    expect(api.setupFolder).toHaveBeenCalledWith('/home/voce/projetos/workspace', 'horodeski/workspace');
   });
 
   it('o token recusado aparece em laranja', async () => {

@@ -22,7 +22,7 @@ Um app para uma dev que trabalha sozinha. Quatro agentes trabalham nas issues do
   - `agents/`: `AgentRunner` com `ClaudeRunner` (Claude Agent SDK, `outputFormat: json_schema`) e `MockRunner`. Os prompts de cada papel ficam em `prompts.ts`. O que cada papel pode rodar está em `bashPolicy`.
   - `github/` e `git/`: implementações reais e em memória (`MemoryGitHub`, `MemoryGit`) para testes.
   - `http/app.ts`: rotas, validação com zod e SSE em `/api/events`.
-  - `services/setup.ts`: a primeira vez (`/api/setup/*`). Confere o login do Claude, o token (lista os repositórios) e a pasta do clone (o remote precisa ser o repositório escolhido). No fim, grava no `.env`, liga o app com `company.reconnect()` sem reiniciar e faz a primeira leitura. Os erros são `SetupError`: viram 400 com a frase pronta para a tela.
+  - `services/setup.ts`: a primeira vez (`/api/setup/*`). Confere o login do Claude, o token (lista os repositórios) e a pasta do clone (o remote precisa ser o repositório escolhido). O Escolher (`/api/setup/pick`) abre o explorador de arquivos da própria máquina: AppleScript no macOS, PowerShell no Windows, zenity ou kdialog no Linux. No fim, grava no `.env`, liga o app com `company.reconnect()` sem reiniciar e faz a primeira leitura. Os erros são `SetupError`: viram 400 com a frase pronta para a tela.
 - `apps/web` (React 19, Vite, TanStack Query, React Router):
   - `api/client.ts`: uma função por ação. As telas só conhecem isso.
   - `api/hooks.ts`: `useAction` invalida as consultas, e `useLiveUpdates` escuta o SSE.

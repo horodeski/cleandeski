@@ -62,15 +62,16 @@ describe('Mesa · as 3 portas', () => {
     expect(p1.getAllByRole('article').map(x => x.textContent)).toEqual([expect.stringMatching(/#40.*1 pergunta para você.*Refinar/), expect.stringMatching(/#41.*refinada.*Mandar para o Plano/)]);
   });
 
-  it('a Construção mostra o PR que espera você e o que está andando, e leva à lista', async () => {
+  it('a Construção mostra o que o Dev está fazendo, e o Teste, o PR que espera você', async () => {
     renderAt('/', '/', <PortasPage />);
     const p3 = within(await screen.findByTestId('porta-3'));
-    expect(p3.getByRole('heading', { name: 'Construção' }).parentElement).toHaveTextContent('2');
+    const p4 = within(screen.getByTestId('porta-4'));
     expect((await p3.findByRole('link', { name: 'PUT de anexos' })).closest('article')).toHaveClass('away');
-    const pr = p3.getByRole('link', { name: 'Pomodoro' });
+    expect(p4.getByRole('heading', { name: 'Teste' }).parentElement).toHaveTextContent('QA');
+    const pr = p4.getByRole('link', { name: 'Pomodoro' });
     expect(pr).toHaveAttribute('href', '/issue/33?aba=andamento');
     expect(pr.closest('article')).not.toHaveClass('away');
-    await userEvent.click(p3.getByRole('heading', { name: 'Construção' }));
+    await userEvent.click(p4.getByRole('heading', { name: 'Teste' }));
     expect(await screen.findByText('outra tela')).toBeInTheDocument();
   });
 
@@ -566,6 +567,30 @@ describe('Portas 2 e 3 · issue', () => {
     expect(api.openPR).toHaveBeenCalledWith(22);
   });
 
+  it('o teste no navegador mostra cada critério, e a falha abre com o esperado e a captura', async () => {
+    const st = reviewed();
+    st.reviews[22]!.e2e = { url: 'http://127.0.0.1:5401', checks: [
+      { text: 'O link é único', status: 'passou', file: 'e2e/link.spec.ts', how: 'Criou dois e comparou.' },
+      { text: 'O link vence em 15 dias', status: 'falhou', file: 'e2e/vence.spec.ts', how: 'Avançou o relógio.', expected: 'Avisar que venceu.', actual: 'Abriu normal.', shot: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png' },
+    ] };
+    api.state.mockResolvedValue(st);
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    const nav = await screen.findByRole('region', { name: 'Testado no navegador' });
+    expect(nav).toHaveTextContent('1 passou · 1 falhou');
+    expect(within(nav).getByText('Abriu normal.')).toBeInTheDocument();
+    expect(within(nav).getByRole('img', { name: 'Captura do QA: O link vence em 15 dias' })).toHaveAttribute('src', '/api/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png');
+    await userEvent.click(within(nav).getByRole('button', { name: /O link vence em 15 dias/ }));
+    expect(within(nav).queryByText('Abriu normal.')).not.toBeInTheDocument();
+  });
+
+  it('sem site, o teste no navegador diz por quê', async () => {
+    const st = reviewed();
+    st.reviews[22]!.e2e = { note: 'O projeto ainda não tem testes no navegador (falta o @playwright/test).', checks: [] };
+    api.state.mockResolvedValue(st);
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('O projeto ainda não tem testes no navegador (falta o @playwright/test).')).toBeInTheDocument();
+  });
+
   it('a sugestão do QA diz o porquê, e você aceita ou recusa na folha', async () => {
     const s = reviewed();
     delete s.reviews[22]!.suggestions[0]!.decision;
@@ -671,7 +696,7 @@ describe('As 3 portas dentro de uma issue', () => {
     const sheet = (text: string) => screen.getByText(text).closest('.stage > div');
     expect(sheet('Buscar menos dados.')).toHaveClass('stage-front');
     // A construção espera ao lado: volta-se clicando nela, ou na linha do tempo.
-    await userEvent.click(screen.getByRole('button', { name: 'Voltar à construção' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar ao teste' }));
     expect(sheet('Editou a.ts')).toHaveClass('stage-front');
     await userEvent.click(screen.getByRole('button', { name: 'Ver o plano' }));
     await userEvent.click(screen.getByRole('button', { name: 'Construção' }));

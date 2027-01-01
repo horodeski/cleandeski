@@ -8,7 +8,7 @@ import { matcher } from './matcher';
 import { Folha } from './Folha';
 import { Gaveta } from './Gaveta';
 import { LOUSA_FECHADA, Lousa, type LousaState } from './Lousa';
-import { useMesa, type Sheet } from './mesa';
+import { doorOfLane, useMesa, type Sheet } from './mesa';
 import { pick, type Hand } from './mao';
 import { useVoo, type Dropped } from './voo';
 
@@ -121,7 +121,7 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, lousa = LOUSA_
               const head = <><h2>{l.name}</h2><span>· {l.who}</span><b>{searching ? `${l.all.filter(hit).length} de ${l.all.length}` : l.all.length}</b></>;
               return (
                 <section className="lane" key={l.n} data-testid={tour(`porta-${l.n}`)} {...(!still && { 'data-tour': `porta-${l.n}` })}>
-                  {l.n === 1 ? <div className="lane-h">{head}</div> : <Link className="lane-h" to={doorHref(l.n)} title={`Atalho: ${l.n}`}>{head}</Link>}
+                  {l.n === 1 ? <div className="lane-h">{head}</div> : <Link className="lane-h" to={doorHref(doorOfLane(l.n))} title={`Atalho: ${doorOfLane(l.n)}`}>{head}</Link>}
                   <div className="sheets">
                     {l.all.map(sheet => <Folha key={sheet.issue} sheet={sheet} mark={held(sheet, 'mesa') ? 'dragging' : mark(sheet)} onShelve={onShelve && (n => { onShelve(n).catch(() => {}); })} />)}
                     {!l.all.length && (l.n === 1 && !o?.syncedAt

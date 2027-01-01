@@ -170,6 +170,17 @@ export const BuildDraft = z.object({
 });
 export type BuildDraft = z.infer<typeof BuildDraft>;
 
+/** Um critério de aceite testado no navegador, pelo QA. */
+export const E2eCheck = z.object({
+  text: z.string().describe('O critério de aceite, com as palavras da tarefa'),
+  status: z.enum(['passou', 'falhou', 'sem teste']),
+  file: z.string().optional().describe('O teste que você escreveu, como e2e/link-vencido.spec.ts'),
+  how: z.string().describe('Como você testou, em uma frase, como uma pessoa faria'),
+  expected: z.string().optional().describe('Só se falhou: o que devia acontecer'),
+  actual: z.string().optional().describe('Só se falhou: o que aconteceu'),
+  shot: z.string().optional().describe('Só se falhou: o caminho da captura de tela PNG, dentro da pasta da tarefa'),
+});
+export type E2eCheck = z.infer<typeof E2eCheck>;
 export const ReviewDraft = z.object({
   summary: z.string(),
   suggestions: z.array(z.object({
@@ -177,6 +188,7 @@ export const ReviewDraft = z.object({
     why: z.string().optional().describe('Por que vale a pena, em uma frase'),
     severity: z.enum(['baixa', 'media', 'alta']),
   })).max(5),
+  e2e: z.array(E2eCheck).max(12).optional().describe('Um item por critério de aceite, se o site estava ligado para você testar no navegador'),
 });
 export type ReviewDraft = z.infer<typeof ReviewDraft>;
 
@@ -236,6 +248,8 @@ export const Review = z.object({
   /** O checklist manual saiu da tela. Continua aqui para não apagar o que já foi marcado num state.json antigo. */
   checklist: z.array(z.object({ id: z.string(), text: z.string(), result: z.enum(['pass', 'fail']).optional(), note: z.string().optional() })).optional(),
   prUrl: z.string().optional(),
+  /** O teste no navegador. `shot` é a captura guardada com as imagens da tarefa. `note` diz por que não houve teste. */
+  e2e: z.object({ url: z.string().optional(), note: z.string().optional(), checks: z.array(E2eCheck) }).optional(),
   updatedAt: z.string(),
 });
 export type Review = z.infer<typeof Review>;
@@ -295,14 +309,14 @@ export type Delivery = z.infer<typeof Delivery>;
  * O que a pessoa pode tirar de um papel, em Time. Só tira: nada aqui libera o que o papel não faz.
  * standards e docs saem do pacote; search, commands, tests e git saem das ferramentas.
  */
-export const Skip = z.enum(['standards', 'docs', 'search', 'commands', 'tests', 'git']);
+export const Skip = z.enum(['standards', 'docs', 'search', 'commands', 'tests', 'git', 'e2e']);
 export type Skip = z.infer<typeof Skip>;
 /** O que cada papel deixa tirar. O manual, a tarefa e o que define o papel (o Dev editar, fazer commit) ficam sempre. */
 export const SKIPPABLE: Record<'po' | 'tl' | 'dv' | 'qa', Skip[]> = {
   po: ['standards', 'docs', 'search'],
   tl: ['standards', 'docs', 'search'],
   dv: ['standards', 'docs', 'commands'],
-  qa: ['standards', 'docs', 'tests', 'git'],
+  qa: ['standards', 'docs', 'e2e', 'tests', 'git'],
 };
 export const RoleSettings = z.object({ enabled: z.boolean(), model: z.enum(['big', 'fast']), skip: z.array(Skip).optional() });
 const Standard = z.string().trim().max(4000, 'Cada campo aceita até 4.000 letras.').default('');

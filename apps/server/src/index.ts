@@ -10,6 +10,7 @@ import { LocalGit, MemoryGit, type Git } from './git/git';
 import { ClaudeRunner } from './agents/claudeRunner';
 import { MockRunner } from './agents/mockRunner';
 import { Company } from './services/company';
+import { LocalSite, SampleSite } from './services/site';
 import { buildApp } from './http/app';
 import { Setup, inspectFolder, listRepos, pickFolder, sampleSetup, writeEnv } from './services/setup';
 import { homedir } from 'node:os';
@@ -21,7 +22,7 @@ const store = new StateStore(mock ? null : cfg.dataFile, (mock ? sampleState : i
 const github: GitHub = mock ? new MemoryGitHub(sampleTasks()) : new RestGitHub(cfg.github.repo, cfg.github.token);
 const git: Git = mock ? new MemoryGit(sampleDocs()) : new LocalGit(cfg.repoPath, cfg.worktreesPath);
 const runner = mock ? new MockRunner(2500) : new ClaudeRunner(cfg.repoPath, cfg.models);
-const company = new Company(store, github, git, runner, bus, new ImageStore(cfg.imagesDir));
+const company = new Company(store, github, git, runner, bus, new ImageStore(cfg.imagesDir), mock ? SampleSite : new LocalSite());
 
 // O .env é quem manda: o repositório e a pasta da tela são os que o servidor usa.
 store.update(s => { s.settings.repo = cfg.github.repo; s.settings.repoPath = cfg.repoPath; });

@@ -7,14 +7,14 @@ export const PAPEL: Record<RoleId, { nome: string; ab: string; antes: string; an
   tl: { nome: 'Tech Lead', ab: 'TL', antes: 'O que veio antes', antesTexto: ['O refinamento aceito.', 'As suas respostas às perguntas do PO.'],
     entrega: ['Um resumo', 'Passos, com os arquivos', 'O que fica de fora', 'Até 3 perguntas'], para: 'Para em Plano', porta: true },
   dv: { nome: 'Dev', ab: 'Dev', antes: 'O que veio antes', antesTexto: ['O resumo da tarefa.', 'O plano aprovado.', 'Os ajustes que você pediu na Construção, se houver.'],
-    entrega: ['O código, num commit', 'Um resumo', 'O resultado dos testes'], para: 'Segue direto para o QA', porta: false },
+    entrega: ['O código, num commit', 'Um resumo', 'O resultado dos testes'], para: 'Segue direto para o Teste', porta: false },
   qa: { nome: 'QA', ab: 'QA', antes: 'O que veio antes', antesTexto: ['O resumo da tarefa e o plano.', 'O relato do Dev.', 'O que mudou no código.'],
-    entrega: ['Um resumo do que conferiu', 'Até 5 sugestões, com gravidade'], para: 'Para em Construção', porta: true },
+    entrega: ['Um teste no navegador por critério', 'Passou ou falhou, com a captura', 'Até 5 sugestões, com gravidade'], para: 'Para em Teste', porta: true },
 };
 
 export const PODE: Record<HarnessView['roles'][number]['mode'], string> = {
   read: 'Ler e procurar no código',
-  test: 'Ler, rodar os testes e consultar o git',
+  test: 'Ler, testar no navegador, rodar os testes e consultar o git',
   write: 'Ler, editar na pasta da tarefa, rodar comandos e fazer commit',
 };
 
@@ -24,7 +24,7 @@ export const PODE_ED: Record<RoleId, Array<{ t: string; skip?: Skip; porque: str
   tl: [{ t: 'Ler arquivos', porque: 'fixo: sem ler, não há o que planejar', sem: '' }, { t: 'Procurar no código', skip: 'search', porque: '', sem: 'só lê o que já sabe onde está' }],
   dv: [{ t: 'Ler e procurar', porque: 'fixo', sem: '' }, { t: 'Editar, só na pasta da tarefa', porque: 'fixo: é o trabalho do Dev', sem: '' },
     { t: 'Rodar comandos', skip: 'commands', porque: '', sem: 'sem isso, ele não roda os testes' }, { t: 'Fazer commit', porque: 'fixo: o código chega ao QA por um commit', sem: '' }],
-  qa: [{ t: 'Ler e procurar', porque: 'fixo', sem: '' }, { t: 'Rodar os testes', skip: 'tests', porque: '', sem: 'sem isso, ele só lê o código' }, { t: 'Consultar o git', skip: 'git', porque: '', sem: 'sem isso, ele não vê o que mudou' }],
+  qa: [{ t: 'Ler e procurar', porque: 'fixo', sem: '' }, { t: 'Testar no navegador, escrevendo só em e2e/', skip: 'e2e', porque: '', sem: 'sem isso, ele não abre o site da tarefa' }, { t: 'Rodar os testes de unidade', skip: 'tests', porque: '', sem: 'sem isso, ele só testa no navegador' }, { t: 'Consultar o git', skip: 'git', porque: '', sem: 'sem isso, ele não vê o que mudou' }],
 };
 
 /** `claude-opus-5-5` vira `Opus 5.5`. Um nome que não segue o padrão aparece como está. */

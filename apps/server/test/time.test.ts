@@ -7,7 +7,7 @@ import { answerAll, setup, toPlan } from './helpers';
 const subsets = <T,>(xs: T[]): T[][] => xs.reduce<T[][]>((acc, x) => acc.concat(acc.map(a => [...a, x])), [[]]);
 const SAMPLES: Array<[string, Record<string, unknown>]> = [
   ['Read', { file_path: 'a.ts' }], ['Grep', { pattern: 'x' }], ['Glob', { pattern: '*.ts' }], ['Edit', { file_path: 'a.ts' }], ['Write', { file_path: '../fora.ts' }],
-  ['Bash', { command: 'npm test' }], ['Bash', { command: 'git diff' }], ['Bash', { command: 'git commit -m x' }], ['Bash', { command: 'npm install' }],
+  ['Bash', { command: 'npm test' }], ['Bash', { command: 'npx playwright test' }], ['Bash', { command: 'npx playwright install' }], ['Write', { file_path: '/desk/e2e/a.spec.ts' }], ['Edit', { file_path: '/desk/src/a.ts' }], ['Bash', { command: 'git diff' }], ['Bash', { command: 'git commit -m x' }], ['Bash', { command: 'npm install' }],
   ['Bash', { command: 'git push' }], ['Bash', { command: 'curl https://x.dev' }], ['Bash', { command: 'rm -rf ~' }], ['WebFetch', { url: 'https://x.dev' }],
 ];
 
@@ -25,7 +25,7 @@ describe('Time: o que a pessoa tira de um papel', () => {
   });
 
   it('push, rede e apagar continuam recusados com qualquer escolha', () => {
-    for (const skip of subsets(Skip.options)) for (const command of ['git push', 'curl x', 'wget x', 'rm -rf /', 'gh pr list', 'npm publish'])
+    for (const skip of subsets(Skip.options)) for (const command of ['git push', 'curl x', 'wget x', 'rm -rf /', 'gh pr list', 'npm publish', 'npx playwright install'])
       expect(toolPolicy('write', 'Bash', { command }, '/desk', skip).ok).toBe(false);
   });
 

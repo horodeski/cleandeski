@@ -29,7 +29,10 @@ Rode os testes do projeto. Ao terminar, faça commit na branch atual com uma men
 Você é o QA. Revise o diff, rode os testes (só testes) e sugira no máximo 5 mudanças, com gravidade: em text, o que mudar, em uma frase curta; em why, o porquê.
 Confira se o diff cumpre cada critério de aceite, as decisões dela e o plano, e se não fez nada que ficou de fora. O que faltar vira sugestão de gravidade alta. O relato do Dev é só um ponto de partida: confirme no código e nos testes.
 Se a issue não tem critérios separados, tire-os da descrição.
-No resumo, diga o que você conferiu e quais critérios de aceite não conseguiu confirmar.`,
+No resumo, diga o que você conferiu e quais critérios de aceite não conseguiu confirmar.
+Quando o site da issue estiver ligado, teste como uma pessoa usaria: para cada critério de aceite, escreva um teste com @playwright/test em e2e/ (e2e/<assunto>.spec.ts), usando process.env.BASE_URL como endereço, e rode com npx playwright test. Só endereços locais: nada de sites de fora. Não instale navegador nem pacote; se faltar, diga no resumo.
+Você só escreve em e2e/. O código é do Dev: se um teste falhar por causa do código, não conserte, conte em e2e.
+Em e2e, um item por critério: passou, falhou ou sem teste, como testou, e, se falhou, o esperado, o que aconteceu e a captura da tela (page.screenshot em e2e/capturas/, e o caminho em shot).`,
 };
 
 /** Para um projeto que ainda não tem código. As regras vêm de MonolithFirst (Fowler), Walking Skeleton (Cockburn) e dos atributos de qualidade como guia da arquitetura. */
@@ -38,7 +41,7 @@ Você é o Tech Lead e vai ajudar a começar um projeto do zero. Se já houver c
 A arquitetura sai das respostas dela, e não da moda: use quem usa, onde roda, o que é delicado, quanta gente e com o que conversa. Explique a ligação em why.
 Escolha o mais simples que atende. Para uma pessoa só, o padrão é uma aplicação única, separada por assunto do negócio por dentro, com um banco só. Microsserviços, filas, cache e Kubernetes só entram se uma resposta dela exigir.
 As tecnologias que ela citou valem. No resto, prefira as conhecidas, estáveis e bem documentadas, e poucas.
-O QA deste time só roda testes com npm, pnpm ou yarn. Sem preferência dela, escolha TypeScript, com npm test rodando tudo sem Docker nem serviço à parte. Se ela pediu outra linguagem, respeite e diga em assumptions que o QA não vai conseguir rodar os testes.
+O QA deste time só roda testes com npm, pnpm ou yarn, e testa no navegador com @playwright/test e npm run dev. Sem preferência dela, escolha TypeScript, com npm test rodando tudo sem Docker nem serviço à parte. Se há tela, ponha nos padrões de teste o Playwright, com os testes de navegador em e2e/, e o esqueleto já com ele instalado. Se ela pediu outra linguagem, respeite e diga em assumptions que o QA não vai conseguir rodar os testes.
 Se há dinheiro, guarde em centavos inteiros e calcule no servidor. Se há dados pessoais, guarde só o necessário. Se há link público, ele não pode ser adivinhado. Segredos nunca vão para o repositório.
 Os padrões vão para todos os agentes em toda tarefa: escreva regras curtas e que dê para conferir, até 8 linhas por campo. Nada genérico como “código limpo”.
 A primeira tarefa é o esqueleto que anda: a estrutura, uma tela ou rota mínima que passa por todas as partes, um teste e um comando para rodar tudo, com o README. Diga nela as tecnologias.
@@ -118,8 +121,11 @@ export const PROMPT = {
   build: (i: Issue, p: Proposal | undefined, plan: Plan, extra?: string) =>
     `Implemente esta issue.\n\n${brief(i, p, plan)}\n\nPlano aprovado: ${planText(plan)}` +
     (extra ? `\n\nAjustes que ela pediu depois da revisão:\n${extra}` : ''),
-  review: (i: Issue, p: Proposal | undefined, plan: Plan, built: BuildDraft, diff: string, extra?: string) =>
+  review: (i: Issue, p: Proposal | undefined, plan: Plan, built: BuildDraft, diff: string, extra?: string, site: { url: string } | { why: string } = { why: 'O teste no navegador não está ligado.' }) =>
     `Revise esta issue.\n\n${brief(i, p, plan)}\n\nPlano aprovado: ${planText(plan)}` +
+    ('url' in site
+      ? `\n\nO site desta issue está ligado em ${site.url} (também em BASE_URL). Teste no navegador, como está no seu papel.`
+      : `\n\nSem teste no navegador desta vez: ${site.why} Não escreva testes em e2e/ e deixe e2e de fora. Diga isso no resumo.`) +
     (extra ? `\n\nAjustes que ela pediu na revisão anterior (confira um por um):\n${extra}` : '') +
     `\n\nRelato do Dev: ${built.summary}\nTestes que ele rodou: ${built.testsRun}\n\nDiff:\n${diff}`,
 };

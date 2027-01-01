@@ -187,7 +187,8 @@ export function PrimeiraVez({ home }: { home: string }) {
             <div className="pv-colunas">
               <div><span className="pv-chip po">PO</span><b>Refinar</b><small>Tire uma tarefa do backlog para começar.</small></div>
               <div><span className="pv-chip tl">Tech Lead</span><b>Plano</b><small>Vazio por enquanto.</small></div>
-              <div><span className="pv-chip dv">Dev e QA</span><b>Construção</b><small>Vazio por enquanto.</small></div>
+              <div><span className="pv-chip dv">Dev</span><b>Construção</b><small>Vazio por enquanto.</small></div>
+              <div><span className="pv-chip qa">QA</span><b>Teste</b><small>Vazio por enquanto.</small></div>
             </div>
             <div className={`pv-pronta ${leitura.pronta || leitura.erro ? 'on' : ''}`} role="status">
               {leitura.erro

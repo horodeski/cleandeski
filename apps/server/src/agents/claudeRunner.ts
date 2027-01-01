@@ -6,17 +6,17 @@ import { OverBudget, type AgentMode, type AgentRequest, type AgentRunner, type S
 
 export const TOOLS: Record<AgentMode, string[]> = {
   read: ['Read', 'Grep', 'Glob'],
-  test: ['Read', 'Grep', 'Glob', 'Bash'],
+  test: ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write'],
   write: ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash'],
 };
 
 /** Comandos que nunca rodam, em nenhum papel: nada sai do seu computador sem você. */
 /** Os comandos que ninguém roda, em palavras, para a tela Harness. O teste confere que cada um bate com BLOCKED. */
-export const BLOCKED_LABELS = ['git push', 'git reset --hard', 'rm -rf / ou ~', 'curl', 'wget', 'npm publish', 'gh'];
-const BLOCKED = [/\bgit\s+push\b/, /\bgit\s+reset\s+--hard\b/, /\brm\s+-rf?\s+[/~]/, /\bcurl\b|\bwget\b/, /\bnpm\s+publish\b/, /\bgh\s+/];
-const TEST_ONLY = [/\b(npm|pnpm|yarn|npx)\s+(run\s+)?(test|vitest|jest|lint|typecheck|tsc)\b/, /\bgit\s+(status|diff|log|show)\b/, /^\s*(ls|cat|pwd)\b/];
+export const BLOCKED_LABELS = ['git push', 'git reset --hard', 'rm -rf / ou ~', 'curl', 'wget', 'npm publish', 'gh', 'playwright install'];
+const BLOCKED = [/\bgit\s+push\b/, /\bgit\s+reset\s+--hard\b/, /\brm\s+-rf?\s+[/~]/, /\bcurl\b|\bwget\b/, /\bnpm\s+publish\b/, /\bgh\s+/, /\bplaywright\s+install\b/];
+const TEST_ONLY = [/\b(npm|pnpm|yarn|npx)\s+(run\s+)?(test|vitest|jest|lint|typecheck|tsc)\b/, /\bgit\s+(status|diff|log|show)\b/, /^\s*(ls|cat|pwd)\b/, /^\s*npx\s+playwright\s+test\b/];
 
-const RUNS_TESTS = TEST_ONLY[0]!, READS_GIT = TEST_ONLY[1]!;
+const RUNS_TESTS = TEST_ONLY[0]!, READS_GIT = TEST_ONLY[1]!, BROWSER = TEST_ONLY[3]!;
 const COMMITS = /^\s*git\s+(add|commit|status|diff)\b/;
 
 /** As regras do papel vêm primeiro. O que a pessoa tirou em Time só acrescenta recusas: nunca libera nada. */
@@ -26,6 +26,7 @@ export function bashPolicy(mode: AgentMode, command: string, skip: Skip[] = []):
   if (mode === 'read') return { ok: false, why: 'Este papel só lê o código.' };
   if (mode === 'test' && skip.includes('tests') && RUNS_TESTS.test(command)) return { ok: false, why: 'Você tirou o rodar testes do QA em Time.' };
   if (mode === 'test' && skip.includes('git') && READS_GIT.test(command)) return { ok: false, why: 'Você tirou o consultar o git do QA em Time.' };
+  if (mode === 'test' && skip.includes('e2e') && BROWSER.test(command)) return { ok: false, why: 'Você tirou o testar no navegador do QA em Time.' };
   if (mode === 'write' && skip.includes('commands') && !COMMITS.test(command)) return { ok: false, why: 'Você tirou o rodar comandos do Dev em Time. Ele só faz commit.' };
   return { ok: true };
 }
@@ -42,6 +43,8 @@ export function toolPolicy(mode: AgentMode, tool: string, input: Record<string, 
   if ((tool === 'Grep' || tool === 'Glob') && skip.includes('search') && TOOLS[mode].includes(tool)) return { ok: false, why: 'Você tirou o procurar deste papel em Time.' };
   // Cada issue tem a sua pasta: ninguém edita o seu clone nem a pasta de outra issue.
   if ((tool === 'Edit' || tool === 'Write') && !inside(cwd, String(input.file_path ?? ''))) return { ok: false, why: 'Só dá para editar dentro da pasta desta issue.' };
+  // O QA só escreve os testes de navegador, na pasta e2e/ da tarefa. O código é do Dev.
+  if ((tool === 'Edit' || tool === 'Write') && mode === 'test' && (skip.includes('e2e') || !inside(resolve(cwd, 'e2e'), String(input.file_path ?? '')))) return { ok: false, why: skip.includes('e2e') ? 'Você tirou o testar no navegador do QA em Time.' : 'O QA só escreve testes, na pasta e2e/.' };
   return TOOLS[mode].includes(tool) ? { ok: true } : { ok: false, why: `${tool} não está liberado para este papel.` };
 }
 
@@ -93,7 +96,8 @@ export class ClaudeRunner implements AgentRunner {
         cwd,
         model: this.models[req.model],
         systemPrompt: { type: 'preset', preset: 'claude_code', append: req.system },
-        tools: TOOLS[req.mode].filter(t => !(req.skip?.includes('search') && (t === 'Grep' || t === 'Glob'))),
+        tools: TOOLS[req.mode].filter(t => !(req.skip?.includes('search') && (t === 'Grep' || t === 'Glob')) && !(req.mode === 'test' && req.skip?.includes('e2e') && (t === 'Edit' || t === 'Write'))),
+        ...(req.env && { env: { ...process.env, ...req.env } }),
         allowedTools: (req.mode === 'read' ? TOOLS.read : ['Read', 'Grep', 'Glob']).filter(t => !(req.skip?.includes('search') && (t === 'Grep' || t === 'Glob'))),
         permissionMode: 'default',
         canUseTool,

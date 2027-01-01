@@ -9,16 +9,17 @@ import { MemoryGitHub } from '../src/github/github';
 import { SAMPLE_ISSUES } from '../src/github/sampleIssues';
 import { MemoryGit } from '../src/git/git';
 import { MockRunner } from '../src/agents/mockRunner';
+import type { SiteRunner } from '../src/services/site';
 import { Company } from '../src/services/company';
 
-export async function setup() {
+export async function setup(site?: SiteRunner) {
   const bus = new EventBus();
   const store = new StateStore(null, initialState('horodeski/workspace', '/tmp/ws'));
   const github = new MemoryGitHub(structuredClone(SAMPLE_ISSUES));
   const git = new MemoryGit();
   const runner = new MockRunner(0);
   const imagesDir = join(tmpdir(), `cleandeski-teste-${randomUUID()}`); // só nasce se um teste guardar uma imagem
-  const company = new Company(store, github, git, runner, bus, new ImageStore(imagesDir));
+  const company = new Company(store, github, git, runner, bus, new ImageStore(imagesDir), site);
   await company.sync();
   return { imagesDir, bus, store, github, git, runner, company };
 }

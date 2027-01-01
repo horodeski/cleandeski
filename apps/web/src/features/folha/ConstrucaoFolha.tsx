@@ -11,10 +11,10 @@ import { Canhoto, Celula, FRENTE, FolhaShell, Papel, Parte, type Atras } from '.
 import { PlanoPapel, PlanoRodape } from './PlanoPapel';
 import { folhaDoPO } from './RefinarPapel';
 
-const PHASES = [['refine', 'Refinar'], ['plan', 'Plano'], ['build', 'Construção'], ['review', 'Revisão'], ['preview', 'PR']] as const;
+const PHASES = [['refine', 'Refinar'], ['plan', 'Plano'], ['build', 'Construção'], ['review', 'Teste'], ['preview', 'PR']] as const;
 const SEVERITY = { baixa: ['n', 'baixa'], media: ['a', 'média'], alta: ['r', 'alta'] } as const;
 const SHORT: Record<RoleId, string> = { po: 'PO', tl: 'TL', dv: 'Dev', qa: 'QA' };
-const crumbOf = (run: RunState) => ({ refine: 'Refinar · PO', plan: 'Plano · Tech Lead', review: 'Construção · QA', build: 'Construção · Dev', preview: 'Construção · Dev', done: 'Construção · Dev' })[run.phase];
+const crumbOf = (run: RunState) => ({ refine: 'Refinar · PO', plan: 'Plano · Tech Lead', review: 'Teste · QA', build: 'Construção · Dev', preview: 'Teste · QA', done: 'Teste · QA' })[run.phase];
 
 /** Onde a issue está. Cada etapa que já tem folha abre com um clique, e a folha aberta fica sublinhada. */
 function Etapas({ run, sheets, open, go }: { run: RunState; sheets: string[]; open: string; go: (id: string) => void }) {
@@ -80,7 +80,7 @@ export function ConstrucaoFolha({ issue, run, s, start }: { issue: Issue; run: R
   return (
     <FolhaShell issue={n} crumb={crumbOf(run)} title={`#${n} ${issue.title}`} noBack={mine}
       sub={(open, go) => <Etapas run={run} sheets={behind.map(x => x.id)} open={open} go={go} />} actions={actions}
-      behind={behind} back="Voltar à construção" start={start}
+      behind={behind} back={run.phase === 'build' ? 'Voltar à construção' : 'Voltar ao teste'} start={start}
     >
       <ErrorNote error={suggest.error ?? adjust.error ?? pr.error ?? retry.error} />
       <Papel
@@ -100,6 +100,7 @@ export function ConstrucaoFolha({ issue, run, s, start }: { issue: Issue; run: R
       >
         {run.status === 'error' && <Parte><div role="alert" className="alert">{run.note}</div></Parte>}
         {run.status === 'working' && <Parte><span className="saving" role="status"><i className="spin" />{run.note || `${ROLE_INFO[run.role].name} trabalhando`}</span></Parte>}
+        {review?.e2e && <NoNavegador e2e={review.e2e} />}
         {review && <Arquivos n={n} comments={comments} canComment={mine} />}
         <Parte title={mine ? 'Para testar antes' : 'Onde está'}>{where.map(([k, v]) => <div className="onde" key={k}><span>{k}</span><span>{v}</span></div>)}</Parte>
         <section className="parte" data-tour="issue-andamento">
@@ -109,6 +110,37 @@ export function ConstrucaoFolha({ issue, run, s, start }: { issue: Issue; run: R
         </section>
       </Papel>
     </FolhaShell>
+  );
+}
+
+/** O que o QA testou no navegador, critério por critério. A falha abre com o esperado, o que aconteceu e a captura. */
+function NoNavegador({ e2e }: { e2e: NonNullable<Review['e2e']> }) {
+  const [aberto, setAberto] = useState<number | null>(() => { const k = e2e.checks.findIndex(c => c.status === 'falhou'); return k < 0 ? null : k; });
+  const ok = e2e.checks.filter(c => c.status === 'passou').length, no = e2e.checks.filter(c => c.status === 'falhou').length;
+  if (!e2e.checks.length) return <Parte title="Testado no navegador"><p className="faint">{e2e.note ?? 'O QA não deixou nenhum teste no navegador.'}</p></Parte>;
+  return (
+    <section className="parte nav-teste" aria-label="Testado no navegador">
+      <h3>Testado no navegador<span>{ok} {ok === 1 ? 'passou' : 'passaram'}{no > 0 && ` · ${no} ${no === 1 ? 'falhou' : 'falharam'}`}</span></h3>
+      <ul className="criterios">
+        {e2e.checks.map((c, i) => {
+          const falhou = c.status === 'falhou', open = aberto === i;
+          return (
+            <li key={i} className={c.status === 'passou' ? 'ok' : falhou ? 'no' : 'sem'}>
+              <button type="button" className="crit" aria-expanded={falhou ? open : undefined} onClick={() => falhou && setAberto(open ? null : i)}>
+                <span className="mk" aria-hidden="true">{c.status === 'passou' ? '✓' : falhou ? '✕' : '–'}</span>
+                <span className="crit-t">{c.text}<small>{c.status === 'sem teste' ? 'sem teste · ' : ''}{c.how}</small></span>
+                {c.file && <code>{c.file}</code>}
+              </button>
+              {falhou && open && <div className="falha">
+                <dl>{c.expected && <><dt>Esperado</dt><dd>{c.expected}</dd></>}{c.actual && <><dt>Aconteceu</dt><dd>{c.actual}</dd></>}</dl>
+                {c.shot && <a className="captura" href={`/api/images/${c.shot}`} target="_blank" rel="noreferrer"><img src={`/api/images/${c.shot}`} alt={`Captura do QA: ${c.text}`} /></a>}
+              </div>}
+            </li>
+          );
+        })}
+      </ul>
+      {e2e.url && <p className="faint nav-url">O QA testou no site da tarefa, em <code>{e2e.url}</code>. Os testes vão no PR, junto com o código.</p>}
+    </section>
   );
 }
 

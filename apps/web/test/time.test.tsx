@@ -34,7 +34,7 @@ describe('Time', () => {
     expect(within(po).getByText('2 decisões, 1 regra')).toBeInTheDocument();
     expect(within(po).getByText('Para em Refinar')).toBeInTheDocument();
     expect(within(screen.getByRole('article', { name: 'Dev' })).getByRole('radio', { name: /Rápido/ })).toHaveAttribute('aria-checked', 'true');
-    expect(within(screen.getByRole('article', { name: 'Dev' })).getByText('Segue direto para o QA')).toBeInTheDocument();
+    expect(within(screen.getByRole('article', { name: 'Dev' })).getByText('Segue direto para o Teste')).toBeInTheDocument();
     expect(screen.getByText('US$ 1,84 de US$ 5,00')).toBeInTheDocument();
     expect(screen.getByText('git push')).toBeInTheDocument();
     // a explicação não aparece antes de pedir

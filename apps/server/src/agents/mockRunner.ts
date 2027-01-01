@@ -73,7 +73,14 @@ export class MockRunner implements AgentRunner {
         ...(/recorrência|offline|sync/i.test(t) && { decision: { title: 'Calcular no cliente', context: `A issue pede: ${t.toLowerCase()}.`, decision: 'Fazer a conta no navegador e guardar só o resultado.', consequences: ['Nenhuma rota nova no backend'], alternatives: ['Calcular no servidor: mais lento para quem usa'] } }),
       } satisfies PlanDraft;
       case 'dv': return { summary: `Implementei os passos do plano da #${issue?.number}.`, filesChanged: ['frontend/src/features/x.tsx', 'backend/src/modules/x.ts'], testsRun: 'npm test · 23 passaram' } satisfies BuildDraft;
-      case 'qa': return { summary: 'Os testes passam. Duas sugestões pequenas.', suggestions: [{ text: 'Extrair a lógica repetida para um hook', why: 'Deixa o componente mais curto e fácil de testar.', severity: 'baixa' }, { text: 'Validar a entrada também no servidor', why: 'Hoje só o navegador confere; o servidor aceita qualquer coisa.', severity: 'media' }] } satisfies ReviewDraft;
+      case 'qa': {
+        const criteria = ((req.context.criteria as string[] | undefined) ?? []).slice(0, 6);
+        const e2e = req.context.site ? (criteria.length ? criteria : ['A tela abre sem erro']).map((text, k, all) => (k === all.length - 1 && all.length > 2
+          ? { text, status: 'falhou' as const, file: `e2e/criterio-${k + 1}.spec.ts`, how: 'Abriu a tela e repetiu o passo da tarefa.', expected: 'A tela mostrar a mudança pedida.', actual: 'A tela continuou igual.' }
+          : { text, status: 'passou' as const, file: `e2e/criterio-${k + 1}.spec.ts`, how: 'Abriu a tela no navegador e fez o que a tarefa pede.' })) : undefined;
+        return { summary: e2e ? `Testei no navegador: ${e2e.filter(c => c.status === 'passou').length} de ${e2e.length} critérios passaram. Duas sugestões pequenas.` : 'Os testes passam. Duas sugestões pequenas.',
+          suggestions: [{ text: 'Extrair a lógica repetida para um hook', why: 'Deixa o componente mais curto e fácil de testar.', severity: 'baixa' }, { text: 'Validar a entrada também no servidor', why: 'Hoje só o navegador confere; o servidor aceita qualquer coisa.', severity: 'media' }], ...(e2e && { e2e }) } satisfies ReviewDraft;
+      }
     }
   }
 }

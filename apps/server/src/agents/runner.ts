@@ -7,7 +7,7 @@ export type Spent = Pick<Usage, 'costUsd' | 'inputTokens' | 'outputTokens'>;
 /**
  * read: só lê o código (PO, Tech Lead)
  * write: edita arquivos e roda testes numa branch (Dev)
- * test: lê e roda testes, sem editar (QA)
+ * test: lê e roda testes, e só escreve testes de navegador em e2e/ (QA)
  */
 export type AgentMode = 'read' | 'write' | 'test';
 
@@ -26,6 +26,8 @@ export interface AgentRequest<T> {
   budgetUsd?: number;
   /** O que a pessoa tirou deste papel em Time. Só restringe. */
   skip?: Skip[];
+  /** Variáveis a mais para os comandos do agente, como o endereço local do site da tarefa (BASE_URL). */
+  env?: Record<string, string>;
   onProgress?: (text: string) => void;
   /** Chamado uma vez, ao terminar, mesmo quando o agente para com erro: o que ele gastou conta igual. */
   onUsage?: (spent: Spent) => void;

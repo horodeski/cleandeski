@@ -101,7 +101,7 @@ describe('a Lista em pastas', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Fechar todas' }));
     expect(document.querySelectorAll('.pasta.aberta')).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Abrir todas' }));
-    expect(document.querySelectorAll('.pasta.aberta')).toHaveLength(3);
+    expect(document.querySelectorAll('.pasta.aberta')).toHaveLength(4);
   });
 });
 

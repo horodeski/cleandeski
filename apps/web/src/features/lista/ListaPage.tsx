@@ -48,7 +48,7 @@ function buildGroups(s: State): Group[] {
 
 const DOORS = {
   2: { label: 'Planos', groups: planGroups, waiting: (n: number) => `${plural(n, 'plano espera', 'planos esperam')} você`, none: 'Nenhum plano espera você', sub: 'O Tech Lead planeja as tarefas da Mesa. O Dev só começa depois do seu ok.', empty: 'Nenhum plano ainda. Ele começa quando você aceita o refinamento, ou quando você manda uma tarefa clara direto para o Plano.', to: '/', go: 'Ver a Mesa' },
-  3: { label: 'Construção', groups: buildGroups, waiting: (n: number) => `${plural(n, 'tarefa precisa', 'tarefas precisam')} de você`, none: 'O Dev e o QA trabalham sozinhos', sub: 'O Dev constrói e o QA revisa. O PR só abre com o seu ok.', empty: 'Nada em construção. O Dev começa quando você aprova um plano.', to: '/planos', go: 'Ver os planos' },
+  3: { label: 'Construção', groups: buildGroups, waiting: (n: number) => `${plural(n, 'tarefa precisa', 'tarefas precisam')} de você`, none: 'O Dev e o QA trabalham sozinhos', sub: 'O Dev constrói e o QA testa no navegador. O PR só abre com o seu ok.', empty: 'Nada em construção. O Dev começa quando você aprova um plano.', to: '/planos', go: 'Ver os planos' },
 };
 
 /** Portas 2 e 3: a lista vem primeiro, e clicar numa tarefa abre o detalhe dela. */

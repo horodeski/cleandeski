@@ -80,3 +80,24 @@ describe('o que a pessoa tira em Time', () => {
     expect(bashPolicy('read', 'ls', ['search']).ok).toBe(false);
   });
 });
+
+describe('o QA no navegador', () => {
+  it('roda o Playwright e só escreve em e2e/', () => {
+    expect(bashPolicy('test', 'npx playwright test').ok).toBe(true);
+    expect(bashPolicy('test', 'npx playwright install chromium').ok).toBe(false);
+    expect(bashPolicy('write', 'npx playwright install').ok).toBe(false);
+    expect(toolPolicy('test', 'Write', { file_path: '/desk/e2e/link.spec.ts' }, '/desk').ok).toBe(true);
+    expect(toolPolicy('test', 'Edit', { file_path: '/desk/src/app.ts' }, '/desk')).toEqual({ ok: false, why: 'O QA só escreve testes, na pasta e2e/.' });
+    expect(toolPolicy('test', 'Write', { file_path: '/desk/e2e/../src/app.ts' }, '/desk').ok).toBe(false);
+    expect(toolPolicy('test', 'Write', { file_path: '/outra/e2e/x.spec.ts' }, '/desk').ok).toBe(false);
+  });
+  it('sem o navegador em Time, não roda nem escreve', () => {
+    expect(bashPolicy('test', 'npx playwright test', ['e2e']).ok).toBe(false);
+    expect(bashPolicy('test', 'npm test', ['e2e']).ok).toBe(true);
+    expect(toolPolicy('test', 'Write', { file_path: '/desk/e2e/a.spec.ts' }, '/desk', ['e2e']).ok).toBe(false);
+  });
+  it('o Dev e o PO não ganham o Playwright por tabela', () => {
+    expect(toolPolicy('read', 'Write', { file_path: '/desk/e2e/a.spec.ts' }, '/desk').ok).toBe(false);
+    expect(bashPolicy('read', 'npx playwright test').ok).toBe(false);
+  });
+});

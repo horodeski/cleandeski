@@ -29,16 +29,19 @@ export const canShelve = (x: Sheet) => x.issue > 0 && x.kind !== 'away';
 const LANES: Record<number, Pick<Lane, 'name' | 'who' | 'none'>> = {
   1: { name: 'Refinar', who: 'PO', none: 'Nenhuma tarefa aqui.' },
   2: { name: 'Plano', who: 'Tech Lead', none: 'Nenhum plano na mesa.' },
-  3: { name: 'Construção', who: 'Dev e QA', none: 'Nada em construção.' },
+  3: { name: 'Construção', who: 'Dev', none: 'Nada em construção.' },
+  4: { name: 'Teste', who: 'QA', none: 'Nada em teste.' },
 };
-/** A porta em que o trabalho de um agente aparece. */
-const doorOf = (r: RunState) => (r.role === 'po' ? 1 : r.role === 'tl' ? 2 : 3);
+/** A coluna em que o trabalho de um agente aparece. A porta 3 tem duas colunas: a Construção, do Dev, e o Teste, do QA, onde a pessoa decide. */
+const laneOf = (r: RunState) => (r.role === 'po' ? 1 : r.role === 'tl' ? 2 : r.role === 'dv' ? 3 : 4);
+/** A porta de cada coluna. */
+export const doorOfLane = (lane: number) => Math.min(lane, 3);
 const href = (door: number, n: number) => (door === 1 ? `/refinar/${n}` : `/issue/${n}?aba=${door === 2 ? 'plano' : 'andamento'}`);
 
 /** Esta folha espera uma decisão da pessoa. */
 export const isYours = (x: Sheet) => x.kind === 'mine' || x.kind === 'error';
 
-/** As três etapas, com as folhas de cada uma, o que está na gaveta e o que ainda não começou, da mais nova para a mais antiga. */
+/** As quatro etapas, com as folhas de cada uma, o que está na gaveta e o que ainda não começou, da mais nova para a mais antiga. */
 export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[] } {
   const { data: o } = useOverview();
   const { data: s } = useAppState();
@@ -60,10 +63,13 @@ export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[] }
     return { ...base(i.issue), title: i.title, note, role: d.n === 3 ? 'qa' : d.role, kind: 'mine', action: ['Refinar', 'Ver o plano', 'Abrir o PR'][d.n - 1]!, to: href(d.n, i.issue) };
   };
 
-  const lanes = o.doors.map((d): Lane => {
-    const runs = o.running.filter(r => doorOf(r) === d.n).map(r => ofRun(d, r));
-    // Primeiro o que parou, depois o que espera a pessoa, e por fim o que anda sozinho.
-    return { n: d.n, ...LANES[d.n]!, all: [...runs.filter(isYours), ...d.items.map(i => waiting(d, i)), ...runs.filter(x => !isYours(x))] };
+  const lanes = [1, 2, 3, 4].flatMap((n): Lane[] => {
+    const d = o.doors.find(x => x.n === doorOfLane(n));
+    if (!d) return [];
+    const runs = o.running.filter(r => laneOf(r) === n).map(r => ofRun(d, r));
+    // O que espera a pessoa na porta 3 fica no Teste. Primeiro o que parou, depois o que espera a pessoa, e por fim o que anda sozinho.
+    const mine = n === 3 ? [] : d.items.map(i => waiting(d, i));
+    return [{ n, ...LANES[n]!, all: [...runs.filter(isYours), ...mine, ...runs.filter(x => !isYours(x))] }];
   });
   // A refinada que ficou guardada espera na coluna do PO. O que ainda não começou fica no quadro do backlog.
   const placed = new Set(lanes.flatMap(l => l.all.map(x => x.issue)));

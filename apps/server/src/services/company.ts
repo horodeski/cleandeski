@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
 import {
   BuildDraft, DIGEST_HOUR, SKIPPABLE, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, KickoffDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
   type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type KickoffAccept, type KickoffAnswers, type NewImage, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
@@ -14,6 +16,7 @@ import type { EventBus } from '../events';
 import { adrText, buildDocs, docsText } from './docs';
 import { buildDoors } from './overview';
 import { buildHarness, type HarnessInfo } from './harness';
+import { NoSite, type Site, type SiteRunner } from './site';
 
 const now = () => new Date().toISOString();
 const slug = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -45,6 +48,8 @@ export class Company {
     private agents: AgentRunner,
     private bus: EventBus,
     private images: ImageStore,
+    /** Liga o site da tarefa para o QA testar no navegador. */
+    private site: SiteRunner = NoSite,
   ) {}
 
   /** Liga o app a outro repositório: usado no fim da primeira vez, sem reiniciar o servidor. */
@@ -613,12 +618,33 @@ export class Company {
     this.setRun(n, { phase: 'review', status: 'working', role: 'qa', note: 'O QA está revisando o diff e rodando os testes' });
     const criteria = this.state.proposals[n]?.status === 'accepted' ? this.state.proposals[n]!.criteria : [];
     const diff = await this.git.diff(desk.dir, desk.base);
-    const r = await this.ask(n, { role: 'qa', mode: 'test', cwd: desk.dir, model: this.model('qa'), system: SYSTEM.qa, prompt: PROMPT.review(i, this.state.proposals[n], plan, built, diff, adjustments), schema: ReviewDraft, context: { issue: i, criteria }, onProgress: this.progress(n, 'qa') });
+    // O cleandeski liga o site da tarefa, e não o agente. O QA só recebe o endereço local.
+    let site: Site | undefined, note: string | undefined;
+    if (this.skip('qa').includes('e2e')) note = 'Você tirou o testar no navegador do QA em Time.';
+    else {
+      this.setRun(n, { note: 'Ligando o site da tarefa para o QA testar' });
+      const on = await this.site.start(desk.dir);
+      if ('error' in on) note = on.error; else site = on;
+    }
+    this.setRun(n, { note: site ? 'O QA está testando no navegador' : 'O QA está revisando o diff e rodando os testes' });
+    let r: ReviewDraft;
+    try {
+      r = await this.ask(n, { role: 'qa', mode: 'test', cwd: desk.dir, model: this.model('qa'), system: SYSTEM.qa, prompt: PROMPT.review(i, this.state.proposals[n], plan, built, diff, adjustments, site ? { url: site.url } : { why: note! }), schema: ReviewDraft, env: site && { BASE_URL: site.url }, context: { issue: i, criteria, site: site?.url }, onProgress: this.progress(n, 'qa') });
+    } finally { site?.stop(); }
+    const checks = site ? (r.e2e ?? []).map(c => ({ ...c, shot: this.keepShot(desk.dir, c.shot, n) })) : [];
     this.store.update(s => {
-      s.reviews[n] = { issue: n, summary: r.summary, suggestions: r.suggestions, updatedAt: now(), prUrl: s.reviews[n]?.prUrl };
+      s.reviews[n] = { issue: n, summary: r.summary, suggestions: r.suggestions, updatedAt: now(), prUrl: s.reviews[n]?.prUrl, e2e: { url: site?.url, note, checks } };
     });
     this.setRun(n, { phase: 'preview', status: 'waiting', role: 'qa', note: 'Revisão pronta: o PR espera você na porta 3' });
     this.notify('pr', n, `O QA revisou “${this.titleOf(n)}”. Falta você abrir o PR.`);
+  }
+
+  /** A captura de uma falha vai para as imagens da tarefa: a pasta da tarefa some quando ela acaba. Só PNG de dentro da pasta. */
+  private keepShot(dir: string, shot: string | undefined, n: number): string | undefined {
+    if (!shot) return undefined;
+    const file = resolve(dir, shot), rel = relative(dir, file);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel) || !file.endsWith('.png') || !existsSync(file)) return undefined;
+    try { return this.images.save([{ name: `Teste da #${n}.png`, data: readFileSync(file).toString('base64') }])[0]?.file; } catch { return undefined; }
   }
 
   /* ---------------- documentação (docs/) ---------------- */

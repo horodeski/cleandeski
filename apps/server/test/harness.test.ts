@@ -9,7 +9,7 @@ const info = { models: { big: 'claude-opus-5-5', fast: 'claude-sonnet-5-5' } };
 
 describe('harness', () => {
   it('cada comando bloqueado que a tela mostra é bloqueado de verdade', () => {
-    const sample: Record<string, string> = { 'git push': 'git push origin main', 'git reset --hard': 'git reset --hard HEAD~1', 'rm -rf / ou ~': 'rm -rf ~', curl: 'curl https://x.dev', wget: 'wget x', 'npm publish': 'npm publish', gh: 'gh pr list' };
+    const sample: Record<string, string> = { 'git push': 'git push origin main', 'git reset --hard': 'git reset --hard HEAD~1', 'rm -rf / ou ~': 'rm -rf ~', curl: 'curl https://x.dev', wget: 'wget x', 'npm publish': 'npm publish', gh: 'gh pr list', 'playwright install': 'npx playwright install chromium' };
     for (const label of BLOCKED_LABELS) {
       expect(sample[label], label).toBeDefined();
       expect(bashPolicy('write', sample[label]!).ok, label).toBe(false);

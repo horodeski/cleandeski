@@ -70,6 +70,7 @@ export function sampleState(repo: string, repoPath: string): State {
     35: proposal(35, 'accepted', 'Guias de alinhamento no board', 'Alinhar post-its a olho é lento.', ['A linha guia aparece perto de outro post-it', 'O post-it encaixa ao soltar'], 3),
     29: proposal(29, 'accepted', 'Histórico do weekly review por ano', 'As revisões antigas são difíceis de achar.', ['Dá para escolher o ano'], 97),
     26: proposal(26, 'accepted', 'Board sem barreira em x:0 y:0', 'O post-it trava no canto do quadro.', ['O post-it passa do canto'], 30),
+    58: proposal(58, 'accepted', 'Cores personalizadas nas prioridades', 'As cores das prioridades são fixas.', ['Dá para escolher a cor de cada prioridade', 'A cor aparece no Kanban', 'A cor continua depois de recarregar'], 5),
     22: proposal(22, 'accepted', 'Envio de anexos grandes', 'O envio trava com muitos arquivos.', ['Dez anexos sobem sem travar'], 60),
   };
   s.plans = {
@@ -77,6 +78,7 @@ export function sampleState(repo: string, repoPath: string): State {
       { docs: [{ path: 'arquitetura.md' }, { path: 'adr/0003-zustand-no-frontend.md' }], questions: [{ id: 't1', text: 'O encaixe pode ser desligado?', options: ['Sim, com Alt', 'Não'], recommended: 0 }] }),
     29: plan(29, 'pending', 'O histórico ganha um seletor de ano.', ['Filtrar por ano', 'Mostrar o seletor'], 96, { docs: [{ path: 'regras/weekly-review.md' }] }),
     26: plan(26, 'approved', 'O quadro aceita posições negativas.', ['Tirar o limite', 'Ajustar a rolagem'], 26, { docs: [{ path: 'arquitetura.md' }] }),
+    58: plan(58, 'approved', 'Cada prioridade ganha a cor que você escolher.', ['Guardar a cor', 'Mostrar no Kanban'], 4),
     22: plan(22, 'approved', 'Os anexos sobem um por vez.', ['Enviar em partes', 'Mostrar o progresso'], 50, { docs: [{ path: 'regras/anexos.md', change: 'o envio de anexos' }] }),
   };
   s.runs = {
@@ -85,9 +87,16 @@ export function sampleState(repo: string, repoPath: string): State {
     35: run(35, 'plan', 'waiting', 'tl', 'Plano pronto: espera você na porta 2', 0.25),
     29: run(29, 'plan', 'waiting', 'tl', 'Plano pronto: espera você na porta 2', 96),
     26: run(26, 'build', 'error', 'dv', 'O teste do arrasto não passou', 0.1),
+    58: run(58, 'preview', 'waiting', 'qa', 'Testado no navegador: 1 critério falhou', 0.4),
     22: run(22, 'done', 'idle', 'qa', 'PR em rascunho', 24),
   };
-  s.reviews = { 22: { issue: 22, summary: 'Os testes passam.', suggestions: [], prUrl: 'https://github.com/exemplo/pull/39', updatedAt: ago(24) } };
+  s.reviews = { 58: { issue: 58, summary: 'A troca de cor funciona na tela, mas não fica salva.', updatedAt: ago(0.4),
+    suggestions: [{ text: 'Avisar quando a cor tem pouco contraste', why: 'Um texto claro some num fundo claro.', severity: 'baixa' }],
+    e2e: { url: 'http://127.0.0.1:5401', checks: [
+      { text: 'Dá para escolher a cor de cada prioridade', status: 'passou', file: 'e2e/escolher-cor.spec.ts', how: 'Trocou a cor das três prioridades.' },
+      { text: 'A cor aparece no Kanban', status: 'passou', file: 'e2e/cor-no-kanban.spec.ts', how: 'Abriu o Kanban e comparou as cores.' },
+      { text: 'A cor continua depois de recarregar', status: 'falhou', file: 'e2e/cor-salva.spec.ts', how: 'Escolheu o verde, recarregou a página e olhou de novo.', expected: 'A prioridade continuar verde.', actual: 'Voltou para a cor de antes.' },
+    ] } }, 22: { issue: 22, summary: 'Os testes passam.', suggestions: [], prUrl: 'https://github.com/exemplo/pull/39', updatedAt: ago(24) } };
   const delivery = (issue: number, title: string, hours: number, agents: number, waiting: number, costUsd: number, redos: number, files: number, additions: number, deletions: number) =>
     ({ issue, title, repo, prUrl: `https://github.com/exemplo/pull/${issue + 17}`, at: ago(hours), costUsd, redos, time: { agentsMs: agents * 60_000, waitingMs: waiting * 60_000 }, code: { files, additions, deletions } });
   s.deliveries = [
@@ -96,7 +105,7 @@ export function sampleState(repo: string, repoPath: string): State {
     delivery(22, 'Envio de anexos grandes', 24, 38, 310, 2.05, 0, 9, 342, 57),
   ];
   s.backlog.week = [33, 35, 26];
-  s.touched = { 33: ago(0.7), 35: ago(0.25), 26: ago(0.1), 22: ago(24), 38: ago(73), 29: ago(97) };
+  s.touched = { 33: ago(0.7), 35: ago(0.25), 58: ago(0.4), 26: ago(0.1), 22: ago(24), 38: ago(73), 29: ago(97) };
   for (const i of sampleTasks()) s.touched[i.number] ??= i.createdAt;
   const path = 'adr/0005-guias-de-alinhamento-no-cliente.md';
   s.docs[path] = { path, role: 'tl', issue: 35, kind: 'new', status: 'pending', updatedAt: ago(2), text: adrText('0005', {

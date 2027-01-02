@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
 import { fakeOverview, fakeState, renderAt } from './render';
 
 const api = vi.hoisted(() => ({
@@ -563,7 +564,7 @@ describe('Portas 2 e 3 · issue', () => {
     expect(await screen.findByText('Testes passam.')).toBeInTheDocument();
     expect(screen.getByText('Editou a.ts')).toBeInTheDocument();
     expect(api.openPR).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Abrir PR em rascunho' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Seguir para o PR' }));
     expect(api.openPR).toHaveBeenCalledWith(22);
   });
 
@@ -575,11 +576,16 @@ describe('Portas 2 e 3 · issue', () => {
     ] };
     api.state.mockResolvedValue(st);
     renderAt('/issue/22', '/issue/:n', <IssuePage />);
-    const nav = await screen.findByRole('region', { name: 'Testado no navegador' });
-    expect(nav).toHaveTextContent('1 passou · 1 falhou');
+    const nav = await screen.findByRole('region', { name: 'Critério por critério' });
+    expect(screen.getByText('falhou').parentElement).toHaveTextContent('1 passou1 falhouO QA testou no navegador, em 127.0.0.1:5401');
+    expect(screen.getByRole('complementary', { name: 'É com você' })).toHaveTextContent('Um critério falhou: “O link vence em 15 dias”.');
     expect(within(nav).getByText('Abriu normal.')).toBeInTheDocument();
     expect(within(nav).getByRole('img', { name: 'Captura do QA: O link vence em 15 dias' })).toHaveAttribute('src', '/api/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png');
-    await userEvent.click(within(nav).getByRole('button', { name: /O link vence em 15 dias/ }));
+    await userEvent.click(within(nav).getByRole('button', { name: /Captura do QA/ }));
+    expect(screen.getByRole('dialog', { name: 'Captura do QA: O link vence em 15 dias' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(within(nav).getByRole('button', { name: /^falhou/ }));
     expect(within(nav).queryByText('Abriu normal.')).not.toBeInTheDocument();
   });
 
@@ -597,9 +603,9 @@ describe('Portas 2 e 3 · issue', () => {
     api.state.mockResolvedValue(s);
     renderAt('/issue/22', '/issue/:n', <IssuePage />);
     expect(await screen.findByText('Hoje só o navegador confere.')).toBeInTheDocument();
-    expect(screen.getByText('1 sugestão aberta')).toBeInTheDocument();
+    expect(screen.getByText('1 sugestão aberta · não impede de seguir')).toBeInTheDocument();
     expect(screen.getByText('PR com você')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Mandar/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Mandar/ })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Recusar' }));
     expect(api.reviewSuggestion).toHaveBeenCalledWith(22, 0, 'rejected');
   });
@@ -607,12 +613,32 @@ describe('Portas 2 e 3 · issue', () => {
   it('dá para mandar só as sugestões aceitas, ou escrever o que mudar', async () => {
     api.state.mockResolvedValue(reviewed());
     renderAt('/issue/22', '/issue/:n', <IssuePage />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Mandar 1 ajuste' }));
-    expect(api.adjust).toHaveBeenLastCalledWith(22, undefined);
-    await userEvent.click(screen.getByRole('button', { name: 'Pedir ajuste' }));
-    await userEvent.type(screen.getByLabelText('O que o Dev deve mudar'), 'mensagem genérica');
+    expect(await screen.findByText(/Vai junto a sugestão aceita\./)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Pedir um ajuste ao Dev'), 'mensagem genérica');
+    expect(screen.getByRole('button', { name: 'Seguir para o PR' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Mandar para o Dev' }));
     expect(api.adjust).toHaveBeenLastCalledWith(22, 'mensagem genérica');
+  });
+
+  it('com uma falha, manda para o Dev sem escrever nada, e a Mesa diz o que foi junto', async () => {
+    const st = reviewed();
+    st.reviews[22]!.suggestions = [];
+    st.reviews[22]!.e2e = { checks: [{ text: 'O link vence', status: 'falhou', how: 'Avançou o relógio.', shot: 'a.png' }] };
+    api.state.mockResolvedValue(st);
+    renderAt('/issue/22', '/*', <Routes><Route path="/issue/:n" element={<IssuePage />} /><Route path="/" element={<PortasPage />} /></Routes>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mandar para o Dev' }));
+    expect(api.adjust).toHaveBeenLastCalledWith(22, undefined);
+    expect(await screen.findByText('A #22 voltou para a Construção, com a falha e a captura.')).toBeInTheDocument();
+  });
+
+  it('com uma falha, dá para seguir para o PR assim', async () => {
+    const st = reviewed();
+    st.reviews[22]!.e2e = { checks: [{ text: 'O link vence', status: 'falhou', how: 'Avançou o relógio.' }] };
+    api.state.mockResolvedValue(st);
+    renderAt('/issue/22', '/issue/:n', <IssuePage />);
+    expect(await screen.findByText('O PR abre em rascunho, com a falha anotada nele.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Seguir para o PR' }));
+    expect(api.openPR).toHaveBeenCalledWith(22);
   });
 
   const changed = { uncommitted: false, files: [
@@ -646,7 +672,7 @@ describe('Portas 2 e 3 · issue', () => {
     expect(screen.getByText('troque o nome')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Excluir' }));
     expect(api.removeComment).toHaveBeenCalledWith(22, 'c1');
-    await userEvent.click(screen.getByRole('button', { name: 'Mandar 2 ajustes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar para o Dev' }));
     expect(api.adjust).toHaveBeenCalledWith(22, undefined);
   });
 

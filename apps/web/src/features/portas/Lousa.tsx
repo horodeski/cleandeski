@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { Issue } from '@cleandeski/shared';
+import { api } from '../../api/client';
+import { useAction } from '../../api/hooks';
 import { ago, plural } from '../../lib/format';
 import { KINDS, KIND_IDS, kindOf, refsOf } from '../../lib/tarefa';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { useStored } from '../../lib/useStored';
 import { Icon } from '../../ui/icons';
-import { Kbd } from '../../ui/kit';
+import { ErrorNote, Kbd } from '../../ui/kit';
 import { matcher } from './matcher';
 
 export interface LousaState { open: boolean; full: boolean; q: string }
@@ -17,6 +19,9 @@ const ALTURA = 330, INTEIRA = 640, MENOR = 200, SOBRA = 98, PASSO = 40;
 
 interface Props {
   tasks: Issue[];
+  /** As primeiras tarefas de um projeto novo, na ordem de fazer: aparecem juntas, e cada uma já vai daqui para o Refinar. */
+  primeiras?: number[];
+  onTaken?: (n: number) => void;
   state: LousaState;
   onChange: (s: LousaState) => void;
   /** Quantas batem com a busca do topo. Sem busca, vem vazio. */
@@ -25,7 +30,7 @@ interface Props {
 }
 
 /** O backlog: uma faixa em cima da Mesa, e o quadro que desce por cima dela. */
-export function Lousa({ tasks, state, onChange, hits, tour }: Props) {
+export function Lousa({ tasks, primeiras = [], onTaken, state, onChange, hits, tour }: Props) {
   const { open, full, q } = state;
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -43,11 +48,14 @@ export function Lousa({ tasks, state, onChange, hits, tour }: Props) {
   const text = q.trim().replace(/^#/, ''), hit = matcher(q);
   const found = tasks.filter(i => hit({ issue: i.number, title: i.title }));
   const n = tasks.length;
+  const take = useAction(api.takeToRefine);
+  const novas = primeiras.flatMap(x => found.find(i => i.number === x) ?? []), outras = found.filter(i => !primeiras.includes(i.number));
+  const kinds = primeiras.length ? KIND_IDS.filter(k => outras.some(i => kindOf(i) === k)) : KIND_IDS;
   return (
     <div ref={box} className={`lousa ${open ? 'aberta' : ''} ${full ? 'inteira' : ''} ${pulled !== undefined ? 'puxando' : ''}`}>
       <button type="button" className="lousa-f" data-tour={tour} aria-expanded={open} aria-controls="lousa" onClick={() => onChange(open ? LOUSA_FECHADA : { ...LOUSA_FECHADA, open: true })}>
         <span className="lousa-n">Backlog<b>{hits === undefined ? n : `${hits} de ${n}`}</b></span>
-        <span className="lousa-p">{n ? tasks.map(i => i.title).join(' · ') : 'Nada esperando para começar'}</span>
+        <span className="lousa-p">{primeiras.length > 0 ? 'As primeiras tarefas do projeto estão aqui.' : n ? tasks.map(i => i.title).join(' · ') : 'Nada esperando para começar'}</span>
         <span className="lousa-a">{open ? 'Recolher o quadro' : 'Abrir o quadro'}<span className="chev"><Icon name="down" size={14} stroke={2} /></span></span>
       </button>
       <div className="lousa-c" id="lousa" role="region" aria-label="Quadro do backlog" inert={!open} aria-hidden={!open} style={open ? { height } : undefined}>
@@ -64,8 +72,16 @@ export function Lousa({ tasks, state, onChange, hits, tour }: Props) {
           </div>
           {/* Rola pelo teclado mesmo quando não há nenhum cartão. */}
           <div className="quadro-c" tabIndex={open ? 0 : -1} role="group" aria-label="Tarefas do backlog">
-            {KIND_IDS.map(k => {
-              const list = found.filter(i => kindOf(i) === k);
+            {primeiras.length > 0 && <section className="tipo das-sugestoes" aria-label="As primeiras tarefas">
+              <h2>As primeiras tarefas<b>{novas.length}</b><span>Na ordem de fazer. Junte o PR de uma e atualize o seu clone antes de levar a próxima.</span></h2>
+              <ErrorNote error={take.error} />
+              <div className="cartoes">
+                {novas.map(i => <div key={i.number} className={`cartao-n ${i.number === primeiras[0] ? 'primeira' : ''}`}><Cartao issue={i} /><button type="button" aria-label={`Levar a #${i.number} para o Refinar`} disabled={take.isPending} onClick={() => take.mutate([[i.number]], { onSuccess: () => onTaken?.(i.number) })}>Levar para o Refinar</button></div>)}
+                {!novas.length && <p>Nada aqui com essa busca</p>}
+              </div>
+            </section>}
+            {kinds.map(k => {
+              const list = outras.filter(i => kindOf(i) === k);
               return (
                 <section key={k} className={`tipo ${k}`} aria-label={KINDS[k].many}>
                   <h2>{KINDS[k].many}<b>{list.length}</b></h2>

@@ -80,7 +80,7 @@ export class RestGitHub implements GitHub {
 export class MemoryGitHub implements GitHub {
   canWrite = true;
   updates: Array<{ n: number; title?: string; body?: string }> = [];
-  prs: Array<{ head: string; title: string }> = [];
+  prs: Array<{ head: string; title: string; body: string }> = [];
   constructor(public issues: Issue[]) {}
   async listIssues() { return structuredClone(this.issues); }
   async createIssue(p: { title: string; body: string }) {
@@ -95,7 +95,7 @@ export class MemoryGitHub implements GitHub {
     if (i) Object.assign(i, patch);
   }
   async createDraftPR(p: { head: string; title: string; body: string }) {
-    this.prs.push({ head: p.head, title: p.title });
+    this.prs.push({ head: p.head, title: p.title, body: p.body });
     return `https://github.com/exemplo/pull/${40 + this.prs.length}`;
   }
 }

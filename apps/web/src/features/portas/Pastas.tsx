@@ -2,13 +2,15 @@ import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../../ui/icons';
 import { Button, Pill } from '../../ui/kit';
+import { COMECO } from '../../lib/motion';
 import { useStored } from '../../lib/useStored';
 import { matcher } from './matcher';
 import { canShelve, isYours, useMesa, type Lane, type Sheet } from './mesa';
 
 /** A vista Lista: uma pasta por etapa, sobre a mesma base de corte. */
 export function Pastas({ q, landed }: { q: string; landed?: number }) {
-  const { lanes } = useMesa();
+  const { lanes: all, comeco } = useMesa();
+  const lanes = comeco ? all.map(l => (l.n === 2 ? { ...l, all: [comeco, ...l.all] } : l)) : all;
   const [closed, setClosed] = useStored<number[]>('pastas-fechadas', []);
   const toggle = (n: number) => setClosed(closed.includes(n) ? closed.filter(x => x !== n) : [...closed, n]);
   // A que acabou de sair da gaveta precisa aparecer: a pasta dela abre, e continua aberta.
@@ -56,9 +58,10 @@ function Pasta({ lane, q, landed, open, onToggle }: { lane: Lane; q: string; lan
 }
 
 function Linha({ sheet: x, found }: { sheet: Sheet; found: boolean }) {
-  const meta: ReactNode[] = [<span key="n" className="mono">#{x.issue}</span>, x.size ?? 'a definir', x.note];
+  // As sugestões para um projeto novo não são uma tarefa: não têm número nem tamanho.
+  const meta: ReactNode[] = x.issue ? [<span key="n" className="mono">#{x.issue}</span>, x.size ?? 'a definir', x.note] : ['Por onde começar', x.note];
   return (
-    <Link className={`linha-p ${found ? 'found' : ''}`} to={x.to} data-folha={x.issue} data-guarda={canShelve(x) ? x.issue : undefined}>
+    <Link className={`linha-p ${found ? 'found' : ''}`} to={x.to} data-folha={x.issue || COMECO} data-guarda={canShelve(x) ? x.issue : undefined}>
       <span className="grow"><span className="t">{x.title}</span><span className="meta-p" title={x.why}>{meta.flatMap((m, i) => (i ? [' · ', m] : [m]))}</span></span>
       {isYours(x) ? <Pill tone="a">é com você</Pill> : x.kind === 'todo' && x.onDesk && <Pill tone="g" dot={false}>na Mesa</Pill>}
       <span className="acao">{x.action}{x.kind !== 'away' && ' →'}</span>

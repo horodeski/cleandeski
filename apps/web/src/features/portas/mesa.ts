@@ -1,4 +1,4 @@
-import { idleDays, inBacklog, inDrawer, isResolved, measuredSize, type Door, type Issue, type RoleId, type RunState } from '@cleandeski/shared';
+import { idleDays, inBacklog, inDrawer, isResolved, measuredSize, type Door, type Issue, type Kickoff, type RoleId, type RunState, type State } from '@cleandeski/shared';
 import { useAppState, useOverview } from '../../api/hooks';
 import { SIZE_NAME, plural } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
@@ -41,13 +41,27 @@ const href = (door: number, n: number) => (door === 1 ? `/refinar/${n}` : `/issu
 /** Esta folha espera uma decisão da pessoa. */
 export const isYours = (x: Sheet) => x.kind === 'mine' || x.kind === 'error';
 
+/** As sugestões para um projeto novo, enquanto não viram tarefas. Ficam na etapa do Plano, mas não são uma tarefa. */
+const comecoOf = (k?: Kickoff): Sheet | undefined => {
+  if (!k || k.status === 'done') return undefined;
+  const base = { issue: 0, title: 'As sugestões para o projeto', role: 'tl' as const, to: '/comecar' };
+  return k.status === 'working' ? { ...base, kind: 'away', note: k.note ?? 'O Tech Lead está trabalhando', action: 'andando sozinha' }
+    : k.status === 'error' ? { ...base, kind: 'error', note: 'parou num erro', why: k.error, action: 'Ver o erro' }
+    : { ...base, kind: 'mine', note: 'sugestões prontas', action: 'Ler as sugestões' };
+};
+/** As tarefas que acabaram de nascer das sugestões, na ordem de fazer. Assim que a primeira sai do backlog, ele volta a ser o de sempre. */
+const primeirasOf = (s: State, backlog: Issue[]) => {
+  const open = (s.kickoff?.status === 'done' ? s.kickoff.created : []).filter(n => s.issues.some(i => i.number === n));
+  return open.every(n => backlog.some(i => i.number === n)) ? open : [];
+};
+
 /** As quatro etapas, com as folhas de cada uma, o que está na gaveta e o que ainda não começou, da mais nova para a mais antiga. */
-export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[] } {
+export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[]; comeco?: Sheet; primeiras: number[] } {
   const { data: o } = useOverview();
   const { data: s } = useAppState();
   const now = useNow();
   // Sem o estado, não dá para saber o que está na gaveta: as folhas não podem aparecer e sumir.
-  if (!o || !s) return { lanes: [], drawer: [], backlog: [] };
+  if (!o || !s) return { lanes: [], drawer: [], backlog: [], primeiras: [] };
 
   const base = (n: number) => {
     const size = measuredSize(s.proposals[n]) ?? s.backlog.sizes[n];
@@ -60,7 +74,7 @@ export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[] }
     const p = d.n === 1 ? s.proposals[i.issue] : d.n === 2 ? s.plans[i.issue] : undefined;
     const open = p?.questions.filter(q => !isResolved(q, p)).length ?? 0;
     const note = open ? `${plural(open, 'pergunta', 'perguntas')} para você` : d.n === 1 ? 'proposta esperando seu ok' : d.n === 2 ? 'plano esperando seu ok' : i.sub;
-    return { ...base(i.issue), title: i.title, note, role: d.n === 3 ? 'qa' : d.role, kind: 'mine', action: ['Refinar', 'Ver o plano', 'Abrir o PR'][d.n - 1]!, to: href(d.n, i.issue) };
+    return { ...base(i.issue), title: i.title, note, role: d.n === 3 ? 'qa' : d.role, kind: 'mine', action: ['Refinar', 'Ver o plano', 'Ver o teste'][d.n - 1]!, to: href(d.n, i.issue) };
   };
 
   const lanes = [1, 2, 3, 4].flatMap((n): Lane[] => {
@@ -83,5 +97,5 @@ export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[] }
   // O que ninguém mexe há dias sai da Mesa. A gaveta começa pelo que a pessoa guardou, e depois pelo que parou há menos tempo.
   const parked = (x: Sheet) => x.kind !== 'away' && inDrawer(s, x.issue, now);
   const drawer = lanes.flatMap(lane => lane.all.filter(parked).map(sheet => ({ lane, sheet, days: idleDays(s, sheet.issue, now), byYou: Boolean(s.shelved[sheet.issue]) }))).sort((a, b) => Number(b.byYou) - Number(a.byYou) || a.days - b.days);
-  return { lanes: lanes.map(l => ({ ...l, all: l.all.filter(x => !parked(x)) })), drawer, backlog };
+  return { lanes: lanes.map(l => ({ ...l, all: l.all.filter(x => !parked(x)) })), drawer, backlog, comeco: comecoOf(s.kickoff), primeiras: primeirasOf(s, backlog) };
 }

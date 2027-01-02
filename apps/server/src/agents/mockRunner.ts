@@ -1,4 +1,4 @@
-import type { BuildDraft, Issue, KickoffDraft, PageDraft, PlanDraft, ProposalDraft, ReviewDraft } from '@cleandeski/shared';
+import type { BuildDraft, Issue, KickoffDraft, KickoffSwap, PageDraft, PlanDraft, ProposalDraft, ReviewDraft } from '@cleandeski/shared';
 import { PO_WRITING } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner, Spent } from './runner';
 
@@ -14,10 +14,10 @@ const EXAMPLE_SPENT: Record<AgentRequest<unknown>['role'], Spent> = {
 
 const EXAMPLE_KICKOFF: KickoffDraft = {
   summary: 'Um sistema em que o profissional monta orçamentos e o cliente aprova por um link.',
-  architecture: { choice: 'Uma aplicação só, separada por assunto', why: 'É você cuidando de tudo, com pouca gente usando ao mesmo tempo. Uma aplicação só é mais fácil de testar e de publicar.', later: 'Separe uma parte só quando ela precisar crescer ou ser publicada sozinha.' },
+  architecture: { choice: 'Um site só: React no navegador e uma API Node com SQLite', why: 'É você cuidando de tudo, com pouca gente usando ao mesmo tempo. Uma aplicação só é mais fácil de testar e de publicar.', later: 'Separe uma parte só quando ela precisar crescer ou ser publicada sozinha.' },
   stack: [{ name: 'React e TypeScript', why: 'A tela avisa dos erros antes de rodar.' }, { name: 'Node e Fastify', why: 'A mesma linguagem na tela e no servidor.' }, { name: 'SQLite', why: 'Um arquivo só, sem servidor de banco para cuidar.' }],
   assumptions: ['O cliente não precisa de conta: basta o link.'],
-  standards: { architecture: 'Uma pasta por assunto: servicos, orcamentos, clientes.\nA rota chama o serviço; só o serviço fala com o banco.', design: 'Componentes em src/ui. Textos curtos, em português.', code: 'TypeScript estrito, sem any.\nDinheiro sempre em centavos inteiros.', tests: 'Vitest. Todo cálculo de total tem teste. npm test roda tudo.', avoid: 'Microsserviços, filas e cache.\nBiblioteca nova sem motivo no plano.' },
+  standards: { architecture: 'Uma pasta por assunto: servicos, orcamentos, clientes.\nA rota chama o serviço; só o serviço fala com o banco.', design: 'Componentes em src/ui. Textos curtos, em português.', code: 'React e TypeScript, sem any.\nDinheiro sempre em centavos inteiros.', tests: 'Vitest. Todo cálculo de total tem teste. npm test roda tudo.', avoid: 'Microsserviços, filas e cache.\nBiblioteca nova sem motivo no plano.' },
   tasks: [
     { title: 'Criar a base do projeto', body: 'React, Node e SQLite numa aplicação só.\n\nPronto quando:\n- um comando abre a tela e o servidor\n- a tela mostra um dado que veio do banco\n- há um teste passando' },
     { title: 'Cadastrar serviços com preço', body: 'O profissional guarda o que oferece.\n\nPronto quando:\n- dá para criar, editar e apagar um serviço\n- um preço negativo mostra um erro' },
@@ -26,6 +26,17 @@ const EXAMPLE_KICKOFF: KickoffDraft = {
   ],
 };
 
+/** A proposta de exemplo refeita: troca as tecnologias no texto todo. Sem troca, o ajuste entra na última tarefa. */
+function redoKickoff({ draft, feedback, swaps = [] }: { draft: KickoffDraft; feedback: string; swaps?: KickoffSwap[] }): KickoffDraft {
+  const open = swaps.filter(w => !w.settled);
+  if (!open.length) return { ...draft, tasks: draft.tasks.map((t, i, all) => (i === all.length - 1 ? { ...t, body: `${t.body}\n- ${feedback}` } : t)) };
+  // “React e TypeScript” aparece no texto inteiro ou só como “React”.
+  const swap = (text: string) => open.reduce((out, { from, to }) => out.replaceAll(from, to).replaceAll(from.split(' ')[0]!, to), text);
+  const { architecture: a, standards: st } = draft;
+  return { ...draft, architecture: { choice: swap(a.choice), why: swap(a.why), later: swap(a.later) },
+    standards: Object.fromEntries(Object.entries(st).map(([k, v]) => [k, swap(v)])) as KickoffDraft['standards'], tasks: draft.tasks.map(t => ({ ...t, body: swap(t.body) })) };
+}
+
 /** Respostas de exemplo, coerentes com a issue. Sem custo, para testar a interface e para os testes. */
 export class MockRunner implements AgentRunner {
   readonly kind = 'mock' as const;
@@ -33,7 +44,7 @@ export class MockRunner implements AgentRunner {
   async loggedIn() { return true; }
 
   async run<T>(req: AgentRequest<T>): Promise<T> {
-    const steps = req.role === 'po' ? ['Procurou hora', 'Leu form/Campo.tsx', 'Leu form/Campo.test.tsx', 'Leu lib/format.ts', PO_WRITING] : ['Leu a issue', 'Procurou arquivos parecidos', 'Leu o código relacionado'];
+    const steps = req.role === 'po' ? ['Procurou hora', 'Leu form/Campo.tsx', 'Leu form/Campo.test.tsx', 'Leu lib/format.ts', PO_WRITING] : req.context.kickoff ? ['Lendo as suas respostas', 'Escolhendo a arquitetura', 'Escrevendo os padrões', 'Separando as primeiras tarefas'] : ['Leu a tarefa', 'Procurou arquivos parecidos', 'Leu o código relacionado'];
     for (const s of steps) { req.onProgress?.(s); await wait(this.delayMs / steps.length); }
     req.onUsage?.(EXAMPLE_SPENT[req.role]);
     const out = this.answer(req);
@@ -45,7 +56,7 @@ export class MockRunner implements AgentRunner {
     const issue = c.issue as Issue | undefined;
     const t = issue?.title ?? 'a issue';
     if (typeof c.page === 'string') return { text: `${c.page.trimEnd()}\n\n> Revisto agora, no modo de exemplo.\n` } satisfies PageDraft;
-    if (c.kickoff) return EXAMPLE_KICKOFF;
+    if (c.kickoff) return c.redo ? redoKickoff(c.redo as Parameters<typeof redoKickoff>[0]) : EXAMPLE_KICKOFF;
     switch (req.role) {
       case 'po': return {
         title: t.replace(/^melhorar\s+/i, '').replace(/^./, s => s.toUpperCase()),

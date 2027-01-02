@@ -1,16 +1,20 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { State } from '@cleandeski/shared';
 
-/** Sem nenhuma tarefa e sem proposta. Antes da primeira leitura do GitHub ainda não dá para saber. */
-export const projetoNovo = (s: State) => !s.kickoff && !s.issues.length && Boolean(s.syncedAt);
+/** Um projeto sem nenhuma tarefa e sem sugestões em andamento. Antes da primeira leitura do GitHub ainda não dá para saber. */
+export const projetoNovo = (s: State) => (!s.kickoff || s.kickoff.status === 'done') && !s.issues.length && Boolean(s.syncedAt);
 
-/** Na Mesa de um projeto sem tarefas, ou com uma proposta em aberto: o caminho para "Por onde começar". */
-export function Convite({ s }: { s: State }) {
-  const st = s.kickoff?.status;
-  if (st === 'done' || (!st && !projetoNovo(s))) return null;
-  const [text, action] = st === 'working' ? ['O Tech Lead está escrevendo a proposta para começar o projeto.', 'Acompanhar']
-    : st === 'pending' ? ['A proposta para começar o projeto espera você.', 'Ler a proposta']
-    : st === 'error' ? ['A proposta para começar o projeto parou.', 'Ver o que houve']
-    : ['Projeto novo? Conte o que você quer construir, e receba a arquitetura, os padrões e as primeiras tarefas.', 'Por onde começar'];
-  return <div className="convite"><span>{text}</span><Link className="btn btn-p" to="/comecar">{action}</Link></div>;
+/** A pessoa guardou a folha solta deste projeto: ela não volta sozinha. */
+export function useGuardada(repo = '') {
+  const id = `cleandeski.folha-solta.${repo}`;
+  const [now, setNow] = useState<string>();
+  const kept = () => { try { return localStorage.getItem(id) === '1'; } catch { return false; } };
+  const guardar = () => { setNow(repo); try { localStorage.setItem(id, '1'); } catch { /* sem armazenamento, vale até recarregar */ } };
+  return [now === repo || kept(), guardar] as const;
+}
+
+/** Na mesa vazia, depois de guardar a folha solta: o caminho de volta para “Por onde começar”. */
+export function Convite() {
+  return <div className="convite"><span>Projeto novo? Conte o que você quer construir, e receba a arquitetura, os padrões e as primeiras tarefas.</span><Link className="btn btn-p" to="/comecar">Por onde começar</Link></div>;
 }

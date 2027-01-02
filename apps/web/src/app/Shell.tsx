@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { ROLE_INFO, type RoleId } from '@cleandeski/shared';
 import { useOverview } from '../api/hooks';
 import { Icon } from '../ui/icons';
@@ -27,9 +27,10 @@ const CONFIG: Item[] = [
 
 /** A barra lateral: só o nome de cada tela, sempre à vista. */
 export function Rail() {
+  const here = useLocation().pathname; // a ficha do projeto fica por cima da Mesa
   const { data } = useOverview();
   const item = (r: Item) => (r.soon ? <span key={r.to} className="rail-soon">{r.label}<small>em breve</small></span> :
-    <NavLink key={r.to} to={r.to} end={r.end} className={({ isActive }) => (isActive ? 'active' : '')}>{r.label}</NavLink>
+    <NavLink key={r.to} to={r.to} end={r.end} className={({ isActive }) => (isActive || (r.to === '/' && here === '/comecar') ? 'active' : '')}>{r.label}</NavLink>
   );
   return (
     <nav className="rail" aria-label="Navegação" data-tour="rail">

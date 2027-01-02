@@ -14,7 +14,7 @@ export function buildDoors(s: State): Door[] {
     { n: 2, title: plans.length > 1 ? 'planos para aprovar' : 'plano para aprovar', role: 'tl', count: plans.length,
       items: plans.map(p => ({ issue: p.issue, title: title(s, p.issue), sub: `${count(p.steps.length, 'passo', 'passos')} · ${count(p.questions.filter(q => !isResolved(q, p)).length, 'pergunta aberta', 'perguntas abertas')}` })) },
     { n: 3, title: reviews.length > 1 ? 'PRs para abrir' : 'PR para abrir', role: 'dv', count: reviews.length,
-      items: reviews.map(r => ({ issue: r.issue, title: title(s, r.issue), sub: r.suggestions.length ? `o QA revisou · ${count(r.suggestions.length, 'sugestão', 'sugestões')}` : 'o QA revisou' })) },
+      items: reviews.map(r => ({ issue: r.issue, title: title(s, r.issue), sub: r.e2e?.checks.length ? `${r.e2e.checks.filter(c => c.status === 'passou').length} de ${count(r.e2e.checks.length, 'critério passou', 'critérios passaram')}` : r.suggestions.length ? `o QA revisou · ${count(r.suggestions.length, 'sugestão', 'sugestões')}` : 'o QA revisou' })) },
   ];
 }
 

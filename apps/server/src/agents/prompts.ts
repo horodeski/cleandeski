@@ -1,4 +1,4 @@
-import { STANDARD_LABEL, isResolved, KICKOFF_QUESTIONS, type BuildDraft, type Issue, type KickoffAnswers, type KickoffDraft, type Plan, type Proposal, type Settings, type Standards } from '@cleandeski/shared';
+import { STANDARD_LABEL, isResolved, KICKOFF_QUESTIONS, type BuildDraft, type Issue, type KickoffAnswers, type KickoffDraft, type KickoffSwap, type Plan, type Proposal, type Settings, type Standards } from '@cleandeski/shared';
 
 const BASE = `Você faz parte de uma mini empresa de agentes que ajuda uma desenvolvedora que trabalha sozinha.
 Escreva em português do Brasil, frases curtas e claras. A decisão é sempre dela: proponha e explique o porquê.
@@ -106,9 +106,9 @@ const kickoffText = (a: KickoffAnswers) => [
 ].join('\n');
 
 export const PROMPT = {
-  kickoff: (a: KickoffAnswers, redo?: { draft: KickoffDraft; feedback: string }) =>
+  kickoff: (a: KickoffAnswers, redo?: { draft: KickoffDraft; feedback: string; swaps?: KickoffSwap[] }) =>
     `Proponha como começar este projeto.\n\n${kickoffText(a)}` +
-    (redo ? `\n\nA sua proposta anterior, já com o que ela editou:\n${JSON.stringify(redo.draft)}\n\nAjuste que ela pediu: ${redo.feedback}\nMude o que ela pediu e mantenha o resto. Devolva a proposta completa.` : ''),
+    (redo ? `\n\nA sua proposta anterior, já com o que ela editou:\n${JSON.stringify(redo.draft)}\n\nAjuste que ela pediu: ${redo.feedback}${redo.swaps?.length ? `\nTecnologias que ela trocou: ${redo.swaps.map(w => `${w.from} por ${w.to}`).join('; ')}. A escolha é dela: mantenha o nome como ela escreveu, e acerte a arquitetura, os padrões e as tarefas que ainda falam da antiga.` : ''}\nMude o que ela pediu e mantenha o resto. Devolva a proposta completa.` : ''),
   adjustPage: (path: string, text: string, feedback: string, about: string) =>
     `Ajuste a página docs/${path}, que você propôs.\n\nO que ela pediu: ${feedback}\n\n${PAGE_RULES}\n\nA página:\n${text}\n\nA issue de onde ela veio:\n${about}`,
   reviewPage: (path: string, text: string, issue: number, change: string | undefined, about: string) =>

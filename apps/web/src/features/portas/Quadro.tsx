@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useOverview } from '../../api/hooks';
+import { useAppState, useOverview } from '../../api/hooks';
 import { doorHref } from '../../app/Shell';
 import { useHotkeys } from '../../lib/useHotkeys';
 import { Icon } from '../../ui/icons';
+import { CartaoComeco } from '../comecar/Cartao';
 import { matcher } from './matcher';
 import { Folha } from './Folha';
 import { Gaveta } from './Gaveta';
@@ -25,6 +26,12 @@ interface Props {
   /** O quadro do backlog, por cima da Mesa. */
   lousa?: LousaState;
   onLousa?: (s: LousaState) => void;
+  /** Uma folha por cima das colunas, entre o backlog e a gaveta. */
+  sobre?: ReactNode;
+  /** A folha de cima está aberta: as colunas ficam desfocadas atrás dela. */
+  longe?: boolean;
+  /** Leva uma das primeiras tarefas do projeto para o Refinar, direto do quadro. */
+  onTaken?: (n: number) => void;
   /** A vista Lista, no lugar das colunas. */
   children?: ReactNode;
 }
@@ -33,9 +40,10 @@ interface Props {
 const rolled = { mesa: 0, lista: 0 };
 
 /** A base de corte com uma coluna por etapa, o backlog em cima e a gaveta embaixo dela. */
-export function Quadro({ still, q = '', landed, onPull, onShelve, lousa = LOUSA_FECHADA, onLousa, children }: Props) {
+export function Quadro({ still, q = '', landed, onPull, onShelve, lousa = LOUSA_FECHADA, onLousa, sobre, longe, onTaken, children }: Props) {
   const { data: o } = useOverview();
-  const { lanes, drawer, backlog } = useMesa();
+  const { data: s } = useAppState();
+  const { lanes, drawer, backlog, comeco, primeiras } = useMesa();
   const [open, setOpen] = useState(false);
   const hit = matcher(q), searching = q.trim() !== '';
   const mark = (x: Sheet) => (x.issue === landed || (searching && hit(x)) ? 'found' : searching ? 'dim' : undefined);
@@ -112,19 +120,21 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, lousa = LOUSA_
   return (
     <section className={`mesa ${showing ? 'gaveta-aberta' : ''}`} aria-label="Mesa" aria-hidden={still} inert={still} ref={root} onDragStart={lift} onDragEnd={cancel}>
       {/* Antes de carregar, não dá para dizer que o backlog está vazio. */}
-      {lanes.length > 0 && <Lousa tasks={backlog} state={lousa} onChange={s => onLousa?.(s)} hits={searching ? backlog.filter(i => hit({ issue: i.number, title: i.title })).length : undefined} tour={tour('backlog')} />}
+      {lanes.length > 0 && <Lousa tasks={backlog} primeiras={primeiras} onTaken={onTaken} state={lousa} onChange={s => onLousa?.(s)} hits={searching ? backlog.filter(i => hit({ issue: i.number, title: i.title })).length : undefined} tour={tour('backlog')} />}
       <div className="mat desk">
         <Rulers />
-        <div className="desk-b" ref={desk} onScrollCapture={e => { if (!still && e.target === desk.current?.firstElementChild) rolled[view] = (e.target as Element).scrollTop; }}>
+        <div className={`desk-b ${longe ? 'longe' : ''}`} inert={longe} ref={desk} onScrollCapture={e => { if (!still && e.target === desk.current?.firstElementChild) rolled[view] = (e.target as Element).scrollTop; }}>
           {children ?? <div className="lanes" data-tour={tour('doors')}>
             {lanes.map(l => {
-              const head = <><h2>{l.name}</h2><span>· {l.who}</span><b>{searching ? `${l.all.filter(hit).length} de ${l.all.length}` : l.all.length}</b></>;
+              const extra = l.n === 2 ? comeco : undefined, total = l.all.length + (extra ? 1 : 0);
+              const head = <><h2>{l.name}</h2><span>· {l.who}</span><b>{searching ? `${l.all.filter(hit).length + (extra && hit(extra) ? 1 : 0)} de ${total}` : total}</b></>;
               return (
                 <section className="lane" key={l.n} data-testid={tour(`porta-${l.n}`)} {...(!still && { 'data-tour': `porta-${l.n}` })}>
                   {l.n === 1 ? <div className="lane-h">{head}</div> : <Link className="lane-h" to={doorHref(doorOfLane(l.n))} title={`Atalho: ${doorOfLane(l.n)}`}>{head}</Link>}
                   <div className="sheets">
+                    {extra && s?.kickoff && <CartaoComeco k={s.kickoff} repo={s.settings.repo} mark={mark(extra)} />}
                     {l.all.map(sheet => <Folha key={sheet.issue} sheet={sheet} mark={held(sheet, 'mesa') ? 'dragging' : mark(sheet)} onShelve={onShelve && (n => { onShelve(n).catch(() => {}); })} />)}
-                    {!l.all.length && (l.n === 1 && !o?.syncedAt
+                    {!total && (l.n === 1 && !o?.syncedAt
                       ? <Folha sheet={{ issue: 0, title: 'Conecte o repositório', note: 'para o time ler as suas tarefas', role: 'po', to: '/conectar', kind: 'mine', action: 'Conectar' }} />
                       : <span className="none">{l.none}</span>)}
                   </div>
@@ -133,6 +143,7 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, lousa = LOUSA_
             })}
           </div>}
         </div>
+        {sobre}
       </div>
       <Gaveta parked={drawer} open={showing} onToggle={() => { if (!showing) onLousa?.(LOUSA_FECHADA); setOpen(!showing); }} mark={x => (held(x, 'gaveta') ? 'dragging' : mark(x))} hits={searching ? drawer.filter(x => hit(x.sheet)).length : undefined} onPull={n => { onPull?.(n).catch(() => {}); }} tour={tour('gaveta')} />
       {dragging !== undefined && !dropped && <div className={`solte ${dragging.from === 'gaveta' ? 'fora' : ''} ${over ? 'over' : ''}`} data-testid="solte" onDragEnter={e => { e.preventDefault(); hover(true); }} onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDragLeave={() => hover(false)} onDrop={drop}>{dragging.from === 'mesa' ? <><Icon name="guardar" size={16} />Solte aqui para guardar na gaveta</> : <span><Icon name="cima" size={16} />Solte aqui para pôr na mesa</span>}</div>}

@@ -411,7 +411,7 @@ a.lane-h:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) { .folha-bg, .folha-head, .slid :is(.stage-front, .stage-back) { animation: none; } .stage-front, .stage-back, .stage-ahead, .stage .stage-front.leaving, .folha-bg { transition: none; } }
 
 .papel { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: 3px; background: var(--panel); box-shadow: 0 2px 2px rgba(0, 0, 0, .12), 0 40px 80px -30px rgba(10, 20, 35, .75), 0 0 0 1px light-dark(transparent, rgba(234, 240, 247, .06)); }
-.papel-b { flex: 1; min-height: 0; overflow-y: auto; border-radius: 3px 3px 0 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.papel-b { flex: 1; min-height: 0; overflow: hidden auto; overflow-wrap: anywhere; border-radius: 3px 3px 0 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .papel-f { flex: none; display: flex; border-top: 1px dashed var(--pb); border-radius: 0 0 3px 3px; background: var(--well); }
 .celula { flex: 1; padding: 12px 28px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--t3); }
 .papel-f > * + * { border-left: 1px solid var(--wb); }
@@ -438,6 +438,7 @@ a.lane-h:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
 .gwt > div { display: flex; gap: 6px; }
 .gwt b { flex: none; width: 58px; font: 600 11px/2 var(--mono); text-transform: uppercase; color: var(--accent); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.papel-b .pill { white-space: normal; }
 .chips .chip { white-space: normal; overflow-wrap: anywhere; }
 button.add, .chg { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--t3); font-size: 13px; }
 button.add { margin-top: 4px; } button.add:hover { color: var(--accent); }
@@ -586,7 +587,7 @@ button.add { margin-top: 4px; } button.add:hover { color: var(--accent); }
 .row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .row .sub { font-size: 12.5px; color: var(--t2); }
 .empty { padding: 14px; font-size: 13px; color: var(--t3); }
-.alert { padding: 10px 12px; border-radius: 10px; background: var(--r-bg); border: 1px solid var(--r); color: var(--r); font-size: 13px; }
+.alert { padding: 10px 12px; border-radius: 10px; background: var(--r-bg); border: 1px solid var(--r); color: var(--r); font-size: 13px; overflow-wrap: anywhere; }
 .status { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--pb); font-size: 13px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; }
 

@@ -1,4 +1,4 @@
-import { STANDARD_LABEL, isResolved, KICKOFF_QUESTIONS, type BuildDraft, type Issue, type KickoffAnswers, type KickoffDraft, type KickoffSwap, type Plan, type Proposal, type Settings, type Standards } from '@cleandeski/shared';
+import { STANDARD_LABEL, isResolved, KICKOFF_QUESTIONS, type BuildDraft, type Issue, type KickoffAnswers, type KickoffDraft, type KickoffSwap, type Plan, type Proposal, type Standards } from '@cleandeski/shared';
 
 const BASE = `Você faz parte de uma mini empresa de agentes que ajuda uma desenvolvedora que trabalha sozinha.
 Escreva em português do Brasil, frases curtas e claras. A decisão é sempre dela: proponha e explique o porquê.
@@ -113,7 +113,7 @@ export const PROMPT = {
     `Ajuste a página docs/${path}, que você propôs.\n\nO que ela pediu: ${feedback}\n\n${PAGE_RULES}\n\nA página:\n${text}\n\nA issue de onde ela veio:\n${about}`,
   reviewPage: (path: string, text: string, issue: number, change: string | undefined, about: string) =>
     `A página docs/${path} pode estar desatualizada: a #${issue} mudou ${change ?? 'algo que ela diz'}. Confira no código e corrija a página.\n\n${PAGE_RULES}\n\nA página:\n${text}\n\nA issue:\n${about}`,
-  refine: (i: Issue, s: Settings) => `Aprofunde esta issue.\n\n${issueText(i)}\n\nMetas dela: ${s.goals.join(', ') || 'nenhuma'}.`,
+  refine: (i: Issue) => `Aprofunde esta issue.\n\n${issueText(i)}`,
   plan: (i: Issue, p?: Proposal, plan?: Plan) =>
     `Planeje esta issue.\n\n${brief(i, p, plan)}${unanswered(p)}` +
     (plan?.previous ? `\n\nO seu plano anterior:\n${planText(plan.previous)}${plan.previous.outOfScope?.length ? `\nFora do plano:\n${plan.previous.outOfScope.map(x => `- ${x}`).join('\n')}` : ''}` : '') +

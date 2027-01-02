@@ -122,7 +122,8 @@ describe('preferências e ligações na API', () => {
     const { company, bus } = await setup();
     const app = buildApp(company, bus);
     const put = (p: Partial<Prefs>) => app.inject({ method: 'PUT', url: '/api/settings', payload: prefs(p) });
-    expect((await put({ limitUsd: 8 })).json()).toMatchObject({ capacity: 4, prefs: { limitUsd: 8 } });
+    const { roles } = company.state.settings;
+    expect((await put({ limitUsd: 8 })).json()).toMatchObject({ roles, prefs: { limitUsd: 8 } });
     expect((await put({ quiet: { on: true, from: '25:00', to: '08:00' } })).statusCode).toBe(400);
     expect(company.state.settings.prefs.quiet.from).toBe('19:00');
   });

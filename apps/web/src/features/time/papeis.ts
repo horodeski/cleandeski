@@ -2,7 +2,7 @@ import type { HarnessView, RoleId, Skip } from '@cleandeski/shared';
 
 /** O que não vem do servidor: o nome de cada papel, o que entrega e onde para. Muda junto com os prompts e as portas. */
 export const PAPEL: Record<RoleId, { nome: string; ab: string; antes: string; antesTexto: string[]; entrega: string[]; para: string; porta: boolean }> = {
-  po: { nome: 'PO', ab: 'PO', antes: 'A tarefa', antesTexto: ['A tarefa, como está no GitHub.', 'As suas notas.', 'As suas metas, de Projeto.'],
+  po: { nome: 'PO', ab: 'PO', antes: 'A tarefa', antesTexto: ['A tarefa, como está no GitHub.', 'As suas notas.'],
     entrega: ['O problema', 'Critérios de aceite', 'Regras de negócio', 'Cenários de teste', 'O tamanho', 'Até 3 perguntas'], para: 'Para em Refinar', porta: true },
   tl: { nome: 'Tech Lead', ab: 'TL', antes: 'O que veio antes', antesTexto: ['O refinamento aceito.', 'As suas respostas às perguntas do PO.'],
     entrega: ['Um resumo', 'Passos, com os arquivos', 'O que fica de fora', 'Até 3 perguntas'], para: 'Para em Plano', porta: true },

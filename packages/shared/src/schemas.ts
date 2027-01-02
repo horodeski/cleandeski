@@ -56,7 +56,6 @@ export const ProposalDraft = z.object({
   scenarios: z.array(Scenario).max(6).optional().describe('Cenários de teste que provam os critérios'),
   files: z.array(z.string()).max(6).describe('Arquivos prováveis, caminhos relativos'),
   size: Size,
-  goal: z.string().nullable().describe('Qual meta da pessoa a issue treina, ou null'),
   questions: z.array(Question).max(3).describe('Só o que a pessoa precisa decidir'),
 });
 export type ProposalDraft = z.infer<typeof ProposalDraft>;
@@ -392,8 +391,6 @@ export type Connection = z.infer<typeof Connection>;
 export const Settings = z.object({
   repo: z.string(),
   repoPath: z.string(),
-  goals: z.array(z.string()).default([]),
-  capacity: z.number().int().min(1).max(10).default(4),
   roles: z.record(RoleId, RoleSettings),
   standards: Standards.optional(),
   prefs: Prefs.default(DEFAULT_PREFS),
@@ -653,7 +650,6 @@ export const Overview = z.object({
   doors: z.array(Door),
   running: z.array(RunState),
   week: z.array(z.number().int()),
-  capacity: z.number().int(),
   agents: z.enum(['claude', 'mock']),
   repo: z.string(),
   syncedAt: z.string().nullable(),

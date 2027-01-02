@@ -5,8 +5,6 @@ export function initialState(repo: string, repoPath: string): State {
     version: STATE_VERSION,
     settings: {
       repo, repoPath,
-      goals: ['Praticar testes E2E', 'Acessibilidade'],
-      capacity: 4,
       roles: {
         po: { enabled: true, model: 'big' },
         tl: { enabled: true, model: 'big' },

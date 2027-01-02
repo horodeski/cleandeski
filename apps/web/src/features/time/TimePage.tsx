@@ -65,15 +65,6 @@ export function TimePage() {
             </div>
           )}
           {h && <Regua h={h} />}
-          {s && (
-            <section className="hz-regua hz-regras" aria-label="Regras do time">
-              <h3>Regras do time</h3>
-              <div><small>Tarefas ao mesmo tempo</small>
-                <input type="number" min={1} max={10} aria-label="Tarefas ao mesmo tempo" value={s.settings.capacity} onChange={e => guardar({ capacity: Number(e.target.value) })} />
-              </div>
-              <Metas metas={s.settings.goals} guardar={goals => guardar({ goals })} />
-            </section>
-          )}
         </div>
         {(ajuda || saindo) && <Explicacao aberta={ajuda} fechar={fechar} abrir={setLendo} h={h} />}
         {lendo && <Leitura folha={lendo} fechar={() => setLendo(null)} />}
@@ -158,19 +149,6 @@ function Regua({ h }: { h: HarnessView }) {
       <div><small>Cada tarefa, uma pasta</small><span className="mono">{h.worktrees}/…</span></div>
       <div><small>A resposta</small><span>Só passa no formato combinado</span></div>
     </section>
-  );
-}
-
-function Metas({ metas, guardar }: { metas: string[]; guardar: (m: string[]) => void }) {
-  const [nova, setNova] = useState('');
-  return (
-    <div className="hz-metas"><small>Suas metas · o PO usa para refinar</small>
-      <ul>{metas.map(g => <li key={g}><span>{g}</span><button onClick={() => guardar(metas.filter(x => x !== g))} aria-label={`Remover ${g}`}>Remover</button></li>)}</ul>
-      <form onSubmit={e => { e.preventDefault(); if (nova.trim()) { guardar([...metas, nova.trim()]); setNova(''); } }}>
-        <input type="text" aria-label="Nova meta" placeholder="Nova meta, ex.: Performance" value={nova} onChange={e => setNova(e.target.value)} />
-        <button type="submit">Adicionar</button>
-      </form>
-    </div>
   );
 }
 

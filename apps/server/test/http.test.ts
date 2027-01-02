@@ -12,12 +12,12 @@ describe('API', () => {
     expect(res.json().agents).toBe('mock');
   });
 
-  it('mudar só as vagas não mexe nos outros ajustes', async () => {
+  it('mudar só os padrões não mexe nos outros ajustes', async () => {
     const { company, bus } = await setup();
-    company.updateSettings({ goals: ['Performance'] });
-    const res = await buildApp(company, bus).inject({ method: 'PUT', url: '/api/settings', payload: { capacity: 1 } });
+    const before = structuredClone(company.state.settings), standards = { architecture: 'uma pasta por tela', design: '', code: '', tests: '', avoid: '' };
+    const res = await buildApp(company, bus).inject({ method: 'PUT', url: '/api/settings', payload: { standards } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ capacity: 1, goals: ['Performance'] });
+    expect(res.json()).toEqual({ ...before, standards });
   });
 
   it('mandar a fila responde 202 e o trabalho segue em segundo plano', async () => {

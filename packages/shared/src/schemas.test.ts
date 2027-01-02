@@ -11,14 +11,13 @@ describe('schemas', () => {
       criteria: ['Só aceita 00:00 a 23:59'],
       files: ['src/ActivityForm.tsx'],
       size: 'P',
-      goal: 'acessibilidade',
       questions: [{ id: 'q1', text: 'Formato de 24 h?', options: ['Sim', 'Seguir o sistema'], recommended: 0 }],
     });
     expect(ok.success).toBe(true);
   });
 
   it('recusa proposta sem critério de aceite', () => {
-    const bad = ProposalDraft.safeParse({ title: 'x', observation: '', problem: '', criteria: [], files: [], size: 'P', goal: null, questions: [] });
+    const bad = ProposalDraft.safeParse({ title: 'x', observation: '', problem: '', criteria: [], files: [], size: 'P', questions: [] });
     expect(bad.success).toBe(false);
   });
 

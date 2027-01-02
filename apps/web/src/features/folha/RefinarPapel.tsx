@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { isResolved, type Issue, type Proposal, type ProposalEdits, type State } from '@cleandeski/shared';
 import { Icon } from '../../ui/icons';
-import { Chip, Pill, Rich } from '../../ui/kit';
+import { Chip, Rich } from '../../ui/kit';
 import { Texto } from '../../ui/Texto';
 import { SIZE_NAME } from '../../lib/format';
 import { Question } from '../perguntas/Question';
@@ -46,7 +46,6 @@ export function RefinarPapel({ issue, p, onEdit, onAnswer, note, hint }: Props) 
         {onEdit && scenarios.length < 6 && <button type="button" className="add" onClick={() => onEdit({ scenarios: [...scenarios, { given: '', when: '', then: '' }] })}>+ cenário</button>}
       </Parte>}
       {p.files.length > 0 && <Parte title="Arquivos que devem mudar"><div className="chips">{p.files.map(f => <Chip key={f}>{f}</Chip>)}</div></Parte>}
-      {p.goal && <Parte title="Treina a sua meta"><Pill tone="p" dot={false}>{p.goal}</Pill></Parte>}
       <Parte><details className="spec-step">
         <summary><span className="grow">Como você escreveu, e o que o PO percebeu</span><Icon name="fwd" size={13} /></summary>
         <p style={{ whiteSpace: 'pre-wrap' }}>{issue.body || 'Sem descrição.'}</p>

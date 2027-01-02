@@ -67,7 +67,6 @@ export class MockRunner implements AgentRunner {
         scenarios: [{ given: 'a tela aberta', when: 'uso o caso comum', then: 'funciona e salva' }, { given: 'um valor inválido', when: 'tento salvar', then: 'aparece uma mensagem clara e nada é salvo' }],
         files: ['frontend/src/features/…', 'backend/src/modules/…'],
         size: (issue?.body.length ?? 0) > 80 ? 'M' : 'P',
-        goal: /test|e2e|playwright/i.test(t) ? 'Praticar testes E2E' : /campo|form|hora|acess/i.test(t) ? 'Acessibilidade' : null,
         questions: [{ id: 'q1', text: 'Entra já nesta versão ou fica para depois?', why: 'Isso muda o tamanho da tarefa.', options: ['Agora', 'Depois'], recommended: 0 }],
       } satisfies ProposalDraft;
       case 'tl': return {

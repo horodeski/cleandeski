@@ -214,15 +214,6 @@ describe('Porta 1 · a tarefa sem proposta aberta', () => {
     expect(api.setWeek).toHaveBeenCalledExactlyOnceWith([40, 23]);
   });
 
-  it('com a Mesa cheia, diz o motivo e não deixa mandar', async () => {
-    const s = refined();
-    s.settings.capacity = 1;
-    api.state.mockResolvedValue(s);
-    open();
-    expect(await screen.findByText('A Mesa está cheia.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mandar para o Plano' })).toBeDisabled();
-  });
-
   it('se o PO parou com erro, mostra o motivo e tenta de novo', async () => {
     const s = fakeState();
     s.proposals[23] = { ...s.proposals[40]!, issue: 23, status: 'error' };

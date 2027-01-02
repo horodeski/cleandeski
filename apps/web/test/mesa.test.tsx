@@ -337,10 +337,10 @@ describe('o quadro do backlog', () => {
   });
 
   it('Esc fecha a tarefa; se levar falha, ela continua aberta com o erro', async () => {
-    api.takeToRefine.mockRejectedValue(new Error('A Mesa está cheia.'));
+    api.takeToRefine.mockRejectedValue(new Error('A #50 já saiu do backlog.'));
     mesa('/?tarefa=50');
     await userEvent.click(await screen.findByRole('button', { name: /Levar para o Refinar/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('A Mesa está cheia.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('A #50 já saiu do backlog.');
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

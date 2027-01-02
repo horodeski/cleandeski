@@ -45,7 +45,7 @@ describe('porta 1 · refinar', () => {
     expect(company.state.usage.filter(u => u.issue === 40).map(u => u.role)).toEqual(['po', 'tl']);
   });
 
-  it('devolver ao backlog libera a vaga e guarda o tamanho que o PO mediu', async () => {
+  it('devolver ao backlog tira da Mesa e guarda o tamanho que o PO mediu', async () => {
     const { company } = await setup();
     company.setWeek([33]); await company.idle();
     const size = company.state.proposals[33]!.size;
@@ -142,13 +142,6 @@ describe('opção que vira uma issue separada', () => {
     github.canWrite = false;
     const q = company.state.proposals[40]!.questions[0]!;
     await expect(company.createFollowUp(1, 40, q.id, q.options[0]!, 'Testes')).rejects.toThrow(/GITHUB_TOKEN/);
-  });
-});
-
-describe('as vagas', () => {
-  it('a semana respeita as vagas', async () => {
-    const { company } = await setup();
-    expect(() => company.setWeek([33, 22, 40, 26, 32])).toThrow(/4 vagas/);
   });
 });
 
@@ -427,7 +420,7 @@ describe('utilitários', () => {
     expect(isShallow({ number: 1, title: 'x', body: 'Critérios de aceite: ...', labels: [], state: 'open', url: '', createdAt: '' })).toBe(false);
   });
   it('o markdown da issue refinada guarda a descrição original', () => {
-    const md = proposalMarkdown({ number: 1, title: 'x', body: 'texto antigo', labels: [], state: 'open', url: '', createdAt: '' }, { problem: 'P', criteria: ['a'], rules: ['r'], scenarios: [{ given: 'g', when: 'w', then: 't' }], files: ['f.ts'], size: 'P', goal: null, answers: {}, questions: [] });
+    const md = proposalMarkdown({ number: 1, title: 'x', body: 'texto antigo', labels: [], state: 'open', url: '', createdAt: '' }, { problem: 'P', criteria: ['a'], rules: ['r'], scenarios: [{ given: 'g', when: 'w', then: 't' }], files: ['f.ts'], size: 'P', answers: {}, questions: [] });
     expect(md).toContain('- [ ] a');
     expect(md).toContain('- **Dado** g, **quando** w, **então** t');
     expect(md).toContain('<summary>Descrição original</summary>');
@@ -590,10 +583,12 @@ describe('levar do backlog para o Refinar', () => {
     expect(() => company.takeToRefine([22])).toThrow(/já saiu do backlog/);
   });
 
-  it('se não cabem todas, nenhuma vai', async () => {
+  it('não há limite de tarefas ao mesmo tempo', async () => {
     const { company } = await setup();
-    expect(() => company.takeToRefine([33, 22, 40, 26, 32])).toThrow(/Só cabem mais 4 tarefas/);
-    expect(company.state.backlog.week).toEqual([]);
+    company.takeToRefine([33, 22, 40, 26, 32]);
+    expect(company.state.backlog.week).toEqual([33, 22, 40, 26, 32]);
+    await company.idle();
+    expect([33, 22, 40, 26, 32].map(n => company.state.proposals[n]!.status)).toEqual(Array(5).fill('pending'));
   });
 
   it('com o PO desligado, vai para o Tech Lead', async () => {

@@ -437,10 +437,8 @@ export class Company {
   /* ---------------- porta 1 · refinar (PO) ---------------- */
   /** Leva tarefas do backlog para a Mesa. A pessoa pediu o Refinar: o PO começa por todas, mesmo pelas que já estão claras. */
   takeToRefine(issues: number[]) {
-    const ns = [...new Set(issues)], { capacity: cap } = this.state.settings;
+    const ns = [...new Set(issues)];
     for (const n of ns) { this.issue(n); if (!inBacklog(this.state, n)) throw new Conflict(`A #${n} já saiu do backlog.`); }
-    const free = Math.max(0, cap - this.state.backlog.week.filter(n => !ns.includes(n)).length);
-    if (ns.length > free) throw new Conflict(`${free ? `Só ${free === 1 ? 'cabe mais 1 tarefa' : `cabem mais ${free} tarefas`} na Mesa` : 'Não cabe mais nenhuma tarefa na Mesa'}, de ${cap} ao mesmo tempo. Termine uma, ou mude o limite em Time.`);
     this.store.update(s => { s.backlog.week = [...s.backlog.week.filter(n => !ns.includes(n)), ...ns]; });
     for (const n of ns) {
       this.decide({ issue: n, door: 1, title: 'Backlog', choice: 'levou para o Refinar', outcome: 'accepted' });
@@ -450,8 +448,6 @@ export class Company {
 
   /** Manda as issues da fila para a Mesa: as rasas vão para o PO, e as que já estão claras, direto para o Tech Lead. */
   setWeek(issues: number[]) {
-    const cap = this.state.settings.capacity;
-    if (issues.length > cap) throw new Conflict(`O time tem ${cap} vagas.`);
     issues.forEach(n => this.issue(n));
     const fresh = issues.filter(n => !this.state.backlog.week.includes(n));
     this.store.update(s => { s.backlog.week = issues; });
@@ -470,10 +466,10 @@ export class Company {
 
   private refine(n: number) {
     const i = this.issue(n);
-    this.store.update(s => { s.proposals[n] = { issue: n, status: 'refining', title: i.title, observation: '', problem: '', criteria: ['…'], files: [], size: 'P', goal: null, questions: [], answers: {}, updatedAt: now() }; });
+    this.store.update(s => { s.proposals[n] = { issue: n, status: 'refining', title: i.title, observation: '', problem: '', criteria: ['…'], files: [], size: 'P', questions: [], answers: {}, updatedAt: now() }; });
     this.setRun(n, { phase: 'refine', status: 'working', role: 'po', note: 'O PO está lendo a tarefa e o código' });
     this.background(n, async () => {
-      const draft = await this.ask(n, { role: 'po', mode: 'read', model: this.model('po'), system: SYSTEM.po, prompt: PROMPT.refine(i, this.state.settings), schema: ProposalDraft, context: { issue: i, goals: this.state.settings.goals }, onProgress: this.progress(n, 'po') });
+      const draft = await this.ask(n, { role: 'po', mode: 'read', model: this.model('po'), system: SYSTEM.po, prompt: PROMPT.refine(i), schema: ProposalDraft, context: { issue: i }, onProgress: this.progress(n, 'po') });
       this.store.update(s => { s.proposals[n] = { ...draft, issue: n, status: 'pending', answers: {}, updatedAt: now() }; });
       this.setRun(n, { status: 'waiting', note: 'Proposta pronta: espera você na porta 1' });
       this.notify('question', n, draft.questions.length ? `O PO tem ${count(draft.questions.length, 'pergunta', 'perguntas')} sobre “${draft.title}”.` : `O PO refinou “${draft.title}” e espera a sua resposta.`);
@@ -512,7 +508,7 @@ export class Company {
     if (this.state.backlog.week.includes(n) && !this.state.plans[n]) this.plan(n);
   }
 
-  /** Devolve a issue para o fim do backlog: ela sai da fila e libera a vaga. */
+  /** Devolve a issue para o fim do backlog: ela sai da Mesa. */
   returnToBacklog(n: number, reason?: string) {
     const p = this.state.proposals[n];
     if (!p || p.status !== 'pending') throw new Conflict('Esta proposta não está esperando você.');
@@ -958,7 +954,7 @@ function replaceCriteria(body: string, criteria: string[]) {
   return body.replace(/### Pronto quando(\r?\n- \[.\] .*)*/, () => criteriaText(criteria));
 }
 
-export function proposalMarkdown(i: Issue, p: { problem: string; criteria: string[]; rules?: string[]; scenarios?: Scenario[]; files: string[]; size: string; goal: string | null; answers: Record<string, string>; followUps?: FollowUp[]; questions: Array<{ id: string; text: string }> }) {
+export function proposalMarkdown(i: Issue, p: { problem: string; criteria: string[]; rules?: string[]; scenarios?: Scenario[]; files: string[]; size: string; answers: Record<string, string>; followUps?: FollowUp[]; questions: Array<{ id: string; text: string }> }) {
   const answered = [
     ...p.questions.filter(q => p.answers[q.id]).map(q => `- ${q.text} **${p.answers[q.id]}**`),
     ...(p.followUps ?? []).map(f => `- “${f.option}” ficou para a #${f.number}`),
@@ -969,7 +965,7 @@ export function proposalMarkdown(i: Issue, p: { problem: string; criteria: strin
     p.rules?.length ? `\n### Regras de negócio\n${p.rules.map(r => `- ${r}`).join('\n')}` : '',
     p.scenarios?.length ? `\n### Cenários de teste\n${p.scenarios.map(c => `- **Dado** ${c.given}, **quando** ${c.when}, **então** ${c.then}`).join('\n')}` : '',
     p.files.length ? `\n**Arquivos prováveis:** ${p.files.map(f => `\`${f}\``).join(', ')}` : '',
-    `**Tamanho:** ${p.size}${p.goal ? ` · **Treina:** ${p.goal}` : ''}`,
+    `**Tamanho:** ${p.size}`,
     answered.length ? `\n### Decisões\n${answered.join('\n')}` : '',
     i.body ? `\n<details><summary>Descrição original</summary>\n\n${i.body}\n</details>` : '',
     `\n${REFINED}`,

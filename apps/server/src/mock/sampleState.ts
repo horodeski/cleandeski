@@ -51,7 +51,7 @@ const run = (issue: number, phase: RunState['phase'], status: RunState['status']
 
 const proposal = (issue: number, status: Proposal['status'], title: string, problem: string, criteria: string[], hours: number, questions: Proposal['questions'] = []): Proposal => ({
   issue, status, title, problem, criteria, questions, observation: 'Li a tarefa e o código da tela.', rules: ['O que já funciona hoje continua igual'],
-  scenarios: [{ given: 'a tela aberta', when: 'uso o caso comum', then: 'funciona e salva' }], files: ['frontend/src/features/boards'], size: 'M', goal: null,
+  scenarios: [{ given: 'a tela aberta', when: 'uso o caso comum', then: 'funciona e salva' }], files: ['frontend/src/features/boards'], size: 'M',
   answers: Object.fromEntries(status === 'accepted' ? questions.map(q => [q.id, q.options[0]!]) : []), updatedAt: ago(hours),
 });
 
@@ -61,7 +61,6 @@ const plan = (issue: number, status: Plan['status'], summary: string, steps: str
 
 export function sampleState(repo: string, repoPath: string): State {
   const s = initialState(repo, repoPath);
-  s.settings.capacity = 8; // sobra lugar para levar várias do backlog de uma vez
   s.proposals = {
     33: proposal(33, 'pending', 'Pomodoro timer integrado', 'Quem usa precisa de um contador de foco dentro do app.', ['O ciclo começa e para com um clique', 'O contador do dia aparece na tela'], 0.7,
       [{ id: 'q1', text: 'O timer continua ao trocar de tela?', why: 'Muda onde o tempo fica guardado.', options: ['Continua', 'Para'], recommended: 0 }]),

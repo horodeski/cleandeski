@@ -23,7 +23,6 @@ export function buildOverview(s: State, agents: 'claude' | 'mock'): Overview {
     doors: buildDoors(s),
     running: Object.values(s.runs).filter(r => r.status === 'working' || r.status === 'error'),
     week: s.backlog.week,
-    capacity: s.settings.capacity,
     agents,
     repo: s.settings.repo,
     syncedAt: s.syncedAt,

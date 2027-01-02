@@ -73,13 +73,12 @@ export function RefinarPage() {
     // Refinada e guardada, ou parou com erro: a tarefa como está, e o próximo passo.
     const failed = s.runs[n]?.status === 'error' || p?.status === 'error';
     const active = s.backlog.week.filter(x => x !== n && s.runs[x]?.phase !== 'done');
-    const cap = s.settings.capacity, full = active.length >= cap;
     const starting = setWeek.isPending;
     return (
       <FolhaShell key={n} issue={n} crumb="Refinar · PO" title={`Refinar a #${n}`}
-        sub={failed ? 'O PO parou com erro.' : full ? <><b>A Mesa está cheia.</b> {active.length} de {cap} {cap === 1 ? 'vaga' : 'vagas'}. Termine uma ou abra mais vagas em Time.</> : 'Já refinada. Falta mandar para o Tech Lead.'}
+        sub={failed ? 'O PO parou com erro.' : 'Já refinada. Falta mandar para o Tech Lead.'}
         actions={failed ? <Button primary icon="refresh" disabled={retry.isPending} onClick={() => retry.mutate([n])}>Tentar de novo</Button>
-          : <Button primary className="go" disabled={full || starting} onClick={() => setWeek.mutate([[...active, n]])}>{starting ? 'Mandando…' : 'Mandar para o Plano'} <Icon name="arrow" size={15} stroke={2} /></Button>}
+          : <Button primary className="go" disabled={starting} onClick={() => setWeek.mutate([[...active, n]])}>{starting ? 'Mandando…' : 'Mandar para o Plano'} <Icon name="arrow" size={15} stroke={2} /></Button>}
       >
         <ErrorNote error={setWeek.error ?? retry.error} />
         {p?.status === 'accepted' ? <RefinarPapel issue={issue} p={p} hint="O que você definiu no Refinar." /> : (
@@ -107,14 +106,14 @@ export function RefinarPage() {
   const bigger = guess ? SIZES.indexOf(p.size) > SIZES.indexOf(guess) : p.size === 'G';
   return (
     <FolhaShell key={n} issue={n} crumb="Refinar · PO" title={`Refinar a #${n}`}
-      sub={accept.isPending ? <span role="status">Atualizando a tarefa no GitHub…</span> : <>O PO leu a tarefa e o código. {faltam(open, queued ? 'Pronta para o Plano.' : 'Pronta. Como não tem vaga na Mesa, fica guardada na coluna do PO.')}</>}
+      sub={accept.isPending ? <span role="status">Atualizando a tarefa no GitHub…</span> : <>O PO leu a tarefa e o código. {faltam(open, queued ? 'Pronta para o Plano.' : 'Pronta. Fica guardada na coluna do PO.')}</>}
       actions={<span data-tour="backlog-acoes"><Button primary className="go" title="Atalho: A" disabled={saving || open > 0} onClick={send}>{accept.isPending ? 'Mandando…' : queued ? 'Mandar para o Plano' : 'Guardar refinada'} <Icon name="arrow" size={15} stroke={2} /></Button></span>}
     >
       <ErrorNote error={accept.error ?? giveBack.error ?? answer.error} />
       <RefinarPapel issue={issue} p={{ ...p, ...edits }}
         onAnswer={(qid, a) => answer.mutate([n, qid, a])}
         onEdit={e => { if (!saving) { drafts.set(draftKey(p), { ...edits, ...e }); redraw(x => x + 1); } }}
-        note={bigger && <p role="note" className="ink-po">{guess ? `Ficou maior do que parecia: de ${SIZE_NAME[guess]} para ${SIZE_NAME[p.size]}.` : 'É uma tarefa grande.'} Se não vale a vaga agora, deixe para depois.</p>}
+        note={bigger && <p role="note" className="ink-po">{guess ? `Ficou maior do que parecia: de ${SIZE_NAME[guess]} para ${SIZE_NAME[p.size]}.` : 'É uma tarefa grande.'} Se não vale a pena agora, deixe para depois.</p>}
         hint={<><span><Icon name="edit" size={13} />Clique em qualquer texto para editar.</span><button type="button" className="chg" title="Atalho: D" disabled={saving} onClick={goBack}>Deixar para depois</button></>}
       />
     </FolhaShell>

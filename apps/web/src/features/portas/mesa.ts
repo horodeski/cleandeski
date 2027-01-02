@@ -17,7 +17,7 @@ export interface Sheet {
   kind: 'mine' | 'error' | 'away' | 'todo';
   action: string;
   size?: string;
-  /** Ocupa uma vaga agora. */
+  /** Está na Mesa agora. */
   onDesk?: boolean;
 }
 /** Uma etapa: a coluna na Mesa e a pasta na Lista. */

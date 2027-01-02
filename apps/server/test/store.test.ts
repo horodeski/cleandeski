@@ -9,10 +9,10 @@ describe('StateStore', () => {
   it('grava e lê de volta o estado', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'cleandeski-')), 'state.json');
     const a = new StateStore(file, initialState('r', '/p'));
-    a.update(s => { s.settings.capacity = 6; });
-    expect(JSON.parse(readFileSync(file, 'utf8')).settings.capacity).toBe(6);
+    a.update(s => { s.settings.prefs.limitUsd = 6; });
+    expect(JSON.parse(readFileSync(file, 'utf8')).settings.prefs.limitUsd).toBe(6);
     const b = new StateStore(file, initialState('r', '/p'));
-    expect(b.get().settings.capacity).toBe(6);
+    expect(b.get().settings.prefs.limitUsd).toBe(6);
   });
   it('abre um estado salvo antes de existir a contagem de consumo', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'cleandeski-')), 'state.json');
@@ -68,10 +68,16 @@ describe('StateStore', () => {
     expect(s.settings.repo).toBe('antigo');
     expect(s.backlog).toEqual({ order: [1, 2], sizes: { 1: 'M' }, week: [1] });
   });
+  it('um estado de quando havia limite de tarefas e metas abre inteiro, sem os dois', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'cleandeski-')), 'state.json');
+    const old = initialState('antigo', '/p');
+    writeFileSync(file, JSON.stringify({ ...old, settings: { ...old.settings, goals: ['Acessibilidade'], capacity: 4 } }));
+    expect(new StateStore(file, initialState('novo', '/p')).get().settings).toEqual(old.settings);
+  });
   it('update não muda o estado antigo por referência', () => {
     const s = new StateStore(null, initialState('r', '/p'));
     const before = s.get();
-    s.update(d => { d.settings.goals.push('x'); });
-    expect(before.settings.goals).not.toContain('x');
+    s.update(d => { d.backlog.week.push(1); });
+    expect(before.backlog.week).not.toContain(1);
   });
 });

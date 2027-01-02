@@ -976,12 +976,6 @@ button.usage-row:hover { background: var(--hover); }
 .hz-ed li.vazio .hz-ck { cursor: default; } .hz-ed li.vazio .hz-ck span { color: var(--t3); }
 .hz-ler { padding: 0 2px; border: 0; background: none; color: var(--t3); font-size: 11.5px; text-decoration: underline; text-underline-offset: 3px; }
 .hz-ler:hover { color: var(--t1); }
-.hz-regua.hz-regras { grid-template-columns: auto 1fr 3fr; align-items: start; }
-.hz-regras input[type="number"] { width: 70px; }
-.hz-regua .hz-metas ul { flex-direction: row; margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
-.hz-metas li { padding: 3px 4px 3px 10px; display: inline-flex; gap: 6px; align-items: center; border-radius: 99px; background: rgba(255, 255, 255, .12); }
-.hz-metas li button, .hz-metas form button { padding: 2px 8px; border: 0; border-radius: 99px; background: none; color: var(--mat-ink2); font-size: 11.5px; text-decoration: underline; }
-.hz-metas form { margin-top: 6px; display: flex; gap: 8px; } .hz-metas form input { flex: 1; max-width: 320px; }
 .hz-regua { margin-top: 22px; padding: 14px 18px 16px; display: grid; grid-template-columns: auto 1.1fr 1.6fr 1.3fr 1fr; gap: 18px; align-items: end; border-radius: 6px; background: var(--mat-rule) repeating-linear-gradient(90deg, rgba(255, 255, 255, .35) 0 1px, transparent 1px 12px) 0 0 / 100% 6px no-repeat; color: var(--mat-ink); }
 .hz-regua h3 { align-self: center; font-size: 13.5px; font-weight: 600; }
 .hz-regua > div { min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; overflow-wrap: anywhere; }

@@ -60,6 +60,11 @@ describe('GitHub', () => {
     const gh = new RestGitHub('a/b', 'x', (async () => new Response('Bad credentials', { status: 401 })) as typeof fetch);
     await expect(gh.listIssues()).rejects.toThrow(/GITHUB_TOKEN/);
   });
+  it('diz qual permissão falta quando o token não pode escrever', async () => {
+    const { RestGitHub } = await import('../src/github/github');
+    const gh = new RestGitHub('a/b', 'x', (async () => new Response('{"message":"Resource not accessible by personal access token","status":"403"}', { status: 403 })) as typeof fetch);
+    await expect(gh.createIssue({ title: 't', body: '' })).rejects.toThrow(/a\/b com Issues \(leitura e escrita\)/);
+  });
   it('ignora pull requests na lista de issues', async () => {
     const { RestGitHub } = await import('../src/github/github');
     const raw = [

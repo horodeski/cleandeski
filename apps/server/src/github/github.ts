@@ -36,6 +36,10 @@ export class RestGitHub implements GitHub {
       const text = (await res.text()).slice(0, 200);
       if (res.status === 401) throw new Error('O GitHub recusou o token. Confira o GITHUB_TOKEN no .env.');
       if (res.status === 403 && /rate limit/i.test(text)) throw new Error('Limite de chamadas do GitHub atingido. Com um GITHUB_TOKEN o limite é bem maior.');
+      if (res.status === 403 && /not accessible by personal access token/i.test(text)) {
+        const what = path.startsWith('/issues') ? 'Issues (leitura e escrita)' : path.startsWith('/pulls') ? 'Pull requests (leitura e escrita)' : 'Contents (leitura)';
+        throw new Error(`O seu token do GitHub não tem permissão para isso. Em github.com/settings/personal-access-tokens, abra o token, dê acesso a ${this.repo} com ${what} e tente de novo.`);
+      }
       if (res.status === 404) throw new Error(`Não achei ${this.repo}${path} no GitHub. Confira o GITHUB_REPO e se o token enxerga o repositório.`);
       throw new Error(`GitHub ${res.status}: ${text}`);
     }

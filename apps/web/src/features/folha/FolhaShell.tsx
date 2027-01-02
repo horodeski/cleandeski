@@ -37,13 +37,15 @@ interface Props {
   start?: string;
   /** A folha já tem botões demais: volta-se pelo caminho no topo, pelo Esc ou clicando na mesa. */
   noBack?: boolean;
+  /** Uma folha com a decisão numa margem ao lado do texto: precisa de mais largura. */
+  larga?: boolean;
   /** A folha foi decidida e está saindo da mesa. */
   leaving?: boolean;
   children: ReactNode;
 }
 
 /** Uma folha aberta: ela cresce da Mesa (ou da Lista), que continua atrás, desfocada. */
-export function FolhaShell({ issue, crumb, title, sub, actions, behind = [], back: backLabel = 'Voltar ao plano', start = FRENTE, noBack, leaving, children }: Props) {
+export function FolhaShell({ issue, crumb, title, sub, actions, behind = [], back: backLabel = 'Voltar ao plano', start = FRENTE, noBack, larga, leaving, children }: Props) {
   const nav = useNavigate();
   const slid = (useLocation().state as { from?: string } | null)?.from === FROM_REFINAR.from;
   // A folha abre por cima da vista em que a pessoa estava, e volta para ela.
@@ -74,7 +76,7 @@ export function FolhaShell({ issue, crumb, title, sub, actions, behind = [], bac
   return (
     <div className="app">
       <Rail />
-      <main className={`main folha-main ${closing ? 'closing' : ''}`} onMouseDown={e => { pressed.current = onDesk(e); }} onClick={clickDesk}>
+      <main className={`main folha-main ${larga ? 'larga' : ''} ${closing ? 'closing' : ''}`} onMouseDown={e => { pressed.current = onDesk(e); }} onClick={clickDesk}>
         <div className="folha-bg"><Quadro still>{view === 'lista' ? <Pastas q="" /> : undefined}</Quadro></div>
         <header className="folha-head">
           <div className="top-l">

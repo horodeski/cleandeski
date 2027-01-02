@@ -38,3 +38,16 @@ export const plainBody = (body: string) => body.replace(/!\[[^\]]*\]\([^)]*\)|<i
 /** Quem abriu a tarefa. O dono do repositório é a própria pessoa. */
 export const openedBy = (i: Issue, s: Pick<State, 'settings'>) =>
   !i.author ? 'Aberta' : i.author.toLowerCase() === s.settings.repo.split('/')[0]!.toLowerCase() ? 'Aberta por você' : `Aberta por ${i.author}`;
+
+/** Separa o “Pronto quando” do resto da descrição: a lista que vem logo depois dele. */
+export function prontoQuando(body: string): { itens: string[]; resto: string } {
+  const lines = body.split('\n'), at = lines.findIndex(l => /pronto quando/i.test(l));
+  if (at < 0) return { itens: [], resto: body.trim() };
+  const inline = lines[at]!.replace(/^.*?pronto quando\W*/i, '').trim(), itens = inline ? [inline] : [];
+  let end = at + 1;
+  for (; end < lines.length; end++) {
+    const item = /^\s*(?:[-*]|\d+[.)])\s+(?:\[.\]\s*)?(.+)$/.exec(lines[end]!);
+    if (item) itens.push(item[1]!.trim()); else if (lines[end]!.trim()) break;
+  }
+  return { itens, resto: [...lines.slice(0, at), ...lines.slice(end)].join('\n').trim() };
+}

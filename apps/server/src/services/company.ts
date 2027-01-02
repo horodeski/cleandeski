@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import {
-  BuildDraft, DIGEST_HOUR, SKIPPABLE, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, KickoffDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
-  type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type KickoffAccept, type KickoffAnswers, type NewImage, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type State,
+  BuildDraft, DIGEST_HOUR, KICKOFF_CHOSEN, PO_WRITING, SKIPPABLE, STANDARD_LABEL, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, KickoffDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
+  type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type KickoffAccept, type KickoffAnswers, type KickoffChanges, type KickoffSwap, type NewImage, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type Review, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type Standards, type State,
 } from '@cleandeski/shared';
 import { buildDelivery, codeSize } from './delivery';
 import { OverBudget, type AgentRequest, type AgentRunner } from '../agents/runner';
@@ -299,9 +299,23 @@ export class Company {
     this.notCreating();
     const k = this.state.kickoff;
     if (k?.status !== 'pending' || !k.draft) throw new Conflict('Esta proposta não está esperando você.');
-    this.store.update(s => { s.kickoff = { ...k, status: 'working', draft: { ...k.draft!, ...edits }, feedback, note: 'O Tech Lead está refazendo a proposta', updatedAt: now() }; });
+    const mine = this.recordKickoffEdits(edits);
+    this.store.update(s => { s.kickoff = { ...k, ...mine, status: 'working', feedback, note: 'O Tech Lead está refazendo as sugestões', updatedAt: now() }; });
     this.decide({ issue: null, door: null, title: 'Começo do projeto', choice: 'pediu ajuste', outcome: 'adjusted', reason: feedback });
     this.runKickoff();
+  }
+
+  /** O que ela mudou na folha vai para o diário: a tecnologia trocada, o padrão reescrito e a tarefa que ficou de fora. Devolve a versão dela. */
+  private recordKickoffEdits({ standards, tasks, stack }: KickoffAccept) {
+    const { draft, swaps = [] } = this.state.kickoff!, was = draft!;
+    const fresh = swapsOf(was.stack, stack);
+    for (const w of fresh) this.decide({ issue: null, door: null, title: `Tecnologia: ${w.from}`, choice: `trocou por ${w.to}`, outcome: 'different' });
+    for (const f of Object.keys(STANDARD_LABEL) as Array<keyof Standards>)
+      if (standards[f] !== was.standards[f].trim()) this.decide({ issue: null, door: null, title: `Padrão: ${STANDARD_LABEL[f]}`, choice: 'editou', outcome: 'adjusted' });
+    const out = was.tasks.filter(t => !tasks.some(x => x.title === t.title));
+    if (out.length) this.decide({ issue: null, door: null, title: 'Primeiras tarefas', choice: `deixou de fora: ${out.map(t => t.title).join('; ')}`, outcome: 'rejected' });
+    const next = { ...was, standards, tasks, stack: stack?.map(t => (fresh.some(w => w.to === t.name) ? { ...t, why: KICKOFF_CHOSEN } : t)) ?? was.stack };
+    return { draft: next, swaps: [...swaps, ...fresh].filter(w => next.stack.some(t => t.name === w.to)) };
   }
 
   retryKickoff() {
@@ -312,18 +326,20 @@ export class Company {
   }
 
   private runKickoff() {
-    const { answers, draft, feedback } = this.state.kickoff!;
+    const { answers, draft, feedback, swaps } = this.state.kickoff!;
+    const redo = draft && feedback ? { draft, feedback, swaps } : undefined;
     const set = (patch: Partial<NonNullable<State['kickoff']>>) => { this.store.update(s => { if (s.kickoff) s.kickoff = { ...s.kickoff, ...patch, updatedAt: now() }; }); this.change('kickoff'); };
     this.change('kickoff');
     this.background(undefined, async () => {
       try {
-        const next = await this.ask(null, { role: 'tl', mode: 'read', model: this.model('tl'), system: KICKOFF_SYSTEM, prompt: PROMPT.kickoff(answers, draft && feedback ? { draft, feedback } : undefined), schema: KickoffDraft, context: { kickoff: answers }, onProgress: note => set({ note }) });
-        set({ status: 'pending', draft: next, feedback: undefined, note: undefined, error: undefined });
-        this.notify('plan', null, 'A proposta para começar o projeto espera você.');
+        const next = await this.ask(null, { role: 'tl', mode: 'read', model: this.model('tl'), system: KICKOFF_SYSTEM, prompt: PROMPT.kickoff(answers, redo), schema: KickoffDraft, context: { kickoff: answers, redo }, onProgress: note => set({ note: note === PO_WRITING ? 'Escrevendo as sugestões' : note }) });
+        set({ status: 'pending', draft: next, feedback: undefined, note: undefined, error: undefined,
+          ...(redo && { swaps: swaps?.filter(w => next.stack.some(t => t.name === w.to)).map(w => ({ ...w, settled: true })), redone: { feedback: redo.feedback, changed: kickoffChanges(redo.draft, next) } }) });
+        this.notify('plan', null, 'As sugestões para começar o projeto esperam você.');
       } catch (e) {
         const error = e instanceof Error ? e.message : String(e);
         set({ status: 'error', error, note: undefined });
-        this.notify('error', null, `A proposta para começar o projeto parou: ${error}`);
+        this.notify('error', null, `As sugestões para começar o projeto pararam: ${error}`);
       }
     });
   }
@@ -334,16 +350,21 @@ export class Company {
     if (this.state.kickoff?.status === 'working') throw new Conflict('O Tech Lead ainda está escrevendo a proposta.');
   }
 
-  /** Ela aceitou: guarda os padrões e cria as tarefas que ficaram, em ordem. Se o GitHub falhar no meio, o que falta continua na proposta. */
-  async acceptKickoff({ standards, tasks }: KickoffAccept) {
+  /** Ela aceitou: guarda os padrões, com as tecnologias que ela trocou, e cria as tarefas que ficaram, em ordem. Se o GitHub falhar no meio, o que falta continua na proposta. */
+  async acceptKickoff(edits: KickoffAccept) {
+    const { standards, tasks } = edits;
     this.notCreating();
     const k = this.state.kickoff;
     if (k?.status !== 'pending' || !k.draft) throw new Conflict('Esta proposta não está esperando você.');
     if (tasks.length && !this.github.canWrite) throw new Conflict('Para criar tarefas, ponha um GITHUB_TOKEN no .env.');
+    const was = k.draft, kept = edits.stack ?? was.stack;
+    const unsettled = [...(k.swaps ?? []).filter(w => !w.settled), ...swapsOf(was.stack, edits.stack)].filter(w => kept.some(t => t.name === w.to));
+    const final = withSwaps(standards, unsettled);
     this.creating = true;
     try {
-      const was = k.draft, edited = tasks.length !== was.tasks.length || JSON.stringify(tasks) !== JSON.stringify(was.tasks) || Object.entries(standards).some(([f, v]) => v !== was.standards[f as keyof typeof was.standards].trim());
-      this.store.update(s => { s.settings.standards = standards; s.kickoff!.draft = { ...was, standards, tasks }; });
+      const edited = unsettled.length > 0 || JSON.stringify(tasks) !== JSON.stringify(was.tasks) || Object.entries(standards).some(([f, v]) => v !== was.standards[f as keyof typeof was.standards].trim());
+      const mine = this.recordKickoffEdits(edits);
+      this.store.update(s => { s.settings.standards = final; s.kickoff = { ...s.kickoff!, ...mine }; });
       for (const t of tasks) {
         const { number } = await this.createTask(t.title, t.body);
         this.store.update(s => { const x = s.kickoff!; x.created.push(number); x.draft!.tasks.shift(); });
@@ -818,13 +839,15 @@ export class Company {
     return r;
   }
 
-  /** Manda de volta para o Dev as sugestões aceitas, os comentários nas linhas e o que a pessoa escreveu. */
+  /** Manda de volta para o Dev o que falhou no navegador, com a captura, as sugestões aceitas, os comentários nas linhas e o que a pessoa escreveu. */
   sendAdjustments(n: number, feedback?: string) {
     const { comments = [] } = this.openReview(n);
     this.store.update(s => { s.reviews[n]!.feedback = feedback; });
     const items = this.adjustments(n);
     if (!items) throw new Conflict('Nada para ajustar: aceite uma sugestão, comente uma linha ou escreva o que mudar.');
-    if (feedback) this.decide({ issue: n, door: 3, title: 'Construção', choice: 'pediu ajuste', outcome: 'adjusted', reason: feedback });
+    const failed = failedOf(this.state.reviews[n]!).length;
+    if (failed) this.decide({ issue: n, door: 3, title: 'Teste do QA', choice: `mandou para o Dev arrumar: ${count(failed, 'critério falhou', 'critérios falharam')}`, outcome: 'adjusted', reason: feedback });
+    else if (feedback) this.decide({ issue: n, door: 3, title: 'Construção', choice: 'pediu ajuste', outcome: 'adjusted', reason: feedback });
     for (const c of comments) this.decide({ issue: n, door: 3, title: `Comentário em ${c.path}, linha ${c.line}`, choice: 'pediu ajuste', outcome: 'adjusted', reason: c.text });
     this.build(n, items);
   }
@@ -834,6 +857,11 @@ export class Company {
     const r = this.state.reviews[n];
     if (!r) return undefined;
     return [
+      ...failedOf(r).map(c => {
+        const shot = c.shot && this.images.path(c.shot);
+        return [`- Falhou no navegador: ${c.text}`, `  Como repetir: ${c.how}`, c.expected && `  Esperado: ${c.expected}`, c.actual && `  Aconteceu: ${c.actual}`, c.file && `  O teste: ${c.file}`,
+          shot && `  A captura da tela (abra com Read; é privada: não copie para o repositório nem cite o caminho): ${shot}`].filter(Boolean).join('\n');
+      }),
       ...(r.feedback ? [`- Ela pediu: ${r.feedback}`] : []),
       ...(r.comments ?? []).map(c => `- Ela comentou em ${c.path}, ${c.side === 'old' ? 'na linha removida' : 'linha'} ${c.line}${c.code.trim() ? ` (\`${c.code.trim()}\`)` : ''}: ${c.text}`),
       ...r.suggestions.filter(x => x.decision === 'accepted').map(x => `- Sugestão aceita: ${x.text}${x.why ? ` (${x.why})` : ''}`),
@@ -849,7 +877,7 @@ export class Company {
     await this.git.push(run.branch);
     const url = await this.github.createDraftPR({ head: run.branch, title: `#${n} ${i.title}`, body: prMarkdown(this.state, n) });
     this.store.update(s => { s.reviews[n]!.prUrl = url; s.backlog.week = s.backlog.week.filter(x => x !== n); });
-    this.decide({ issue: n, door: 3, title: 'Construção', choice: 'abriu o PR em rascunho', outcome: 'accepted' });
+    this.decide({ issue: n, door: 3, title: 'Construção', choice: failedOf(r).length ? `abriu o PR em rascunho, com ${count(failedOf(r).length, 'critério falhando', 'critérios falhando')}` : 'abriu o PR em rascunho', outcome: 'accepted' });
     const code = await this.git.changes(run.branch).then(codeSize, () => undefined);
     this.store.update(s => {
       s.deliveries.push(buildDelivery(s, { issue: n, title: i.title, prUrl: url, at: now(), code }));
@@ -859,6 +887,31 @@ export class Company {
     this.setRun(n, { phase: 'done', status: 'idle', note: `PR em rascunho: ${url}`, ...(closed && { worktree: undefined }) });
     return url;
   }
+}
+
+/** As tecnologias que não estavam na proposta: cada uma entrou no lugar da que estava naquela linha. */
+function swapsOf(was: Array<{ name: string }>, now: Array<{ name: string }> = []): KickoffSwap[] {
+  return now.flatMap((t, i) => (was.some(x => x.name === t.name) ? [] : [{ from: was[i]?.name ?? '', to: t.name }])).filter(w => w.from);
+}
+
+/** A troca que ninguém acertou nos padrões entra no de código, para todo agente saber dela. */
+function withSwaps(standards: Standards, swaps: KickoffSwap[]): Standards {
+  const has = (name: string) => new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(standards.code);
+  const lines = swaps.filter(w => !has(w.to)).map(w => `Usar ${w.to}, e não ${w.from}.`);
+  const code = [standards.code, ...lines].filter(Boolean).join('\n');
+  if (code.length > 4000) throw new Conflict(`Encurte o padrão “${STANDARD_LABEL.code}”: a tecnologia que você trocou precisa caber nele.`);
+  return { ...standards, code };
+}
+
+/** O que o Tech Lead mudou em relação à versão dela. */
+function kickoffChanges(was: KickoffDraft, next: KickoffDraft): KickoffChanges {
+  const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+  return {
+    summary: differs(was.summary, next.summary), architecture: differs(was.architecture, next.architecture),
+    stack: next.stack.filter(t => !was.stack.some(x => x.name === t.name)).map(t => t.name),
+    tasks: next.tasks.filter(t => !was.tasks.some(x => x.title === t.title && x.body.trim() === t.body.trim())).map(t => t.title),
+    standards: (Object.keys(STANDARD_LABEL) as Array<keyof Standards>).filter(f => was.standards[f].trim() !== next.standards[f].trim()),
+  };
 }
 
 const usd = (n: number) => `US$ ${n.toFixed(2).replace('.', ',')}`;
@@ -923,14 +976,18 @@ export function proposalMarkdown(i: Issue, p: { problem: string; criteria: strin
   ].filter(x => x !== '').join('\n');
 }
 
+/** Os critérios que não passaram no navegador. */
+const failedOf = (r: Pick<Review, 'e2e'>) => r.e2e?.checks.filter(c => c.status === 'falhou') ?? [];
+
 function prMarkdown(s: State, n: number) {
   const plan = s.plans[n];
-  const r = s.reviews[n]!;
+  const r = s.reviews[n]!, checks = r.e2e?.checks ?? [];
   const decisions = s.decisions.filter(d => d.issue === n && d.door !== null).reverse();
   return [
     `Fecha #${n}`,
     plan ? `\n### Plano\n${plan.summary}\n${plan.steps.map((x, k) => `${k + 1}. ${x.title}`).join('\n')}` : '',
     `\n### Revisão do QA\n${r.summary}`,
+    checks.length ? `\n### Testado no navegador\n${checks.map(c => `- ${{ passou: '✅', falhou: '❌', 'sem teste': '➖ Sem teste:' }[c.status]} ${c.text}${c.status === 'falhou' ? `${c.expected ? `\n  - Esperado: ${c.expected}` : ''}${c.actual ? `\n  - Aconteceu: ${c.actual}` : ''}\n  - Como repetir: ${c.how}` : ''}`).join('\n')}` : '',
     decisions.length ? `\n### Decisões\n${decisions.map(d => `- ${d.title}: ${d.choice}${d.reason ? ` — “${d.reason}”` : ''}`).join('\n')}` : '',
   ].join('\n');
 }

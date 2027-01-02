@@ -478,15 +478,29 @@ export const Docs = z.object({ branch: z.string(), pages: z.array(DocPage) });
 export type Docs = z.infer<typeof Docs>;
 
 /* ---------- Por onde começar ---------- */
-/** O que muda a arquitetura de um projeto novo, numa pergunta curta. `many`: dá para marcar mais de uma. */
-export const KICKOFF_QUESTIONS: Array<{ id: string; text: string; why: string; options: string[]; many?: boolean }> = [
-  { id: 'who', text: 'Quem vai usar?', why: 'Decide se precisa de login e de quem vê o quê.', options: ['Só eu', 'Uma equipe', 'Clientes com conta', 'Qualquer pessoa com um link'], many: true },
-  { id: 'where', text: 'Onde vai funcionar?', why: 'Decide se há tela, e de que tipo.', options: ['No navegador', 'App de celular', 'Nos dois', 'Sem tela: API ou terminal'] },
-  { id: 'data', text: 'O que ele guarda de delicado?', why: 'Muda os cuidados com segurança e com os cálculos.', options: ['Dados pessoais', 'Dinheiro', 'Arquivos e fotos', 'Nada disso'], many: true },
-  { id: 'load', text: 'Quantas pessoas ao mesmo tempo, no primeiro ano?', why: 'Evita montar uma estrutura maior do que precisa.', options: ['Até 50', 'Centenas', 'Milhares'] },
-  { id: 'links', text: 'Conversa com outros sistemas?', why: 'Cada ligação é um ponto que pode falhar.', options: ['E-mail ou WhatsApp', 'Pagamento', 'Outra API', 'Nenhum'], many: true },
-  { id: 'goal', text: 'Para que é o projeto?', why: 'Muda o quanto vale investir em deploy e em operação.', options: ['Estudar e mostrar', 'Usar no dia a dia', 'Vender'] },
+/** Uma resposta pronta, e o que ela decide no projeto: é o que a margem da ficha mostra na hora. */
+export interface KickoffOption { text: string; means: string }
+/** O que muda a arquitetura de um projeto novo, numa pergunta curta. `label`: o que ela decide. `many`: dá para marcar mais de uma. */
+export const KICKOFF_QUESTIONS: Array<{ id: string; label: string; text: string; why: string; options: KickoffOption[]; many?: boolean }> = [
+  { id: 'who', label: 'Acesso', text: 'Quem vai usar?', why: 'Decide o login e quem vê o quê.', many: true, options: [
+    { text: 'Só eu', means: 'sem login: só você usa' }, { text: 'Uma equipe', means: 'login para cada pessoa da equipe' },
+    { text: 'Clientes com conta', means: 'uma conta para cada cliente' }, { text: 'Qualquer pessoa com um link', means: 'um link que abre sem conta' }] },
+  { id: 'where', label: 'Onde', text: 'Onde vai funcionar?', why: 'Decide se há tela, e de que tipo.', options: [
+    { text: 'No navegador', means: 'um site, que abre no celular também' }, { text: 'App de celular', means: 'um app instalado no celular' },
+    { text: 'Nos dois', means: 'um site e um app de celular' }, { text: 'Sem tela: API ou terminal', means: 'sem tela: uma API ou um comando' }] },
+  { id: 'data', label: 'Cuidados', text: 'O que ele guarda de delicado?', why: 'Muda os cuidados com segurança e com os cálculos.', many: true, options: [
+    { text: 'Dados pessoais', means: 'proteger dados pessoais' }, { text: 'Dinheiro', means: 'valores em centavos, sem arredondar errado' },
+    { text: 'Arquivos e fotos', means: 'um lugar seguro para os arquivos' }, { text: 'Nada disso', means: 'nenhum cuidado especial' }] },
+  { id: 'load', label: 'Tamanho', text: 'Quantas pessoas ao mesmo tempo, no primeiro ano?', why: 'Evita montar uma estrutura maior do que precisa.', options: [
+    { text: 'Até 50', means: 'um servidor simples basta' }, { text: 'Centenas', means: 'um servidor só, com folga' }, { text: 'Milhares', means: 'uma estrutura que dê para crescer' }] },
+  { id: 'links', label: 'Ligações', text: 'Conversa com outros sistemas?', why: 'Cada ligação é um ponto que pode falhar.', many: true, options: [
+    { text: 'E-mail ou WhatsApp', means: 'mandar mensagens' }, { text: 'Pagamento', means: 'cobrar por um serviço de pagamento' },
+    { text: 'Outra API', means: 'conversar com outra API' }, { text: 'Nenhum', means: 'nada de fora para dar errado' }] },
+  { id: 'goal', label: 'Deploy', text: 'Para que é o projeto?', why: 'Muda o quanto vale investir em deploy e em operação.', options: [
+    { text: 'Estudar e mostrar', means: 'um deploy simples e barato' }, { text: 'Usar no dia a dia', means: 'backup e um deploy confiável' }, { text: 'Vender', means: 'deploy confiável, backup e alguém avisado se cair' }] },
 ];
+/** O que as respostas marcadas numa pergunta decidem, numa frase. Vazio: ela deixou em branco. */
+export const kickoffMeans = (q: (typeof KICKOFF_QUESTIONS)[number], picks: string[] = []) => q.options.filter(o => picks.includes(o.text)).map(o => o.means).join('; ');
 export const KickoffAnswers = z.object({
   about: z.string().trim().min(20, 'Conte um pouco mais: o que o sistema faz e para quem.').max(4000),
   /** O que ela marcou em cada pergunta. Vazio: ainda não sabe. */
@@ -499,6 +513,7 @@ const KickoffTask = z.object({
   title: z.string().trim().min(3).max(200).describe('O que passa a existir, no infinitivo, em até 10 palavras'),
   body: z.string().trim().max(20_000).describe('O contexto em 1 a 3 frases e, numa linha própria, "Pronto quando:" com 2 a 4 itens de lista que dê para testar'),
 });
+const KickoffTech = z.object({ name: z.string(), why: z.string().describe('O motivo, em uma frase curta') });
 /** O que o Tech Lead devolve para um projeto que ainda não tem código. */
 export const KickoffDraft = z.object({
   summary: z.string().describe('O sistema que você entendeu, em 1 ou 2 frases simples'),
@@ -507,7 +522,7 @@ export const KickoffDraft = z.object({
     why: z.string().describe('Por que ela serve para as respostas dela, em 1 a 3 frases simples'),
     later: z.string().describe('O sinal concreto de que é hora de mudar, em 1 frase'),
   }),
-  stack: z.array(z.object({ name: z.string(), why: z.string().describe('O motivo, em uma frase curta') })).min(1).max(8),
+  stack: z.array(KickoffTech).min(1).max(8),
   assumptions: z.array(z.string()).max(4).describe('O que ela não disse e você supôs, uma frase por item'),
   standards: z.object({
     architecture: z.string().describe('A estrutura de pastas, as camadas e quem pode chamar quem'),
@@ -519,14 +534,35 @@ export const KickoffDraft = z.object({
   tasks: z.array(KickoffTask).min(3).max(8).describe('As primeiras tarefas, na ordem de fazer'),
 });
 export type KickoffDraft = z.infer<typeof KickoffDraft>;
-/** O que ela aceitou: os padrões e só as tarefas que quer criar. */
-export const KickoffAccept = z.object({ standards: Standards, tasks: z.array(KickoffTask).max(8) });
+/** O motivo que aparece numa tecnologia que a pessoa trocou. */
+export const KICKOFF_CHOSEN = 'escolha sua';
+/** O que ela aceitou: os padrões e só as tarefas que quer criar. `stack` vem quando ela trocou alguma tecnologia. */
+export const KickoffAccept = z.object({
+  standards: Standards,
+  tasks: z.array(KickoffTask).max(8),
+  stack: z.array(z.object({ name: z.string().trim().min(1, 'Escreva o nome da tecnologia.').max(200), why: z.string().max(2000) })).min(1).max(8).optional(),
+});
 export type KickoffAccept = z.infer<typeof KickoffAccept>;
+/** Uma tecnologia que a pessoa trocou. `settled`: o Tech Lead já acertou o resto da proposta com ela. */
+export const KickoffSwap = z.object({ from: z.string(), to: z.string(), settled: z.boolean().optional() });
+export type KickoffSwap = z.infer<typeof KickoffSwap>;
+/** O que mudou numa proposta refeita, para a tela marcar. */
+export const KickoffChanges = z.object({
+  summary: z.boolean(), architecture: z.boolean(),
+  /** Os nomes das tecnologias e os títulos das tarefas que mudaram ou são novas. */
+  stack: z.array(z.string()), tasks: z.array(z.string()),
+  standards: z.array(Standards.keyof()),
+});
+export type KickoffChanges = z.infer<typeof KickoffChanges>;
 export const Kickoff = z.object({
   status: z.enum(['working', 'pending', 'error', 'done']),
   answers: KickoffAnswers,
   draft: KickoffDraft.extend({ tasks: z.array(KickoffTask) }).optional(),
   feedback: z.string().optional(),
+  /** As tecnologias que ela trocou nesta proposta. */
+  swaps: z.array(KickoffSwap).optional(),
+  /** O último ajuste que o Tech Lead já fez, e o que mudou com ele. */
+  redone: z.object({ feedback: z.string(), changed: KickoffChanges }).optional(),
   note: z.string().optional(),
   error: z.string().optional(),
   /** As tarefas que já foram criadas no GitHub. */

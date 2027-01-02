@@ -79,7 +79,7 @@ export function buildApp(company: Company, bus: EventBus, setup?: Setup, info: H
 
   // um projeto novo: as respostas dela viram uma proposta, e só o aceite cria tarefas
   app.post('/api/kickoff', async (req, reply) => { company.startKickoff(KickoffAnswers.parse(req.body)); return ok(reply, { ok: true }, 202); });
-  app.post('/api/kickoff/adjust', async (req, reply) => { const b = KickoffAccept.extend({ feedback: z.string().trim().min(3, 'Escreva o que mudar.').max(4000) }).parse(req.body); company.adjustKickoff(b.feedback, { standards: b.standards, tasks: b.tasks }); return ok(reply, { ok: true }, 202); });
+  app.post('/api/kickoff/adjust', async (req, reply) => { const b = KickoffAccept.extend({ feedback: z.string().trim().min(3, 'Escreva o que mudar.').max(4000) }).parse(req.body); const { feedback, ...edits } = b; company.adjustKickoff(feedback, edits); return ok(reply, { ok: true }, 202); });
   app.post('/api/kickoff/retry', async (_req, reply) => { company.retryKickoff(); return ok(reply, { ok: true }, 202); });
   app.post('/api/kickoff/accept', async (req, reply) => ok(reply, await company.acceptKickoff(KickoffAccept.parse(req.body)), 201));
 

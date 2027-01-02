@@ -15,7 +15,6 @@ import { DocsPage } from '../features/docs/DocsPage';
 import { ConfiguracoesPage } from '../features/configuracoes/ConfiguracoesPage';
 import { Avisos } from '../features/avisos/Avisos';
 import { DadosPage } from '../features/dados/DadosPage';
-import { ComecarPage } from '../features/comecar/ComecarPage';
 import { TarefasPage } from '../features/tarefas/TarefasPage';
 import { PadroesPage } from '../features/padroes/PadroesPage';
 import { TourProvider } from '../features/tour/TourProvider';
@@ -38,7 +37,7 @@ export function AppRoutes() {
       <Route path="/conectar" element={<ConfiguracoesPage />} />
       <Route path="/padroes" element={<PadroesPage />} />
       <Route path="/harness" element={<Navigate to="/time" replace />} />
-      <Route path="/comecar" element={<ComecarPage />} />
+      <Route path="/comecar" element={<PortasPage comecar />} />
       <Route path="/nova" element={<NovaPage />} />
       <Route path="/refinar/:n" element={<RefinarPage />} />
       {/* Endereços de telas que mudaram. A antiga ordem de prioridade virou o quadro do backlog. */}

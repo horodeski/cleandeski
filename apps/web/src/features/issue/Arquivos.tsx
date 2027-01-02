@@ -13,7 +13,7 @@ const same = (a: Spot, b: Spot) => a.path === b.path && a.line === b.line && a.s
 const spotOf = (path: string, l: DiffLine): Spot => l.kind === 'del' ? { path, line: l.old!, side: 'old' } : { path, line: l.new!, side: 'new' };
 
 /** O que o Dev mudou, arquivo por arquivo. Antes do PR, dá para comentar qualquer linha. */
-export function Arquivos({ n, comments, canComment }: { n: number; comments: ReviewComment[]; canComment: boolean }) {
+export function Arquivos({ n, comments, canComment, nota }: { n: number; comments: ReviewComment[]; canComment: boolean; nota?: string }) {
   const { data, error, isLoading } = useChanges(n);
   const [opened, setOpened] = useState<string[]>([]);
   const files = data?.files ?? [];
@@ -22,7 +22,7 @@ export function Arquivos({ n, comments, canComment }: { n: number; comments: Rev
   const toggle = (path: string) => setOpened(o => o.includes(path) ? o.filter(p => p !== path) : [...o, path]);
   return (
     <section className="parte files" data-tour="issue-arquivos">
-      <h3>O que mudou{files.length > 0 && <span>{plural(files.length, 'arquivo', 'arquivos')} · +{sum('additions')} −{sum('deletions')}</span>}
+      <h3>O que mudou no código{files.length > 0 && <span>{plural(files.length, 'arquivo', 'arquivos')} · +{sum('additions')} −{sum('deletions')}</span>}
         {files.length > 1 && <button type="button" className="chg" onClick={() => setOpened(all ? [] : files.map(f => f.path))}>{all ? 'Fechar todos' : 'Abrir todos'}</button>}
       </h3>
       <ErrorNote error={error} />
@@ -32,6 +32,7 @@ export function Arquivos({ n, comments, canComment }: { n: number; comments: Rev
         {files.map(f => <File key={f.path} n={n} file={f} open={opened.includes(f.path)} onToggle={() => toggle(f.path)} comments={comments.filter(c => c.path === f.path)} canComment={canComment} />)}
       </div>
       {canComment && files.length > 0 && <p className="hint">{comments.length > 0 ? `O Dev ainda não viu ${comments.length === 1 ? 'o seu comentário' : `os seus ${comments.length} comentários`}.` : 'Viu algo estranho? Clique numa linha e diga o que ajustar.'}</p>}
+      {nota && <p className="hint">{nota}</p>}
     </section>
   );
 }

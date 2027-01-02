@@ -1,5 +1,5 @@
 import type { BuildDraft, Issue, KickoffDraft, KickoffSwap, PageDraft, PlanDraft, ProposalDraft, ReviewDraft } from '@cleandeski/shared';
-import { PO_WRITING } from '@cleandeski/shared';
+import { PO_WRITING, slugOf } from '@cleandeski/shared';
 import type { AgentRequest, AgentRunner, Spent } from './runner';
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -82,7 +82,8 @@ export class MockRunner implements AgentRunner {
         filesRead: 12,
         ...(/recorrência|offline|sync/i.test(t) && { decision: { title: 'Calcular no cliente', context: `A issue pede: ${t.toLowerCase()}.`, decision: 'Fazer a conta no navegador e guardar só o resultado.', consequences: ['Nenhuma rota nova no backend'], alternatives: ['Calcular no servidor: mais lento para quem usa'] } }),
       } satisfies PlanDraft;
-      case 'dv': return { summary: `Implementei os passos do plano da #${issue?.number}.`, filesChanged: ['frontend/src/features/x.tsx', 'backend/src/modules/x.ts'], testsRun: 'npm test · 23 passaram' } satisfies BuildDraft;
+      case 'dv': return { summary: `Implementei os passos do plano da #${issue?.number}.`, filesChanged: ['frontend/src/features/x.tsx', 'backend/src/modules/x.ts'], testsRun: 'npm test · 23 passaram',
+        docs: [{ path: `regras/${slugOf(t) || 'tarefa'}.md`, text: `# ${t}\n\n> Um valor inválido mostra uma mensagem clara, e nada é salvo.\n` }] } satisfies BuildDraft;
       case 'qa': {
         const criteria = ((req.context.criteria as string[] | undefined) ?? []).slice(0, 6);
         const e2e = req.context.site ? (criteria.length ? criteria : ['A tela abre sem erro']).map((text, k, all) => (k === all.length - 1 && all.length > 2

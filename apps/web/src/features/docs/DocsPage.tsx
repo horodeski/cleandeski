@@ -6,7 +6,7 @@ import { useAction, useAppState, useDocs } from '../../api/hooks';
 import { Shell } from '../../app/Shell';
 import { ago, plural } from '../../lib/format';
 import { Icon } from '../../ui/icons';
-import { Avatar, Button, ErrorNote, Hero } from '../../ui/kit';
+import { Avatar, ErrorNote, Hero } from '../../ui/kit';
 import { afterEnter, current, fill, onKey, paste, read } from './editor';
 import { Leitura, Tarefa } from './Leitura';
 
@@ -35,8 +35,7 @@ export function DocsPage() {
   const waiting = pages.filter(waits), only = waiting.every(p => sectionOf(p.path) === 'Decisões');
   return (
     <Shell crumbs={['Documentação']} bare
-      action={docs && <Button className="new" icon="plus" onClick={() => setParams({ novo: '1' })}>Novo documento</Button>}
-      hero={<Hero title="Documentação" sub={<><b>{!docs ? error ? 'Não deu para ler.' : 'Carregando…' : !pages.length ? 'Sem pasta docs/ ainda.' : !waiting.length ? 'Nada esperando você.' : `${only ? plural(waiting.length, 'decisão', 'decisões') : plural(waiting.length, 'página', 'páginas')} esperando você.`}</b> A pasta <code>docs/</code> do repositório, que os agentes leem e atualizam.</>} />}>
+      hero={<Hero title="Documentação" sub={<><b>{!docs ? error ? 'Não deu para ler.' : 'Carregando…' : !pages.length ? 'Sem pasta docs/ ainda.' : !waiting.length ? 'Nada esperando você.' : `${only ? plural(waiting.length, 'decisão', 'decisões') : plural(waiting.length, 'página', 'páginas')} esperando você.`}</b> Quem escreve são os agentes, conforme as tarefas andam. Você lê e aceita.</>} />}>
       <ErrorNote error={error} />
       {docs && <div className="docs">
         <Sumario pages={pages} open={writing ? undefined : page?.path} />
@@ -61,7 +60,7 @@ function Sumario({ pages, open }: { pages: DocPage[]; open?: string }) {
     <nav className="sumario" aria-label="Sumário" data-tour="docs-sumario">
       <p><b>Sumário</b>docs/{pages.length > 0 && ` · ${plural(pages.length, 'página', 'páginas')}`}</p>
       <div className="anotacoes">
-        {!pages.length && <section className="anotacao" style={{ rotate: TILT[0] }}><h2>docs/<span>vazio</span></h2><p>Caderno em branco. As anotações aparecem aqui quando as primeiras páginas forem criadas.</p></section>}
+        {!pages.length && <section className="anotacao" style={{ rotate: TILT[0] }}><h2>docs/<span>vazio</span></h2><p>Caderno em branco. Os agentes escrevem as páginas conforme as tarefas andam.</p></section>}
         {DOC_SECTIONS.map((name, i) => {
           const list = pages.filter(p => sectionOf(p.path) === name);
           return list.length > 0 && (
@@ -76,6 +75,7 @@ function Sumario({ pages, open }: { pages: DocPage[]; open?: string }) {
           );
         })}
       </div>
+      <Link className="escrever" to="?novo=1">Escrever uma página por conta própria</Link>
     </nav>
   );
 }
@@ -114,7 +114,7 @@ function Documento({ page, s, branch, onGone }: { page: DocPage; s?: State; bran
   return <>
     {porta}
     <div className="doc-t"><span className="mono">docs/{path}</span>
-      {draft?.status !== 'writing' && draft?.status !== 'rejected' && <button type="button" className="btn-doc" ref={editButton} data-tour="docs-editar" onClick={() => { rascunhos.set(path, { text: page.text, rev: page.rev }); setSaved(''); setEditing(true); }}>Editar página</button>}
+      {draft?.status !== 'writing' && draft?.status !== 'rejected' && <button type="button" className="btn-doc leve" ref={editButton} data-tour="docs-editar" onClick={() => { rascunhos.set(path, { text: page.text, rev: page.rev }); setSaved(''); setEditing(true); }}>Editar página</button>}
     </div>
     {saved && <p className="aviso-doc" role="status">{saved}</p>}
     <h2 className="doc-h">{titleOf(path, doc)}</h2>
@@ -188,7 +188,7 @@ function Porta({ page, s, locked }: { page: DocPage; s?: State; /** Em edição:
   const busy = decide.isPending || adjust.isPending || review.isPending || locked;
   const say = (text: string) => { setAsk(null); setDone({ text, at: draft?.updatedAt }); };
   const accept = () => decide.mutate([path, 'accept'], { onSuccess: () => say(decision ? 'Aceita por você agora. Os próximos planos já seguem esta decisão.' : `Aceita por você agora. A ${what} nova já está no repositório.`) });
-  const reject = () => decide.mutate([path, 'reject'], { onSuccess: r => say(r.replan ? `Recusada. O Tech Lead vai refazer essa parte do plano da #${n}.` : draft?.kind === 'review' ? `Recusada. A ${what} continua como estava.` : 'Recusada. Os planos não seguem esta decisão.') });
+  const reject = () => decide.mutate([path, 'reject'], { onSuccess: r => say(r.replan ? `Recusada. O Tech Lead vai refazer essa parte do plano da #${n}.` : !decision && draft?.kind === 'new' ? `Recusada. A ${what} não entra no repositório.` : draft?.kind === 'review' ? `Recusada. A ${what} continua como estava.` : 'Recusada. Os planos não seguem esta decisão.') });
   const send = () => { const t = ask?.trim() ?? ''; if (t.length >= 3 && !busy) adjust.mutate([path, t], { onSuccess: () => say(`Pedido enviado ao ${who}: ${t.replace(/[.!]+$/, '')}. Ele reescreve e te chama de novo.`) }); };
 
   // A mensagem vale até a página mudar de novo: a reescrita pronta volta a perguntar.
@@ -201,8 +201,8 @@ function Porta({ page, s, locked }: { page: DocPage; s?: State; /** Em edição:
     {(mine || (failed && written)) ? (
       <section className="proposta" aria-label="Espera você" data-tour="docs-proposta">
         <p><Avatar role={role} size={20} /><span>{failed ? <>O {who} parou com erro: {draft.error}</>
-          : draft?.kind === 'review' ? <>O {who} {role === 'po' ? <>revisou esta {what} por causa da {task}</> : <>reescreveu esta {what}</>}. Ela só muda no repositório quando você aceitar.</>
-          : <>O {who} escreveu esta {what}{n && <> no plano da {task}</>}. {decision ? 'Ela vale para os próximos planos quando você aceitar.' : 'Ela só entra no repositório quando você aceitar.'}</>}</span></p>
+          : draft?.kind === 'review' ? <>O {who} {role === 'po' ? <>revisou esta {what} por causa da {task}</> : role === 'dv' ? <>atualizou esta {what} ao fazer a {task}</> : <>reescreveu esta {what}</>}. Ela só muda no repositório quando você aceitar.</>
+          : <>O {who} escreveu esta {what}{n && (role === 'dv' ? <> ao fazer a {task}</> : <> no plano da {task}</>)}. {decision ? 'Ela vale para os próximos planos quando você aceitar.' : 'Ela só entra no repositório quando você aceitar.'}</>}</span></p>
         <div className="escolhas">
           {!failed && <button type="button" className="btn-doc" disabled={busy} onClick={accept}>Aceitar</button>}
           {n && <button type="button" className="btn-doc" disabled={busy} aria-expanded={ask !== null} onClick={() => setAsk(ask === null ? '' : null)}>Pedir ajuste</button>}
@@ -251,15 +251,16 @@ function Novo({ docs, onStart, onClose }: { docs: Docs; onStart: (path: string, 
   );
 }
 
-/** O repositório ainda não tem docs/: a pessoa escolhe por onde começar. */
+/** O repositório ainda não tem docs/: os agentes escrevem com as tarefas, e a pessoa pode já deixar a pasta montada. */
 function Primeiras({ branch }: { branch: string }) {
   const create = useAction(api.createDocs);
   const [picked, setPicked] = useState(() => STARTERS.filter(x => x.id !== 'changelog').map(x => x.id));
   return (
     <form className="novo-doc" onSubmit={e => { e.preventDefault(); if (picked.length) create.mutate([picked]); }}>
       <span className="mono faint">docs/</span>
-      <h2 className="doc-h">Primeiras páginas</h2>
-      <p>É daqui que os agentes leem antes de cada etapa: o PO consulta as regras, e o Tech Lead segue as decisões. Marque o que entra, e a pasta nasce num commit.</p>
+      <h2 className="doc-h">Os agentes escrevem aqui</h2>
+      <p>Você não precisa escrever nada. O Tech Lead anota as decisões no plano, e o Dev escreve as regras e os guias ao implementar. Cada página espera o seu aceite, e depois todos os agentes a leem.</p>
+      <p>Se quiser, já deixe a pasta montada. Os agentes completam as páginas depois.</p>
       <div className="primeiras">{STARTERS.map(x => (
         <label key={x.id} className="caixa"><input type="checkbox" checked={picked.includes(x.id)} onChange={() => setPicked(l => (l.includes(x.id) ? l.filter(y => y !== x.id) : [...l, x.id]))} /><b>{x.name}</b><span>{x.does}</span></label>
       ))}</div>

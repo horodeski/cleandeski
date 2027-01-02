@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import {
-  BuildDraft, DIGEST_HOUR, KICKOFF_CHOSEN, PO_WRITING, SKIPPABLE, STANDARD_LABEL, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ReviewDraft, KickoffDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
+  BuildDraft, DIGEST_HOUR, KICKOFF_CHOSEN, PO_WRITING, SKIPPABLE, STANDARD_LABEL, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ROLE_INFO, ReviewDraft, KickoffDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isDocPath, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
   type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type KickoffAccept, type KickoffAnswers, type KickoffChanges, type KickoffSwap, type NewImage, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type Review, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type Standards, type State,
 } from '@cleandeski/shared';
 import { buildDelivery, codeSize } from './delivery';
@@ -626,6 +626,7 @@ export class Company {
       this.setRun(n, { note: adjustments ? 'O Dev está fazendo os ajustes' : 'O Dev está implementando' });
       const out = await this.ask(n, { role: 'dv', mode: 'write', cwd: desk.dir, model: this.model('dv'), system: SYSTEM.dv, prompt: PROMPT.build(i, this.state.proposals[n], plan, adjustments), schema: BuildDraft, context: { issue: i, plan }, onProgress: this.progress(n, 'dv') });
       this.setRun(n, { note: out.summary }, { role: 'dv', text: `${out.summary} · ${out.testsRun}` });
+      await this.document(n, out.docs);
       await this.review(n, desk, plan, out, adjustments);
     }));
   }
@@ -696,6 +697,29 @@ export class Company {
     });
   }
 
+  /** As páginas que o Dev escreveu ao implementar: esperam a pessoa, fora do repositório. Refazer a construção troca as dele. */
+  private async document(issue: number, pages: BuildDraft['docs'] = []) {
+    if (!pages.length) return;
+    // Sem ler o docs/, não dá para saber se a página é nova: a entrega segue, e o diário da tarefa conta.
+    const folder = await this.git.readDocs().catch(() => null);
+    const lost: string[] = [];
+    this.store.update(s => {
+      for (const p of pages) {
+        const path = p.path.replace(/^\.?\/?(docs\/)?/, ''), old = s.docs[path], file = folder?.files.find(f => f.path === path);
+        // As decisões são do Tech Lead, e a página que outra tarefa deixou esperando não se perde.
+        if (!folder || !isDocPath(path) || sectionOf(path) === 'Decisões' || !p.text.trim() || (old && (old.issue !== issue || old.role !== 'dv' || old.status === 'writing'))) { lost.push(p.path); continue; }
+        if (old?.status === 'rejected') continue; // ela já disse não
+        let text = `${p.text.trim()}\n`;
+        if (!file) text = setMeta(text, { autor: 'Dev', tarefa: issue });
+        else if (!parsePage(text).head && parsePage(file.text).head) text = `${parsePage(file.text).head}\n${text}`;
+        if (file?.text.trim() === text.trim()) { delete s.docs[path]; continue; }
+        s.docs[path] = { path, role: 'dv', issue, kind: file ? 'review' : 'new', status: 'pending', text, rev: file?.rev, updatedAt: now() };
+      }
+    });
+    if (lost.length) this.setRun(issue, {}, { role: 'dv', text: `Não deu para guardar na Documentação: ${lost.join(', ')}` });
+    this.change('docs');
+  }
+
   /** A pessoa aceita ou recusa o que um agente escreveu. Só o aceite vira commit. Diz se o plano vai ser refeito. */
   decideDoc(path: string, choice: 'accept' | 'reject') {
     return this.once(path, async () => {
@@ -752,7 +776,7 @@ export class Company {
 
   private rewrite(draft: DocDraft, prompt: string) {
     const { path, role, issue } = draft;
-    if (!this.enabled(role)) throw new Conflict(`O ${role === 'po' ? 'PO' : 'Tech Lead'} está desligado. Ligue em Time.`);
+    if (!this.enabled(role)) throw new Conflict(`O ${ROLE_INFO[role].name} está desligado. Ligue em Time.`);
     if (this.state.docs[path]?.status === 'writing') throw new Conflict('Um agente já está com esta página.');
     this.store.update(s => { s.docs[path] = { ...draft, status: 'writing', error: undefined, updatedAt: now() }; });
     this.change('docs');

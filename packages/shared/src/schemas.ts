@@ -166,6 +166,10 @@ export const BuildDraft = z.object({
   summary: z.string(),
   filesChanged: z.array(z.string()),
   testsRun: z.string().describe('Comando de teste e resultado, em uma linha'),
+  docs: z.array(z.object({
+    path: z.string().describe('O caminho dentro de docs/, como regras/anexos.md'),
+    text: z.string().describe('A página inteira, em Markdown'),
+  })).optional().describe('As páginas de docs/ que esta entrega cria ou muda. Vazio se nada mudou para quem lê a documentação'),
 });
 export type BuildDraft = z.infer<typeof BuildDraft>;
 

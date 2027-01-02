@@ -328,6 +328,7 @@ a.lane-h:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
   flex: 1 1 0; min-height: 0; display: flex; padding-top: 4px; }
 .sumario { flex: none; width: 270px; min-height: 0; margin-right: -34px; padding: 30px 0 6px; display: flex; flex-direction: column; gap: 10px; }
 .sumario > p { padding: 0 40px 0 12px; font-size: 12px; color: var(--t3); } .sumario > p b { margin-right: 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--texto); }
+.sumario .escrever { align-self: flex-start; margin-left: 12px; font-size: 12px; color: var(--t3); } .sumario .escrever:hover { color: var(--t1); }
 .anotacoes { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 12px; padding: 8px 0 12px 14px; }
 .anotacao { flex: none; padding: 12px 48px 14px 16px; border: 1px solid var(--nota-fio); border-radius: 2px; background: var(--nota); } .anotacao.aberta { border-color: light-dark(rgba(71, 96, 127, .55), rgba(127, 160, 201, .45)); }
 .anotacao h2 { margin-bottom: 8px; padding-bottom: 8px; display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid light-dark(rgba(71, 96, 127, .25), rgba(234, 240, 247, .18)); font-size: 12px; font-weight: 500; color: var(--t1); } .anotacao h2 span { font-size: 11.5px; font-weight: 400; color: var(--t2); }

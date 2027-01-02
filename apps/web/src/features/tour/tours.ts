@@ -21,7 +21,7 @@ export const TOURS: Tour[] = [
       { target: 'vista', title: 'Mesa ou Lista', body: 'As mesmas tarefas, em colunas ou em pastas. Na Lista, cada etapa é uma pasta que abre e fecha.' },
       { target: 'gaveta', title: 'A gaveta', body: 'O que fica 2 dias sem ninguém mexer sai da Mesa e vem para cá. Para guardar antes disso, arraste a folha até aqui. Nada se perde: abra a gaveta e puxe de volta. E a tecla R abre a próxima folha que espera você.' },
       { target: 'consumo', title: 'O consumo', body: 'Quanto todas as tarefas gastaram hoje, somadas. Clique para ver a semana e quanto foi de cada tarefa. O detalhe de uma tarefa fica dentro dela.' },
-      { target: 'rail', title: 'Navegação', body: 'Tarefas tem tudo numa tabela. A Documentação é a pasta docs/ do projeto, que os agentes leem. Embaixo ficam o Projeto, com o repositório e o Claude, e as Preferências.' },
+      { target: 'rail', title: 'Navegação', body: 'Tarefas tem tudo numa tabela. A Documentação é a pasta docs/ do projeto: os agentes escrevem, e você lê e aceita. Embaixo ficam o Projeto, com o repositório e o Claude, e as Preferências.' },
       { target: 'tour-button', title: 'Um tour em cada tela', body: 'As outras telas também têm tour, e ele abre sozinho na primeira visita. Para rever, clique aqui ou aperte ?. Em Preferências, você escolhe o tema, os avisos e o limite de gasto.' },
     ],
   },
@@ -64,9 +64,9 @@ export const TOURS: Tour[] = [
   {
     id: 'documentacao', name: 'Documentação', route: '/documentacao', match: p => p === '/documentacao',
     steps: [
-      { target: 'docs-sumario', title: 'O sumário', body: 'As páginas da pasta docs/ do repositório. “proposta” espera a sua decisão, e “desatualizada?” é uma página que uma tarefa pode ter mudado.' },
-      { target: 'docs-pagina', title: 'A página', body: 'As decisões aceitas e as regras entram no pedido de todo agente. Uma decisão nova do Tech Lead só vale depois do seu aceite.' },
-      { target: 'docs-editar', title: 'Editar a página', body: 'Edite a página inteira de uma vez. Salvar vira um commit na branch principal, só no seu computador.' },
+      { target: 'docs-sumario', title: 'O sumário', body: 'Quem escreve estas páginas são os agentes, conforme as tarefas andam. “proposta” espera a sua decisão, e “desatualizada?” é uma página que uma tarefa pode ter mudado.' },
+      { target: 'docs-pagina', title: 'A página', body: 'As decisões aceitas e as regras entram no pedido de todo agente. O Tech Lead escreve as decisões, e o Dev, as regras e os guias. Nada entra sem o seu aceite.' },
+      { target: 'docs-editar', title: 'Editar a página', body: 'Você não precisa, mas pode corrigir uma página. Salvar vira um commit na branch principal, só no seu computador.' },
     ],
   },
 ];

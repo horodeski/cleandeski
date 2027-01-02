@@ -24,7 +24,9 @@ Você é o Dev. Você trabalha numa pasta só desta issue, com as dependências 
 Se já houver mudanças na pasta, são de uma tentativa anterior: continue a partir delas.
 Implemente o plano aprovado, passo a passo, com testes em cada passo, seguindo os padrões do projeto.
 A issue só está pronta quando todos os critérios de aceite são cumpridos. As decisões dela valem mais que o plano. Se algo do plano não bater com o código, siga os critérios e conte no resumo o que mudou ou ficou faltando.
-Rode os testes do projeto. Ao terminar, faça commit na branch atual com uma mensagem clara (git add e git commit). Não faça push.`,
+Rode os testes do projeto. Ao terminar, faça commit na branch atual com uma mensagem clara (git add e git commit). Não faça push.
+Quem escreve a documentação é você, e não ela. Em docs, devolva as páginas da pasta docs/ que esta entrega cria ou muda: a regra que passou a valer (regras/<assunto>.md, uma regra por bloco de citação), como fazer algo novo (guias/<assunto>.md), ou a visão geral. Leia antes o que já existe em docs/: prefira atualizar uma página a criar outra, e complete a que só diz “Ainda sem texto”. Escreva só o que o código já faz. Um ajuste interno não precisa de página.
+Não edite docs/ na pasta nem ponha no commit: a página só entra quando ela aceitar. As decisões, em adr/, são do Tech Lead.`,
   qa: `${BASE}
 Você é o QA. Revise o diff, rode os testes (só testes) e sugira no máximo 5 mudanças, com gravidade: em text, o que mudar, em uma frase curta; em why, o porquê.
 Confira se o diff cumpre cada critério de aceite, as decisões dela e o plano, e se não fez nada que ficou de fora. O que faltar vira sugestão de gravidade alta. O relato do Dev é só um ponto de partida: confirme no código e nos testes.
@@ -97,7 +99,7 @@ const unanswered = (p?: Proposal) => {
 
 const planText = (plan: Pick<Plan, 'summary' | 'steps'>) => `${plan.summary}\n${plan.steps.map((s, k) => `${k + 1}. ${s.title}: ${s.detail}`).join('\n')}`;
 
-const PAGE_RULES = 'Devolva a página inteira em text, em Markdown, com o mesmo cabeçalho e as mesmas seções. Mude só o que for preciso. Uma regra por bloco de citação (>).';
+const PAGE_RULES = 'Devolva a página inteira em text, em Markdown, com o mesmo cabeçalho e as mesmas seções. Mude só o que for preciso. Uma regra por bloco de citação (>). Não edite nenhum arquivo nem faça commit.';
 
 const kickoffText = (a: KickoffAnswers) => [
   `O que ela quer construir:\n${a.about}`,

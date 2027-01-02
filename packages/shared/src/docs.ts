@@ -129,11 +129,11 @@ export const nextAdr = (paths: string[]) => String(Math.max(0, ...paths.map(p =>
 
 /** O que a tela de primeiras páginas oferece criar. */
 export const STARTERS: Array<{ id: string; name: string; does: string; path: string; text: string }> = [
-  { id: 'readme', name: 'README.md', does: 'O que é o projeto e como rodar.', path: 'README.md', text: '# O que é o projeto\n\nEscreva aqui, em poucas linhas, o que o projeto faz e para quem.\n\n## Como rodar\n\n```\nnpm install\nnpm run dev\n```\n' },
-  { id: 'arquitetura', name: 'arquitetura.md', does: 'Como as partes se falam.', path: 'arquitetura.md', text: '# Arquitetura\n\nEscreva aqui como as partes do projeto se falam.\n' },
+  { id: 'readme', name: 'README.md', does: 'O que é o projeto e como rodar.', path: 'README.md', text: '# O que é o projeto\n\nAinda sem texto: o que o projeto faz e para quem.\n\n## Como rodar\n\n```\nnpm install\nnpm run dev\n```\n' },
+  { id: 'arquitetura', name: 'arquitetura.md', does: 'Como as partes se falam.', path: 'arquitetura.md', text: '# Arquitetura\n\nAinda sem texto: como as partes do projeto se falam.\n' },
   { id: 'glossario', name: 'glossario.md', does: 'O nome de cada coisa no projeto.', path: 'glossario.md', text: '# Glossário\n\n> Termo · o que ele quer dizer neste projeto.\n' },
   { id: 'adr', name: 'adr/', does: 'Decisões técnicas, uma por arquivo, com status.', path: 'adr/README.md', text: '# Sobre as decisões\n\nCada decisão técnica fica num arquivo, com o contexto, a decisão e as consequências.\n' },
   { id: 'regras', name: 'regras/', does: 'Regras de negócio que o PO consulta no Refinar.', path: 'regras/README.md', text: '# Sobre as regras\n\nCada assunto fica num arquivo, com o que vale sempre.\n' },
   { id: 'guias', name: 'guias/', does: 'Setup, testes e como contribuir.', path: 'guias/README.md', text: '# Sobre os guias\n\nCada guia ensina a fazer uma coisa, passo a passo.\n' },
-  { id: 'changelog', name: 'CHANGELOG.md', does: 'O que mudou a cada entrega.', path: 'CHANGELOG.md', text: '# Changelog\n\nEscreva aqui o que mudou a cada entrega.\n' },
+  { id: 'changelog', name: 'CHANGELOG.md', does: 'O que mudou a cada entrega.', path: 'CHANGELOG.md', text: '# Changelog\n\nAinda sem texto: o que mudou a cada entrega.\n' },
 ];

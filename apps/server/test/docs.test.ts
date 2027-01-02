@@ -59,6 +59,38 @@ describe('a decisão do Tech Lead', () => {
   });
 });
 
+describe('as páginas do Dev', () => {
+  const build = async (docs: Array<{ path: string; text: string }>, files: ReturnType<typeof file>[] = []) => {
+    const all = await withDecision(), { company, git, runner } = all;
+    git.files = files;
+    const run = runner.run.bind(runner);
+    runner.run = (async (req: Parameters<typeof run>[0]) => { const out = await run(req); return req.role === 'dv' && !req.context.page ? { ...(out as object), docs } : out; }) as typeof runner.run;
+    for (const q of company.state.plans[70]!.questions) company.answerPlan(70, q.id, q.options[0]!);
+    company.approvePlan(70); await company.idle();
+    return all;
+  };
+
+  it('esperam a pessoa, e o aceite vira um commit', async () => {
+    const { company, git } = await build([{ path: 'docs/regras/recorrencia.md', text: '# Recorrência\n\n> Vale por mês.' }]);
+    expect(git.commits).toEqual([]);
+    expect(company.state.docs['regras/recorrencia.md']).toMatchObject({ role: 'dv', issue: 70, kind: 'new', status: 'pending' });
+    await company.adjustDoc('regras/recorrencia.md', 'mais curto'); await company.idle();
+    expect(company.state.docs['regras/recorrencia.md']).toMatchObject({ role: 'dv', status: 'pending', text: expect.stringContaining('Revisto agora') });
+    await company.decideDoc('regras/recorrencia.md', 'accept');
+    expect(git.files[0]!.text).toMatch(/^---\nautor: Dev\ntarefa: 70\n---\n\n# Recorrência/);
+  });
+
+  it('uma página que já existe vira revisão; a igual, a decisão e o caminho de fora não entram', async () => {
+    const { company } = await build([
+      { path: 'regras/a.md', text: '# A\n\n> Nova.' }, { path: 'regras/b.md', text: '# B' }, { path: ADR, text: '# Outra' }, { path: '../fora.md', text: '# X' },
+    ], [file('regras/a.md', '# A\n\n> Velha.\n'), file('regras/b.md', '# B\n')]);
+    expect(Object.keys(company.state.docs).sort()).toEqual([ADR, 'regras/a.md']);
+    expect(company.state.docs['regras/a.md']).toMatchObject({ kind: 'review', rev: revOf('# A\n\n> Velha.\n') });
+    expect(company.state.docs[ADR]).toMatchObject({ role: 'tl' });
+    expect(company.state.runs[70]!.log.some(l => l.text.includes('../fora.md'))).toBe(true);
+  });
+});
+
 describe('salvar uma página', () => {
   it('vira um commit, e não passa por cima do que mudou', async () => {
     const { company, git } = await setup();

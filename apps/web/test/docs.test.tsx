@@ -37,6 +37,13 @@ describe('Documentação', () => {
     expect(nav.getByRole('link', { name: /Anexos/ })).toHaveTextContent('desatualizada?');
   });
 
+  it('diz que quem escreve são os agentes, e de qual tarefa veio a página do Dev', async () => {
+    api.docs.mockResolvedValue(docs({ ...ADR, path: 'regras/hora.md', text: '# Hora\n\n> Sempre em 24 h.\n', draft: { ...ADR.draft!, role: 'dv' } }));
+    open();
+    expect(await screen.findByText(/Quem escreve são os agentes/)).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Espera você' })).toHaveTextContent(/O Dev escreveu esta regra ao fazer a .*Ela só entra no repositório quando você aceitar/);
+  });
+
   it('aceitar confirma no lugar', async () => {
     api.decideDoc.mockImplementation(async () => { api.docs.mockResolvedValue(docs(README, { ...base, ...ADR, draft: undefined, text: ADR.text.replace('proposta', 'aceita') })); return { replan: false }; });
     open();
@@ -98,7 +105,7 @@ describe('Documentação', () => {
   it('um documento novo começa pelo tipo e pelo título, e só existe depois de salvar', async () => {
     api.saveDoc.mockResolvedValue({ committed: true });
     open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Novo documento' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Escrever uma página por conta própria' }));
     await userEvent.type(screen.getByLabelText('Título'), 'Limite de sessões');
     expect(screen.getByText('docs/adr/0006-limite-de-sessoes.md')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Regra de negócio' }));
@@ -111,7 +118,8 @@ describe('Documentação', () => {
   it('sem docs/, oferece as primeiras páginas', async () => {
     api.docs.mockResolvedValue(docs());
     open();
-    expect(await screen.findByRole('heading', { name: 'Primeiras páginas' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Os agentes escrevem aqui' })).toBeInTheDocument();
+    expect(screen.getByText(/Você não precisa escrever nada/)).toBeInTheDocument();
     const boxes = screen.getAllByRole('checkbox');
     await userEvent.click(boxes[0]!);
     await userEvent.click(screen.getByRole('button', { name: 'Criar docs/ no repositório' }));

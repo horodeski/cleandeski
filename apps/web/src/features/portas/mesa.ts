@@ -1,4 +1,4 @@
-import { idleDays, inBacklog, inDrawer, isResolved, measuredSize, type Door, type Issue, type Kickoff, type RoleId, type RunState, type State } from '@cleandeski/shared';
+import { blockers, idleDays, inBacklog, inDrawer, isResolved, measuredSize, planLocked, type Door, type Issue, type Kickoff, type RoleId, type RunState, type State } from '@cleandeski/shared';
 import { useAppState, useOverview } from '../../api/hooks';
 import { SIZE_NAME, plural } from '../../lib/format';
 import { useNow } from '../../lib/useNow';
@@ -13,10 +13,12 @@ export interface Sheet {
   why?: string;
   role: RoleId;
   to: string;
-  /** mine: espera a pessoa. error: parou. away: um agente está com ela. todo: refinada, falta mandar para o Plano. */
-  kind: 'mine' | 'error' | 'away' | 'todo';
+  /** mine: espera a pessoa. error: parou. away: um agente está com ela. todo: refinada, falta mandar para o Plano. locked: pronta, mas espera outra tarefa terminar. */
+  kind: 'mine' | 'error' | 'away' | 'todo' | 'locked';
   action: string;
   size?: string;
+  /** As tarefas que precisam terminar antes. */
+  waits?: number[];
   /** Está na Mesa agora. */
   onDesk?: boolean;
 }
@@ -65,13 +67,14 @@ export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[]; 
 
   const base = (n: number) => {
     const size = measuredSize(s.proposals[n]) ?? s.backlog.sizes[n];
-    return { issue: n, title: s.issues.find(i => i.number === n)?.title ?? 'tarefa fechada', size: size && SIZE_NAME[size], onDesk: s.backlog.week.includes(n) };
+    return { issue: n, title: s.issues.find(i => i.number === n)?.title ?? 'tarefa fechada', size: size && SIZE_NAME[size], onDesk: s.backlog.week.includes(n), waits: blockers(s, n).map(d => d.issue) };
   };
   const ofRun = (d: Door, r: RunState): Sheet => (r.status === 'error'
     ? { ...base(r.issue), role: r.role, kind: 'error', note: 'parou num erro', why: r.note, action: 'Ver o erro', to: href(d.n === 1 ? 1 : 3, r.issue) }
     : { ...base(r.issue), role: r.role, kind: 'away', note: r.note || runLabel(r), action: 'andando sozinha', to: href(d.n, r.issue) });
   const waiting = (d: Door, i: Door['items'][number]): Sheet => {
     const p = d.n === 1 ? s.proposals[i.issue] : d.n === 2 ? s.plans[i.issue] : undefined;
+    if (d.n === 2 && planLocked(s, i.issue)) return { ...base(i.issue), title: i.title, note: 'plano pronto', role: 'tl', kind: 'locked', action: 'Ver o plano', to: href(2, i.issue) };
     const open = p?.questions.filter(q => !isResolved(q, p)).length ?? 0;
     const note = open ? `${plural(open, 'pergunta', 'perguntas')} para você` : d.n === 1 ? 'proposta esperando seu ok' : d.n === 2 ? 'plano esperando seu ok' : i.sub;
     return { ...base(i.issue), title: i.title, note, role: d.n === 3 ? 'qa' : d.role, kind: 'mine', action: ['Refinar', 'Ver o plano', 'Ver o teste'][d.n - 1]!, to: href(d.n, i.issue) };
@@ -89,7 +92,8 @@ export function useMesa(): { lanes: Lane[]; drawer: Parked[]; backlog: Issue[]; 
   const placed = new Set(lanes.flatMap(l => l.all.map(x => x.issue)));
   const todo = s.backlog.order.flatMap((n): Sheet[] => {
     if (!s.issues.some(i => i.number === n) || placed.has(n) || s.plans[n] || s.proposals[n]?.status !== 'accepted' || s.runs[n]?.phase === 'done') return [];
-    return [{ ...base(n), note: 'refinada', role: 'po', kind: 'todo', action: 'Mandar para o Plano', to: `/refinar/${n}` }];
+    const x = { ...base(n), note: 'refinada', role: 'po' as const, to: `/refinar/${n}` };
+    return [x.waits.length ? { ...x, kind: 'locked', action: 'Ver a tarefa' } : { ...x, kind: 'todo', action: 'Mandar para o Plano' }];
   });
   lanes.find(l => l.n === 1)?.all.push(...todo);
   const backlog = s.issues.filter(i => !placed.has(i.number) && inBacklog(s, i.number)).sort((a, b) => b.number - a.number);

@@ -117,6 +117,10 @@ export const PlanDraft = z.object({
     path: z.string().describe('O caminho dentro de docs/, como regras/anexos.md'),
     change: z.string().optional().describe('Só se esta issue muda algo que a página diz: o que muda, em até 8 palavras, para completar a frase "a issue mudou…"'),
   })).max(8).optional().describe('As páginas de docs/ que este plano segue ou deixa desatualizadas'),
+  dependsOn: z.array(z.object({
+    issue: z.number().int().describe('O número da outra issue, só entre as abertas que você recebeu'),
+    why: z.string().describe('O que falta dela para esta poder ser feita, em até 12 palavras simples'),
+  })).max(5).optional().describe('As issues abertas que precisam terminar antes desta. Vazio se dá para fazer agora'),
   decision: DecisionDraft.optional().describe('Só se o plano toma uma decisão técnica nova, que deve valer para os próximos planos e ainda não está em docs/'),
 });
 export type PlanDraft = z.infer<typeof PlanDraft>;
@@ -513,6 +517,7 @@ export type KickoffAnswers = z.infer<typeof KickoffAnswers>;
 const KickoffTask = z.object({
   title: z.string().trim().min(3).max(200).describe('O que passa a existir, no infinitivo, em até 10 palavras'),
   body: z.string().trim().max(20_000).describe('O contexto em 1 a 3 frases e, numa linha própria, "Pronto quando:" com 2 a 4 itens de lista que dê para testar'),
+  after: z.array(z.string()).max(7).optional().describe('O título exato das tarefas desta lista que precisam terminar antes desta. Só o que ela usa de verdade; vazio se não depende de nenhuma'),
 });
 const KickoffTech = z.object({ name: z.string(), why: z.string().describe('O motivo, em uma frase curta') });
 /** O que o Tech Lead devolve para um projeto que ainda não tem código. */
@@ -585,6 +590,11 @@ export type TaskImage = z.infer<typeof TaskImage>;
 export const NewImage = z.object({ name: z.string().trim().min(1).max(200).transform(n => n.replace(/\s+/g, ' ')), data: z.string().min(1) });
 export type NewImage = z.infer<typeof NewImage>;
 
+/* ---------- Dependências ---------- */
+/** Uma tarefa que precisa terminar antes. Quem marca é o Tech Lead. `freed`: a pessoa tirou, e ela não trava mais. */
+export const Dep = z.object({ issue: z.number().int(), why: z.string().optional(), freed: z.boolean().optional() });
+export type Dep = z.infer<typeof Dep>;
+
 export const State = z.object({
   version: z.number().int().default(1),
   settings: Settings,
@@ -606,6 +616,8 @@ export const State = z.object({
   shelved: z.record(z.string(), z.string()).default({}),
   /** O que os agentes escreveram para docs/ e espera a pessoa, pelo caminho da página. */
   docs: z.record(z.string(), DocDraft).default({}),
+  /** O que cada tarefa espera terminar. Terminar é fechar no GitHub: só com o PR aberto, o código ainda não está no projeto. */
+  deps: z.record(z.string(), z.array(Dep)).default({}),
   /** Os avisos dos últimos dias, do mais antigo para o mais novo. */
   notices: z.array(Notice).default([]),
   /** Até que hora os avisos com hora marcada (a gaveta e o resumo do dia) já foram conferidos. */
@@ -623,6 +635,16 @@ export type State = z.infer<typeof State>;
 export const inBacklog = (s: Pick<State, 'proposals' | 'plans' | 'runs'>, n: number) => {
   const p = s.proposals[n]?.status;
   return !s.plans[n] && (!p || p === 'discarded') && s.runs[n]?.status !== 'working' && s.runs[n]?.status !== 'error' && s.runs[n]?.phase !== 'done';
+};
+
+/** O que ainda trava a tarefa: as que precisam terminar antes e continuam abertas no GitHub. */
+export const blockers = (s: Pick<State, 'issues'> & Partial<Pick<State, 'deps'>>, n: number): Dep[] =>
+  (s.deps?.[n] ?? []).filter(d => !d.freed && s.issues.some(i => i.number === d.issue));
+
+/** O plano está pronto e sem pergunta aberta, mas espera outra tarefa: não há nada para a pessoa fazer nele. */
+export const planLocked = (s: Pick<State, 'issues' | 'plans'> & Partial<Pick<State, 'deps'>>, n: number) => {
+  const p = s.plans[n];
+  return p?.status === 'pending' && p.questions.every(q => isResolved(q, p)) && blockers(s, n).length > 0;
 };
 
 /* ---------- A gaveta ---------- */

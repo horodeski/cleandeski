@@ -120,6 +120,11 @@ a.lane-h:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
 .sheet .w > :last-child { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .sheet:is(:hover, :focus-within) .w > :last-child { -webkit-line-clamp: 12; }
 .sheet .a { margin-top: 4px; padding-top: 9px; border-top: 1px dashed var(--pb); font-size: 12.5px; font-weight: 500; color: var(--accent); }
+.sheet .dep, .cartao .dep { display: inline-flex; align-items: center; gap: 4px; } .sheet .dep { font-size: 12px; font-weight: 500; color: var(--t1); } .dep svg { flex: none; }
+.sheet.locked { box-shadow: none; outline: 1px solid var(--pb); outline-offset: -1px; }
+.espera-por { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--a-line); border-radius: 4px; } .espera-por h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 6px; }
+.espera-por ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; } .espera-por li { padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .espera-por li::before { content: none; }
+.espera-por li p { flex: 1; min-width: 200px; margin: 0; display: grid; gap: 2px; font-size: 14px; line-height: 1.45; } .espera-por li span { font-size: 13px; color: var(--t2); } .espera-por .espera-d { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--t2); }
 .sheet :is(.btn, .alert) { position: relative; z-index: 1; }
 .sheet .btn { align-self: flex-start; }
 .sheet.away { background: light-dark(rgba(255, 255, 255, .66), rgba(30, 37, 48, .3)); box-shadow: none; outline: 1px dashed light-dark(rgba(29, 38, 51, .35), rgba(234, 240, 247, .28)); outline-offset: -1px; }

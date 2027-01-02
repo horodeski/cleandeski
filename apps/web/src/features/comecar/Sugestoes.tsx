@@ -108,11 +108,12 @@ export function Sugestoes({ repo, k: now, onBack, onAgain }: { repo: string; k: 
           <p>Na ordem de fazer. Desmarque o que não quer agora.</p>
           <ol className="primeiras-t">
             {d.tasks.map((t, i) => {
-              const on = !v.off.includes(i), { itens, resto } = prontoQuando(t.body);
+              const on = !v.off.includes(i), antes = d.tasks.flatMap((x, j) => (t.after?.includes(x.title) && !v.off.includes(j) ? [j + 1] : [])), { itens, resto } = prontoQuando(t.body);
               return (
                 <li key={i} className={on ? '' : 'fora'}>
                   <label className="caixa"><input type="checkbox" checked={on} disabled={busy} onChange={() => set({ off: on ? [...v.off, i] : v.off.filter(x => x !== i) })} /><i>{i + 1}</i><span>{t.title}</span></label>
                   {changed?.tasks.includes(t.title) && <em>Mudou com o seu ajuste</em>}
+                  {on && antes.length > 0 && <p>Só começa depois da {juntar(antes.map(String))}</p>}
                   {itens.length > 0 && <p>Pronto quando: {itens.join(' · ')}</p>}
                   {resto && <details><summary>ler a descrição</summary><p>{resto}</p></details>}
                 </li>

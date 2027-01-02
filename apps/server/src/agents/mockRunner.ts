@@ -20,9 +20,9 @@ const EXAMPLE_KICKOFF: KickoffDraft = {
   standards: { architecture: 'Uma pasta por assunto: servicos, orcamentos, clientes.\nA rota chama o serviço; só o serviço fala com o banco.', design: 'Componentes em src/ui. Textos curtos, em português.', code: 'React e TypeScript, sem any.\nDinheiro sempre em centavos inteiros.', tests: 'Vitest. Todo cálculo de total tem teste. npm test roda tudo.', avoid: 'Microsserviços, filas e cache.\nBiblioteca nova sem motivo no plano.' },
   tasks: [
     { title: 'Criar a base do projeto', body: 'React, Node e SQLite numa aplicação só.\n\nPronto quando:\n- um comando abre a tela e o servidor\n- a tela mostra um dado que veio do banco\n- há um teste passando' },
-    { title: 'Cadastrar serviços com preço', body: 'O profissional guarda o que oferece.\n\nPronto quando:\n- dá para criar, editar e apagar um serviço\n- um preço negativo mostra um erro' },
-    { title: 'Montar um orçamento', body: 'Juntar serviços e quantidades para um cliente.\n\nPronto quando:\n- o total é calculado no servidor\n- o orçamento aparece numa lista' },
-    { title: 'Aprovar o orçamento por um link', body: 'O cliente abre o link, sem conta.\n\nPronto quando:\n- o link não dá para adivinhar\n- aprovar ou recusar aparece para o profissional' },
+    { title: 'Cadastrar serviços com preço', after: ['Criar a base do projeto'], body: 'O profissional guarda o que oferece.\n\nPronto quando:\n- dá para criar, editar e apagar um serviço\n- um preço negativo mostra um erro' },
+    { title: 'Montar um orçamento', after: ['Cadastrar serviços com preço'], body: 'Juntar serviços e quantidades para um cliente.\n\nPronto quando:\n- o total é calculado no servidor\n- o orçamento aparece numa lista' },
+    { title: 'Aprovar o orçamento por um link', after: ['Montar um orçamento'], body: 'O cliente abre o link, sem conta.\n\nPronto quando:\n- o link não dá para adivinhar\n- aprovar ou recusar aparece para o profissional' },
   ],
 };
 

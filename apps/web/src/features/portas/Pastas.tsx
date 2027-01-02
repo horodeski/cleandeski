@@ -4,6 +4,7 @@ import { Icon } from '../../ui/icons';
 import { Button, Pill } from '../../ui/kit';
 import { COMECO } from '../../lib/motion';
 import { useStored } from '../../lib/useStored';
+import { esperaPor } from './Espera';
 import { matcher } from './matcher';
 import { canShelve, isYours, useMesa, type Lane, type Sheet } from './mesa';
 
@@ -60,6 +61,7 @@ function Pasta({ lane, q, landed, open, onToggle }: { lane: Lane; q: string; lan
 function Linha({ sheet: x, found }: { sheet: Sheet; found: boolean }) {
   // As sugestões para um projeto novo não são uma tarefa: não têm número nem tamanho.
   const meta: ReactNode[] = x.issue ? [<span key="n" className="mono">#{x.issue}</span>, x.size ?? 'a definir', x.note] : ['Por onde começar', x.note];
+  if (x.waits?.length && x.kind !== 'away') meta.push(esperaPor(x.waits));
   return (
     <Link className={`linha-p ${found ? 'found' : ''}`} to={x.to} data-folha={x.issue || COMECO} data-guarda={canShelve(x) ? x.issue : undefined}>
       <span className="grow"><span className="t">{x.title}</span><span className="meta-p" title={x.why}>{meta.flatMap((m, i) => (i ? [' · ', m] : [m]))}</span></span>

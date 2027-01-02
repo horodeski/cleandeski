@@ -41,6 +41,16 @@ describe('LocalGit, com git de verdade', () => {
     expect(await git.diff(again.dir, again.base)).toContain('b.txt');
   });
 
+  it('uma pasta sem nada seu acompanha o clone; com commit ou mudança, fica como está', async () => {
+    const [vazia, feita, mexida] = [await git.openWorktree('cleandeski/1-x'), await git.openWorktree('cleandeski/2-y'), await git.openWorktree('cleandeski/3-z')];
+    writeFileSync(join(feita.dir, 'b.txt'), 'dois'); sh(feita.dir, 'add', '.'); sh(feita.dir, 'commit', '-qm', 'dev');
+    writeFileSync(join(mexida.dir, 'a.txt'), 'no meio\n');
+    writeFileSync(join(clone, 'outra.txt'), 'a tarefa que terminou'); sh(clone, 'add', '.'); sh(clone, 'commit', '-qm', 'junta a outra');
+    for (const b of ['1-x', '2-y', '3-z']) await git.openWorktree(`cleandeski/${b}`);
+    expect([vazia, feita, mexida].map(w => existsSync(join(w.dir, 'outra.txt')))).toEqual([true, false, false]);
+    expect(readFileSync(join(mexida.dir, 'a.txt'), 'utf8')).toBe('no meio\n');
+  });
+
   it('mostra o que mudou por arquivo, também depois que a pasta saiu, e avisa do que ficou sem commit', async () => {
     writeFileSync(join(clone, 'velho nome.txt'), 'linha\n'.repeat(5)); writeFileSync(join(clone, 'sai.txt'), 'x\n');
     sh(clone, 'add', '.'); sh(clone, 'commit', '-qm', 'mais'); sh(clone, 'config', 'diff.noprefix', 'true');

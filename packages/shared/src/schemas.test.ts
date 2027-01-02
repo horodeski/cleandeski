@@ -24,7 +24,7 @@ describe('schemas', () => {
   it('gera JSON Schema para mandar ao Claude', () => {
     const schema = z.toJSONSchema(PlanDraft) as { type: string; properties: Record<string, unknown> };
     expect(schema.type).toBe('object');
-    expect(Object.keys(schema.properties)).toEqual(['summary', 'steps', 'questions', 'outOfScope', 'filesRead', 'docs', 'decision']);
+    expect(Object.keys(schema.properties)).toEqual(['summary', 'steps', 'questions', 'outOfScope', 'filesRead', 'docs', 'dependsOn', 'decision']);
   });
 
   it('cada papel tem a sua porta, e o Dev e o QA dividem a Construção', () => {

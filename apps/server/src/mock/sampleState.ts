@@ -104,6 +104,7 @@ export function sampleState(repo: string, repoPath: string): State {
     delivery(22, 'Envio de anexos grandes', 24, 38, 310, 2.05, 0, 9, 342, 57),
   ];
   s.backlog.week = [33, 35, 26];
+  s.deps = { 62: [{ issue: 66, why: 'falta decidir quem pode ver o quadro' }] };
   s.touched = { 33: ago(0.7), 35: ago(0.25), 58: ago(0.4), 26: ago(0.1), 22: ago(24), 38: ago(73), 29: ago(97) };
   for (const i of sampleTasks()) s.touched[i.number] ??= i.createdAt;
   const path = 'adr/0005-guias-de-alinhamento-no-cliente.md';

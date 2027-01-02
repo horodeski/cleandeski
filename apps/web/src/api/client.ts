@@ -49,6 +49,8 @@ export const api = {
   shelve: (n: number) => call('POST', `/tasks/${n}/shelve`),
   /** Tira a tarefa da gaveta. */
   pull: (n: number) => call('POST', `/tasks/${n}/pull`),
+  /** Esta tarefa não precisa esperar a outra. */
+  freeDep: (n: number, on: number) => call('POST', `/tasks/${n}/free`, { on }),
   retry: (n: number) => call('POST', `/runs/${n}/retry`),
   answerProposal: (n: number, qid: string, answer: string) => call('POST', `/proposals/${n}/answer`, { qid, answer }),
   acceptProposal: (n: number, edits: ProposalEdits = {}) => call('POST', `/proposals/${n}/accept`, edits),

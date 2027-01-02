@@ -9,6 +9,7 @@ import { useHotkeys } from '../../lib/useHotkeys';
 import { useStored } from '../../lib/useStored';
 import { Icon } from '../../ui/icons';
 import { ErrorNote, Kbd } from '../../ui/kit';
+import { esperaPor } from './Espera';
 import { matcher } from './matcher';
 
 export interface LousaState { open: boolean; full: boolean; q: string }
@@ -19,6 +20,8 @@ const ALTURA = 330, INTEIRA = 640, MENOR = 200, SOBRA = 98, PASSO = 40;
 
 interface Props {
   tasks: Issue[];
+  /** O que cada tarefa precisa esperar terminar. */
+  waits?: (n: number) => number[];
   /** As primeiras tarefas de um projeto novo, na ordem de fazer: aparecem juntas, e cada uma já vai daqui para o Refinar. */
   primeiras?: number[];
   onTaken?: (n: number) => void;
@@ -30,7 +33,7 @@ interface Props {
 }
 
 /** O backlog: uma faixa em cima da Mesa, e o quadro que desce por cima dela. */
-export function Lousa({ tasks, primeiras = [], onTaken, state, onChange, hits, tour }: Props) {
+export function Lousa({ tasks, waits = () => [], primeiras = [], onTaken, state, onChange, hits, tour }: Props) {
   const { open, full, q } = state;
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -76,7 +79,7 @@ export function Lousa({ tasks, primeiras = [], onTaken, state, onChange, hits, t
               <h2>As primeiras tarefas<b>{novas.length}</b><span>Na ordem de fazer. Junte o PR de uma e atualize o seu clone antes de levar a próxima.</span></h2>
               <ErrorNote error={take.error} />
               <div className="cartoes">
-                {novas.map(i => <div key={i.number} className={`cartao-n ${i.number === primeiras[0] ? 'primeira' : ''}`}><Cartao issue={i} /><button type="button" aria-label={`Levar a #${i.number} para o Refinar`} disabled={take.isPending} onClick={() => take.mutate([[i.number]], { onSuccess: () => onTaken?.(i.number) })}>Levar para o Refinar</button></div>)}
+                {novas.map(i => <div key={i.number} className={`cartao-n ${i.number === primeiras[0] ? 'primeira' : ''}`}><Cartao issue={i} waits={waits(i.number)} /><button type="button" aria-label={`Levar a #${i.number} para o Refinar`} disabled={take.isPending || waits(i.number).length > 0} onClick={() => take.mutate([[i.number]], { onSuccess: () => onTaken?.(i.number) })}>Levar para o Refinar</button></div>)}
                 {!novas.length && <p>Nada aqui com essa busca</p>}
               </div>
             </section>}
@@ -86,7 +89,7 @@ export function Lousa({ tasks, primeiras = [], onTaken, state, onChange, hits, t
                 <section key={k} className={`tipo ${k}`} aria-label={KINDS[k].many}>
                   <h2>{KINDS[k].many}<b>{list.length}</b></h2>
                   <div className="cartoes">
-                    {list.map(i => <Cartao key={i.number} issue={i} />)}
+                    {list.map(i => <Cartao key={i.number} issue={i} waits={waits(i.number)} />)}
                     {!list.length && <p>{text ? 'Nada aqui com essa busca' : 'Nada aqui por enquanto'}</p>}
                   </div>
                 </section>
@@ -109,7 +112,7 @@ export function Lousa({ tasks, primeiras = [], onTaken, state, onChange, hits, t
   );
 }
 
-function Cartao({ issue: i }: { issue: Issue }) {
+function Cartao({ issue: i, waits }: { issue: Issue; waits: number[] }) {
   const [params] = useSearchParams();
   const to = new URLSearchParams(params);
   to.set('tarefa', String(i.number));
@@ -119,7 +122,7 @@ function Cartao({ issue: i }: { issue: Issue }) {
     <Link className="cartao" to={{ search: `?${to}` }} data-cartao={i.number}>
       <span className="cartao-h"><span className="mono">#{i.number}</span><span>{ago(i.createdAt)}</span></span>
       <span className="cartao-t">{i.title}</span>
-      <span className="cartao-r">{foot.length ? foot.map(f => <b key={String(f)}>{f}</b>) : <span>{i.body.trim() ? 'com descrição' : 'só o título'}</span>}</span>
+      <span className="cartao-r">{waits.length > 0 && <b className="dep"><Icon name="lock" size={11} />{esperaPor(waits)}</b>}{foot.length ? foot.map(f => <b key={String(f)}>{f}</b>) : <span>{i.body.trim() ? 'com descrição' : 'só o título'}</span>}</span>
     </Link>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { RoleId } from '@cleandeski/shared';
+import { blockers, type RoleId } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction, useAppState } from '../../api/hooks';
 import { Shell } from '../../app/Shell';
@@ -10,10 +10,11 @@ import { useHotkeys } from '../../lib/useHotkeys';
 import { Icon } from '../../ui/icons';
 import { Avatar, Button, ErrorNote, Hero } from '../../ui/kit';
 import { matcher } from '../portas/matcher';
+import { esperaPor } from '../portas/Espera';
 import { isYours, useMesa, type Lane, type Sheet } from '../portas/mesa';
 
 type Where = 'backlog' | 'mesa' | 'gaveta' | 'pr';
-interface Row { issue: number; title: string; where: Where; stage: string; role?: RoleId; kind: Kind; at: string; to: string; why?: string; failed?: boolean }
+interface Row { issue: number; title: string; where: Where; stage: string; role?: RoleId; kind: Kind; at: string; to: string; why?: string; failed?: boolean; waits?: string }
 const WHERE: Record<Where, string> = { backlog: 'Backlog', mesa: 'Na Mesa', gaveta: 'Gaveta', pr: 'PR aberto' };
 const STAGES = ['Refinar', 'Plano', 'Construção'];
 
@@ -22,15 +23,16 @@ function useRows(): Row[] {
   const { data: s } = useAppState();
   const { lanes, drawer, backlog } = useMesa();
   if (!s) return [];
+  const waits = (n: number) => { const on = blockers(s, n).map(d => d.issue); return on.length ? esperaPor(on) : undefined; };
   const issue = (n: number) => s.issues.find(i => i.number === n);
   const ofSheet = (where: Where) => (lane: Lane, x: Sheet): Row[] => {
     const i = issue(x.issue);
-    return i ? [{ issue: x.issue, title: i.title, where, stage: lane.name, role: x.role, kind: kindOf(i), at: s.touched[x.issue] ?? i.createdAt, to: x.to, why: isYours(x) ? x.note : undefined, failed: x.kind === 'error' }] : [];
+    return i ? [{ issue: x.issue, title: i.title, where, stage: lane.name, role: x.role, kind: kindOf(i), at: s.touched[x.issue] ?? i.createdAt, to: x.to, why: isYours(x) ? x.note : undefined, failed: x.kind === 'error', waits: x.kind === 'away' ? undefined : waits(x.issue) }] : [];
   };
   const rows = [
     ...lanes.flatMap(l => l.all.flatMap(x => ofSheet('mesa')(l, x))),
     ...drawer.flatMap(d => ofSheet('gaveta')(d.lane, d.sheet)),
-    ...backlog.map((i): Row => ({ issue: i.number, title: i.title, where: 'backlog', stage: '', kind: kindOf(i), at: [i.updatedAt ?? i.createdAt, s.proposals[i.number]?.updatedAt ?? ''].sort().at(-1)!, to: `/?tarefa=${i.number}` })),
+    ...backlog.map((i): Row => ({ issue: i.number, title: i.title, where: 'backlog', stage: '', kind: kindOf(i), at: [i.updatedAt ?? i.createdAt, s.proposals[i.number]?.updatedAt ?? ''].sort().at(-1)!, to: `/?tarefa=${i.number}`, waits: waits(i.number) })),
   ];
   const seen = new Set(rows.map(r => r.issue));
   // A que já tem PR saiu da Mesa, mas continua aberta no GitHub até o PR ser mesclado.
@@ -59,7 +61,7 @@ export function TarefasPage() {
   // A quantidade de cada lugar respeita os outros filtros.
   const base = rows.filter(r => hit(r) && (!mine || r.why) && (!kinds.length || kinds.includes(r.kind)) && (!stages.length || stages.includes(r.stage)));
   const list = useMemo(() => base.filter(r => !where || r.where === where).sort((a, b) => (sort.by === 'issue' ? a.issue - b.issue : a.at.localeCompare(b.at) || a.issue - b.issue) * (sort.up ? 1 : -1)), [base, where, sort]);
-  const chosen = list.filter(r => picked.includes(r.issue)), ready = chosen.filter(r => r.where === 'backlog');
+  const chosen = list.filter(r => picked.includes(r.issue)), ready = chosen.filter(r => r.where === 'backlog' && !r.waits), held = chosen.filter(r => r.where === 'backlog' && r.waits).length;
   const filtering = Boolean(q || mine || kinds.length || stages.length || where);
   const clear = () => { setQ(''); setMine(false); setKinds([]); setStages([]); setWhere(undefined); };
   const pick = (list: number[]) => { setPicked(list); setSent(0); take.reset(); };
@@ -92,7 +94,7 @@ export function TarefasPage() {
           {filtering && <button type="button" className="limpar" onClick={clear}>Limpar filtros</button>}
         </div>
         {chosen.length > 0 && <div className="em-lote" role="status">
-          <span>{plural(chosen.length, 'tarefa selecionada', 'tarefas selecionadas')}{ready.length < chosen.length && <span className="faint"> · {ready.length ? `só ${plural(ready.length, 'está', 'estão')} no backlog` : 'nenhuma está no backlog'}</span>}</span>
+          <span>{plural(chosen.length, 'tarefa selecionada', 'tarefas selecionadas')}{ready.length < chosen.length && <span className="faint"> · {held ? `${plural(held, 'espera', 'esperam')} outra terminar` : ready.length ? `só ${plural(ready.length, 'está', 'estão')} no backlog` : 'nenhuma está no backlog'}</span>}</span>
           <Button primary className="sm" disabled={!ready.length || take.isPending} onClick={go}>{take.isPending ? 'Levando…' : 'Levar para o Refinar'}</Button>
           <Button className="sm" onClick={() => pick([])}>Cancelar</Button>
         </div>}
@@ -110,7 +112,7 @@ export function TarefasPage() {
               <tr key={r.issue} className={picked.includes(r.issue) ? 'sel' : undefined}>
                 <td><Caixa label={`Selecionar a #${r.issue}`} on={picked.includes(r.issue)} onChange={() => pick(toggled(picked, r.issue))} /></td>
                 <td className="mono">#{r.issue}</td>
-                <td><Link to={r.to} title={r.title}>{r.title}</Link>{r.why && <span className={`motivo ${r.failed ? 'err' : ''}`}>{r.why}</span>}</td>
+                <td><Link to={r.to} title={r.title}>{r.title}</Link>{r.why && <span className={`motivo ${r.failed ? 'err' : ''}`}>{r.why}</span>}{r.waits && <span className="motivo">{r.waits}</span>}</td>
                 <td><span className={`lugar em-${r.where}`}>{WHERE[r.where]}</span></td>
                 <td>{r.stage || '—'}</td>
                 <td className={r.failed ? 'failed' : undefined}>{r.role ? <span className="w"><Avatar role={r.role} /></span> : <span className="faint">—</span>}</td>

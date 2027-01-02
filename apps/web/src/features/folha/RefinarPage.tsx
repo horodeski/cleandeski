@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { inBacklog, isResolved, type Proposal, type ProposalEdits } from '@cleandeski/shared';
+import { blockers, inBacklog, isResolved, type Proposal, type ProposalEdits } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction, useAppState } from '../../api/hooks';
 import { Icon } from '../../ui/icons';
@@ -9,6 +9,7 @@ import { useHotkeys } from '../../lib/useHotkeys';
 import { SIZE_NAME } from '../../lib/format';
 import { Celula, FROM_REFINAR, FolhaShell, Papel, Parte, faltam } from './FolhaShell';
 import { RefinarEscrevendo } from './RefinarEscrevendo';
+import { Espera } from '../portas/Espera';
 import { Imagens } from './Imagens';
 import { RefinarPapel } from './RefinarPapel';
 
@@ -78,9 +79,10 @@ export function RefinarPage() {
       <FolhaShell key={n} issue={n} crumb="Refinar · PO" title={`Refinar a #${n}`}
         sub={failed ? 'O PO parou com erro.' : 'Já refinada. Falta mandar para o Tech Lead.'}
         actions={failed ? <Button primary icon="refresh" disabled={retry.isPending} onClick={() => retry.mutate([n])}>Tentar de novo</Button>
-          : <Button primary className="go" disabled={starting} onClick={() => setWeek.mutate([[...active, n]])}>{starting ? 'Mandando…' : 'Mandar para o Plano'} <Icon name="arrow" size={15} stroke={2} /></Button>}
+          : <Button primary className="go" disabled={starting || blockers(s, n).length > 0} onClick={() => setWeek.mutate([[...active, n]])}>{starting ? 'Mandando…' : 'Mandar para o Plano'} <Icon name="arrow" size={15} stroke={2} /></Button>}
       >
         <ErrorNote error={setWeek.error ?? retry.error} />
+        <Espera n={n} state={s} />
         {p?.status === 'accepted' ? <RefinarPapel issue={issue} p={p} hint="O que você definiu no Refinar." /> : (
           <Papel foot={<><Celula k="Tamanho">ainda não medido</Celula><Celula k="Escrito por">você</Celula></>}>
             {failed && <div role="alert" className="alert">{s.runs[n]?.note ?? p?.error ?? 'O PO parou com erro.'}</div>}

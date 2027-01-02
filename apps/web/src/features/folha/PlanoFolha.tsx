@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { isResolved, type Issue, type Plan, type PlanEdits, type State } from '@cleandeski/shared';
+import { blockers, isResolved, type Issue, type Plan, type PlanEdits, type State } from '@cleandeski/shared';
 import { api } from '../../api/client';
 import { useAction } from '../../api/hooks';
 import { Icon } from '../../ui/icons';
 import { Button, ErrorNote } from '../../ui/kit';
 import { plural } from '../../lib/format';
+import { Espera } from '../portas/Espera';
 import { Escrevendo, FROM_REFINAR, FolhaShell, Papel, faltam } from './FolhaShell';
 import { PlanoPapel, PlanoRodape, asWritten } from './PlanoPapel';
 import { folhaDoPO } from './RefinarPapel';
@@ -52,6 +53,7 @@ export function PlanoFolha({ issue, plan, s, passing, onApproved }: { issue: Iss
 
   const open = plan.questions.filter(q => !isResolved(q, plan)).length;
   const mine = plan.status === 'pending' && !passing;
+  const locked = mine && blockers(s, n).length > 0;
   const saving = approve.isPending || changes.isPending;
   const now = asWritten(issue, plan, proposal);
   const edits = mine ? drafts.get(draftKey(plan)) ?? {} : {};
@@ -59,21 +61,21 @@ export function PlanoFolha({ issue, plan, s, passing, onApproved }: { issue: Iss
   const edit = (e: PlanEdits) => { if (!saving) { drafts.set(draftKey(plan), { ...edits, ...e }); redraw(x => x + 1); } };
   return (
     <FolhaShell {...shell} leaving={passing}
-      sub={passing ? <span role="status"><b>Plano aprovado.</b> Passando para o Dev…</span> : mine ? <>O Tech Lead leu {plural(plan.filesRead, 'arquivo', 'arquivos')}. {faltam(open, 'Pronto para você aprovar.')}</> : 'Aprovado. O Dev já recebeu.'}
+      sub={passing ? <span role="status"><b>Plano aprovado.</b> Passando para o Dev…</span> : mine ? <>O Tech Lead leu {plural(plan.filesRead, 'arquivo', 'arquivos')}. {faltam(open, locked ? 'Espera outra tarefa terminar.' : 'Pronto para você aprovar.')}</> : 'Aprovado. O Dev já recebeu.'}
       actions={mine ? <>
         <Button disabled={saving} onClick={() => setFb(fb ?? '')}>Pedir ajuste</Button>
-        <Button primary className="go" disabled={open > 0 || saving} onClick={() => approve.mutate([n, clean(edits, now)], { onSuccess: () => { drafts.delete(draftKey(plan)); onApproved(); } })}>Aprovar o plano <Icon name="arrow" size={15} stroke={2} /></Button>
+        <Button primary className="go" disabled={open > 0 || saving || locked} onClick={() => approve.mutate([n, clean(edits, now)], { onSuccess: () => { drafts.delete(draftKey(plan)); onApproved(); } })}>Aprovar o plano <Icon name="arrow" size={15} stroke={2} /></Button>
       </> : passing ? undefined : <Button primary className="go" onClick={() => nav(`/issue/${n}?aba=andamento`, { state: FROM_REFINAR })}>Ver a construção <Icon name="arrow" size={15} stroke={2} /></Button>}
     >
       <ErrorNote error={answer.error ?? approve.error ?? changes.error} />
       <PlanoPapel tour="issue-plano" issue={issue} plan={plan} proposal={proposal} foot={foot} v={v} locked={!mine || approve.isPending}
         adr={Object.values(s.docs ?? {}).find(d => d.issue === n && d.kind === 'new' && d.status === 'pending')?.path}
         onEdit={mine ? edit : undefined} onAnswer={(q, a) => answer.mutate([n, q, a])}
-        form={fb !== null && mine && <form className="stub ajuste" onSubmit={e => { e.preventDefault(); if (fb.trim().length >= 3) changes.mutate([n, fb.trim(), clean(edits, now)], { onSuccess: () => { drafts.delete(draftKey(plan)); setFb(null); } }); }}>
+        form={<>{mine && <Espera n={n} state={s} />}{fb !== null && mine && <form className="stub ajuste" onSubmit={e => { e.preventDefault(); if (fb.trim().length >= 3) changes.mutate([n, fb.trim(), clean(edits, now)], { onSuccess: () => { drafts.delete(draftKey(plan)); setFb(null); } }); }}>
           <h3><label htmlFor="fb">O que mudar no plano</label></h3>
           <textarea id="fb" data-unsaved={Boolean(fb.trim())} autoFocus value={fb} onChange={e => setFb(e.target.value)} />
           <div className="actions"><span className="grow">O Tech Lead refaz a folha e guarda o que você já decidiu.</span><Button onClick={() => setFb(null)}>Cancelar</Button><Button primary type="submit" disabled={fb.trim().length < 3 || changes.isPending}>Mandar para o Tech Lead</Button></div>
-        </form>}
+        </form>}</>}
       />
     </FolhaShell>
   );

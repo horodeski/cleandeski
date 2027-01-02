@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { blockers } from '@cleandeski/shared';
 import { useAppState, useOverview } from '../../api/hooks';
 import { doorHref } from '../../app/Shell';
 import { useHotkeys } from '../../lib/useHotkeys';
@@ -120,7 +121,7 @@ export function Quadro({ still, q = '', landed, onPull, onShelve, lousa = LOUSA_
   return (
     <section className={`mesa ${showing ? 'gaveta-aberta' : ''}`} aria-label="Mesa" aria-hidden={still} inert={still} ref={root} onDragStart={lift} onDragEnd={cancel}>
       {/* Antes de carregar, não dá para dizer que o backlog está vazio. */}
-      {lanes.length > 0 && <Lousa tasks={backlog} primeiras={primeiras} onTaken={onTaken} state={lousa} onChange={s => onLousa?.(s)} hits={searching ? backlog.filter(i => hit({ issue: i.number, title: i.title })).length : undefined} tour={tour('backlog')} />}
+      {lanes.length > 0 && <Lousa tasks={backlog} waits={n => (s ? blockers(s, n).map(d => d.issue) : [])} primeiras={primeiras} onTaken={onTaken} state={lousa} onChange={s => onLousa?.(s)} hits={searching ? backlog.filter(i => hit({ issue: i.number, title: i.title })).length : undefined} tour={tour('backlog')} />}
       <div className="mat desk">
         <Rulers />
         <div className={`desk-b ${longe ? 'longe' : ''}`} inert={longe} ref={desk} onScrollCapture={e => { if (!still && e.target === desk.current?.firstElementChild) rolled[view] = (e.target as Element).scrollTop; }}>

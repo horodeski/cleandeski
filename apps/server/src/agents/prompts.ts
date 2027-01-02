@@ -1,4 +1,4 @@
-import { STANDARD_LABEL, isResolved, KICKOFF_QUESTIONS, type BuildDraft, type Issue, type KickoffAnswers, type KickoffDraft, type KickoffSwap, type Plan, type Proposal, type Standards } from '@cleandeski/shared';
+import { STANDARD_LABEL, isResolved, KICKOFF_QUESTIONS, type BuildDraft, type Dep, type Issue, type KickoffAnswers, type KickoffDraft, type KickoffSwap, type Plan, type Proposal, type Standards } from '@cleandeski/shared';
 
 const BASE = `Você faz parte de uma mini empresa de agentes que ajuda uma desenvolvedora que trabalha sozinha.
 Escreva em português do Brasil, frases curtas e claras. A decisão é sempre dela: proponha e explique o porquê.
@@ -18,7 +18,8 @@ Ela lê o resumo, os títulos dos passos e as perguntas: escreva-os em linguagem
 O Dev não conversou com você: em cada detalhe, diga quais arquivos mudar, o que muda, qual padrão do projeto seguir e o que testar. Em files, liste os arquivos do passo. Os passos, juntos, precisam cumprir todos os critérios de aceite, as regras e os cenários. Em outOfScope, diga o que este plano não faz.
 As decisões dela já estão tomadas: siga-as e não pergunte de novo.
 Faça perguntas só sobre escolhas que mudam o resultado e que o refinamento não respondeu. Uma frase curta por pergunta, em why o que a resposta muda, e opções de até 10 palavras que digam o efeito para quem usa. Se uma resposta anterior dela não bate com o código, pergunte sobre isso primeiro.
-Se receber a documentação do projeto, siga as decisões aceitas e as regras. Em docs, liste as páginas que o plano segue; em change, só se a issue muda o que a página diz. Em decision, só uma escolha técnica nova que os próximos planos devem seguir; na maioria das issues, não há nenhuma. Ela aceita ou recusa essa decisão à parte.`,
+Se receber a documentação do projeto, siga as decisões aceitas e as regras. Em docs, liste as páginas que o plano segue; em change, só se a issue muda o que a página diz. Em decision, só uma escolha técnica nova que os próximos planos devem seguir; na maioria das issues, não há nenhuma. Ela aceita ou recusa essa decisão à parte.
+Confira no código se esta issue precisa de algo que outra issue aberta ainda vai criar. Em dependsOn, liste só essas: o Dev fica parado até elas terminarem. Mexer nos mesmos arquivos ou ter uma ordem mais cômoda não é depender. Na dúvida, deixe vazio.`,
   dv: `${BASE}
 Você é o Dev. Você trabalha numa pasta só desta issue, com as dependências já instaladas. Não edite nada fora dela.
 Se já houver mudanças na pasta, são de uma tentativa anterior: continue a partir delas.
@@ -48,6 +49,7 @@ Se há dinheiro, guarde em centavos inteiros e calcule no servidor. Se há dados
 Os padrões vão para todos os agentes em toda tarefa: escreva regras curtas e que dê para conferir, até 8 linhas por campo. Nada genérico como “código limpo”.
 A primeira tarefa é o esqueleto que anda: a estrutura, uma tela ou rota mínima que passa por todas as partes, um teste e um comando para rodar tudo, com o README. Diga nela as tecnologias.
 As outras são fatias pequenas que já servem para quem usa, da tela ao banco, e não camadas soltas como “criar o banco”. Coloque primeiro o que é o coração do sistema. Não crie tarefa só de padronização, nem para o que ela não pediu.
+Em after, diga de quais tarefas da lista cada uma depende: ela só começa quando essas terminarem. Uma tarefa só depende das que vêm antes dela, e as que dão para fazer em paralelo não dependem uma da outra.
 Escreva para quem não conhece os termos: no resumo, na arquitetura e nas tarefas, linguagem simples.`;
 
 /** Os padrões que ela escreveu para o projeto. Vão para todo agente que trabalha numa issue. */
@@ -107,6 +109,11 @@ const kickoffText = (a: KickoffAnswers) => [
   `Tecnologias que ela quer ou não quer: ${a.stack || 'nenhuma preferência'}`,
 ].join('\n');
 
+/** Outra tarefa aberta. `known`: o que já se sabe da dependência entre as duas. */
+export interface OtherIssue { number: number; title: string; where: string; known?: Dep }
+const othersText = (list: OtherIssue[]) => (list.length ? `\n\nAs outras issues abertas (para dependsOn):\n${list.map(o =>
+  `- #${o.number} ${o.title} (${o.where})${o.known ? o.known.freed ? '. Ela já disse que não precisa esperar esta: não liste' : '. Já marcada como dependência: confira se ainda vale' : ''}`).join('\n')}` : '');
+
 export const PROMPT = {
   kickoff: (a: KickoffAnswers, redo?: { draft: KickoffDraft; feedback: string; swaps?: KickoffSwap[] }) =>
     `Proponha como começar este projeto.\n\n${kickoffText(a)}` +
@@ -116,8 +123,8 @@ export const PROMPT = {
   reviewPage: (path: string, text: string, issue: number, change: string | undefined, about: string) =>
     `A página docs/${path} pode estar desatualizada: a #${issue} mudou ${change ?? 'algo que ela diz'}. Confira no código e corrija a página.\n\n${PAGE_RULES}\n\nA página:\n${text}\n\nA issue:\n${about}`,
   refine: (i: Issue) => `Aprofunde esta issue.\n\n${issueText(i)}`,
-  plan: (i: Issue, p?: Proposal, plan?: Plan) =>
-    `Planeje esta issue.\n\n${brief(i, p, plan)}${unanswered(p)}` +
+  plan: (i: Issue, p?: Proposal, plan?: Plan, others: OtherIssue[] = []) =>
+    `Planeje esta issue.\n\n${brief(i, p, plan)}${unanswered(p)}${othersText(others)}` +
     (plan?.previous ? `\n\nO seu plano anterior:\n${planText(plan.previous)}${plan.previous.outOfScope?.length ? `\nFora do plano:\n${plan.previous.outOfScope.map(x => `- ${x}`).join('\n')}` : ''}` : '') +
     (plan?.feedback ? `\n\nAjuste que ela pediu nesse plano: ${plan.feedback}\nMude o que ela pediu e mantenha o resto: o plano acima já tem o que ela reescreveu. Devolva o plano completo.` : ''),
   build: (i: Issue, p: Proposal | undefined, plan: Plan, extra?: string) =>

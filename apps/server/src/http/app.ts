@@ -86,6 +86,8 @@ export function buildApp(company: Company, bus: EventBus, setup?: Setup, info: H
   app.post('/api/tasks/:n/shelve', async (req, reply) => { company.shelve(N.parse(req.params).n); return ok(reply); });
   app.post('/api/tasks/:n/pull', async (req, reply) => { company.pullBack(N.parse(req.params).n); return ok(reply); });
 
+  app.post('/api/tasks/:n/free', async (req, reply) => { company.freeDep(N.parse(req.params).n, z.object({ on: z.number().int() }).parse(req.body).on); return ok(reply); });
+
   app.post('/api/tasks/refine', async (req, reply) => { company.takeToRefine(z.object({ issues: z.array(z.number().int()).min(1) }).parse(req.body).issues); return ok(reply, { ok: true }, 202); });
 
   // documentação

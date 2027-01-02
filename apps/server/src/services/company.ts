@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import {
-  BuildDraft, DIGEST_HOUR, KICKOFF_CHOSEN, PO_WRITING, SKIPPABLE, STANDARD_LABEL, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ROLE_INFO, ReviewDraft, KickoffDraft, STARTERS, WARN_AT, inBacklog, inDrawer, isDocPath, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
-  type Connection, type Decision, type DecisionDraft, type DocDraft, type Docs, type FollowUp, type Issue, type KickoffAccept, type KickoffAnswers, type KickoffChanges, type KickoffSwap, type NewImage, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type Review, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type Standards, type State,
+  BuildDraft, DIGEST_HOUR, KICKOFF_CHOSEN, PO_WRITING, SKIPPABLE, STANDARD_LABEL, DRAWER_DAYS, PageDraft, PlanDraft, ProposalDraft, ROLE_INFO, ReviewDraft, KickoffDraft, STARTERS, WARN_AT, blockers, inBacklog, inDrawer, isDocPath, isResolved, nextAdr, parsePage, sectionOf, setMeta, slugOf, spentOn, statusOf,
+  type Connection, type Decision, type DecisionDraft, type Dep, type DocDraft, type Docs, type FollowUp, type Issue, type KickoffAccept, type KickoffAnswers, type KickoffChanges, type KickoffSwap, type NewImage, type Notice, type Phase, type Plan, type PlanEdits, type ProposalEdits, type Review, type ReviewComment, type RoleId, type RunState, type Scenario, type Settings, type Standards, type State,
 } from '@cleandeski/shared';
 import { buildDelivery, codeSize } from './delivery';
 import { OverBudget, type AgentRequest, type AgentRunner } from '../agents/runner';
-import { KICKOFF_SYSTEM, PROMPT, SYSTEM, brief, imagesText, standardsText } from '../agents/prompts';
+import { KICKOFF_SYSTEM, PROMPT, SYSTEM, brief, imagesText, standardsText, type OtherIssue } from '../agents/prompts';
 import type { GitHub } from '../github/github';
 import type { Git, Worktree } from '../git/git';
 import type { ImageStore } from '../store/imageStore';
@@ -248,6 +248,9 @@ export class Company {
     this.syncError = undefined;
     // Na primeira leitura, tudo é novo: não há o que avisar.
     const known = this.state.syncedAt ? new Set(this.state.issues.map(i => i.number)) : undefined;
+    const waiting = Object.keys(this.state.deps).map(Number).filter(n => blockers(this.state, n).length);
+    const ended = (n: number) => this.state.deps[n]!.filter(d => !d.freed && !issues.some(i => i.number === d.issue)).map(d => `#${d.issue}`);
+    const freed = waiting.filter(n => issues.some(i => i.number === n)).map(n => ({ n, ended: ended(n) }));
     this.store.update(s => {
       // A que chegou agora, ou que a pessoa editou no GitHub, conta como mexida.
       for (const i of issues) {
@@ -258,9 +261,11 @@ export class Company {
       const open = new Set(issues.map(i => i.number));
       s.backlog.order = [...s.backlog.order.filter(n => open.has(n)), ...issues.map(i => i.number).filter(n => !s.backlog.order.includes(n))];
       s.backlog.week = s.backlog.week.filter(n => open.has(n));
+      s.deps = Object.fromEntries(Object.entries(s.deps).filter(([n]) => open.has(Number(n))).map(([n, list]) => [n, list.filter(d => open.has(d.issue))] as const).filter(([, list]) => list.length));
       s.syncedAt = now();
     });
     if (known) for (const i of issues) if (!known.has(i.number)) this.notify('new', i.number, `“${i.title}” chegou do GitHub e entrou no backlog.`);
+    for (const { n, ended } of freed) if (ended.length && !blockers(this.state, n).length) this.notify(this.state.plans[n] ? 'plan' : 'new', n, `“${this.titleOf(n)}” já pode seguir: ${ended.join(' e ')} ${ended.length === 1 ? 'terminou' : 'terminaram'}. Atualize o seu clone antes.`);
     this.change('sync');
     return { issues: issues.length, shallow: issues.filter(isShallow).length };
   }
@@ -368,6 +373,9 @@ export class Company {
       for (const t of tasks) {
         const { number } = await this.createTask(t.title, t.body);
         this.store.update(s => { const x = s.kickoff!; x.created.push(number); x.draft!.tasks.shift(); });
+        // As sugestões falam pelo título: aqui ele vira o número das que já foram criadas.
+        const made = this.state.issues.filter(i => i.number !== number && this.state.kickoff!.created.includes(i.number));
+        this.setDeps(number, made.filter(i => t.after?.includes(i.title)).map(i => ({ issue: i.number })));
       }
       this.store.update(s => { s.kickoff = { ...s.kickoff!, status: 'done', updatedAt: now() }; });
       this.decide({ issue: null, door: null, title: 'Começo do projeto', choice: edited ? 'aceitou com edição' : 'aceitou', outcome: edited ? 'adjusted' : 'accepted' });
@@ -395,6 +403,30 @@ export class Company {
     if (!inDrawer(this.state, n)) throw new Conflict('Esta tarefa já está na Mesa.');
     this.decide({ issue: n, door: null, title: 'Gaveta', choice: 'puxou de volta para a Mesa', outcome: 'accepted' });
     this.change('drawer', n);
+  }
+
+  /* ---------------- dependências ---------------- */
+  /** O que o Tech Lead marcou. Só valem tarefas abertas, sem dar a volta; a que a pessoa já tirou continua tirada. */
+  private setDeps(n: number, list: Dep[]) {
+    const s = this.state, kept = (s.deps[n] ?? []).filter(d => d.freed);
+    const waitsFor = (from: number, seen = new Set<number>()): boolean => from === n || (!seen.has(from) && (seen.add(from), blockers(s, from).some(d => waitsFor(d.issue, seen))));
+    const fresh = list.filter((d, i) => s.issues.some(x => x.number === d.issue) && !kept.some(k => k.issue === d.issue) && list.findIndex(x => x.issue === d.issue) === i && !waitsFor(d.issue));
+    this.store.update(st => { if (kept.length + fresh.length) st.deps[n] = [...kept, ...fresh]; else delete st.deps[n]; });
+  }
+
+  /** A pessoa diz que esta tarefa não precisa esperar a outra. */
+  freeDep(n: number, on: number) {
+    this.issue(n);
+    if (!blockers(this.state, n).some(d => d.issue === on)) throw new Conflict(`A #${n} não está esperando a #${on}.`);
+    this.store.update(s => { s.deps[n] = s.deps[n]!.map(d => (d.issue === on ? { ...d, freed: true } : d)); });
+    this.decide({ issue: n, door: null, title: `Esperar a #${on}`, choice: 'tirou a dependência', outcome: 'different' });
+    this.change('deps', n);
+  }
+
+  /** A tarefa só começa depois que as outras terminarem. */
+  private notBlocked(n: number) {
+    const on = blockers(this.state, n).map(d => `#${d.issue}`);
+    if (on.length) throw new Conflict(`A #${n} só começa depois que ${on.join(' e ')} ${on.length === 1 ? 'terminar' : 'terminarem'}.`);
   }
 
   private addToBacklog(created: Issue) {
@@ -438,7 +470,7 @@ export class Company {
   /** Leva tarefas do backlog para a Mesa. A pessoa pediu o Refinar: o PO começa por todas, mesmo pelas que já estão claras. */
   takeToRefine(issues: number[]) {
     const ns = [...new Set(issues)];
-    for (const n of ns) { this.issue(n); if (!inBacklog(this.state, n)) throw new Conflict(`A #${n} já saiu do backlog.`); }
+    for (const n of ns) { this.issue(n); if (!inBacklog(this.state, n)) throw new Conflict(`A #${n} já saiu do backlog.`); this.notBlocked(n); }
     this.store.update(s => { s.backlog.week = [...s.backlog.week.filter(n => !ns.includes(n)), ...ns]; });
     for (const n of ns) {
       this.decide({ issue: n, door: 1, title: 'Backlog', choice: 'levou para o Refinar', outcome: 'accepted' });
@@ -450,6 +482,7 @@ export class Company {
   setWeek(issues: number[]) {
     issues.forEach(n => this.issue(n));
     const fresh = issues.filter(n => !this.state.backlog.week.includes(n));
+    fresh.forEach(n => this.notBlocked(n));
     this.store.update(s => { s.backlog.week = issues; });
     this.decide({ issue: null, door: 1, title: 'Mesa', choice: issues.map(n => `#${n}`).join(' '), outcome: 'accepted' });
     for (const n of fresh) this.start(n);
@@ -530,12 +563,25 @@ export class Company {
     this.setRun(n, { phase: 'plan', status: 'working', role: 'tl', note: 'O Tech Lead está lendo o código' });
     const proposal = this.state.proposals[n], redo = this.state.plans[n]!;
     this.background(n, () => this.atDesk(n, async desk => {
-      const draft = await this.ask(n, { role: 'tl', mode: 'read', cwd: desk.dir, model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, proposal, redo), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
+      const draft = await this.ask(n, { role: 'tl', mode: 'read', cwd: desk.dir, model: this.model('tl'), system: SYSTEM.tl, prompt: PROMPT.plan(i, proposal, redo, this.others(n)), schema: PlanDraft, context: { issue: i }, onProgress: this.progress(n, 'tl') });
       this.store.update(s => { s.plans[n] = { ...draft, issue: n, status: 'pending', answers: {}, earlier: withFeedback(earlier, feedback), updatedAt: now() }; });
+      // Sem a lista, vale o que já estava marcado.
+      if (draft.dependsOn) this.setDeps(n, draft.dependsOn);
       await this.propose(n, draft.decision);
       this.setRun(n, { status: 'waiting', note: 'Plano pronto: espera você na porta 2' });
       if (draft.questions.length) this.notify('question', n, `O Tech Lead tem ${count(draft.questions.length, 'pergunta', 'perguntas')} sobre o plano de “${this.titleOf(n)}”.`);
+      else if (blockers(this.state, n).length) this.notify('plan', n, `O plano de “${this.titleOf(n)}” está pronto, mas espera ${blockers(this.state, n).map(d => `#${d.issue}`).join(' e ')} terminar.`);
       else this.notify('plan', n, `O plano de “${this.titleOf(n)}” espera o seu ok.`);
+    }));
+  }
+
+  /** As outras tarefas abertas, para o Tech Lead dizer de quais esta depende. */
+  private others(n: number): OtherIssue[] {
+    const s = this.state;
+    return s.issues.filter(i => i.number !== n).map(i => ({
+      number: i.number, title: i.title,
+      where: s.runs[i.number]?.phase === 'done' ? 'com PR aberto, ainda fora do código' : inBacklog(s, i.number) ? 'ainda não começou' : 'em andamento',
+      known: s.deps[n]?.find(d => d.issue === i.number),
     }));
   }
 
@@ -561,6 +607,7 @@ export class Company {
     const p = this.pendingPlan(n);
     const open = p.questions.filter(q => !isResolved(q, p));
     if (open.length) throw new Conflict(`Falta responder: ${open.map(q => q.text).join('; ')}`);
+    this.notBlocked(n);
     return p;
   }
 

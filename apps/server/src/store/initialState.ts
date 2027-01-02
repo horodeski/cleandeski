@@ -26,6 +26,7 @@ export function initialState(repo: string, repoPath: string): State {
     touched: {},
     shelved: {},
     docs: {},
+    deps: {},
     notices: [],
     images: {},
     clockAt: null,

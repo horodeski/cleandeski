@@ -27,7 +27,7 @@ export interface Git {
   readDocs(): Promise<DocFolder>;
   /** Grava páginas em docs/ com um commit na branch principal, só no computador. Não faz push nem troca de branch. */
   commitDocs(files: Array<{ path: string; text: string }>, message: string): Promise<void>;
-  /** Abre a pasta da branch, ou cria a partir do último commit do clone. Não mexe no que está aberto no clone. */
+  /** Abre a pasta da branch, ou cria a partir do último commit do clone. A que ainda não tem nada seu é trazida até ele. Não mexe no que está aberto no clone. */
   openWorktree(branch: string): Promise<Worktree>;
   /** Deixa a pasta pronta para rodar os testes: dependências e .env. Não faz nada se já estiver pronta. */
   prepare(dir: string): Promise<void>;
@@ -73,6 +73,8 @@ export class LocalGit implements Git {
         const exists = await this.git(this.clone, 'branch', '--list', branch);
         await this.git(this.clone, 'worktree', 'add', ...(exists ? [dir, branch] : ['-b', branch, dir, base]));
       }
+      // O plano pode ter esperado outra tarefa terminar: sem nada seu, a pasta acompanha o clone. Com commits ou mudanças, fica como está.
+      if (!await this.git(dir, 'status', '--porcelain')) await this.git(dir, 'merge', '--ff-only', base).catch(() => '');
       return { dir, base, cloneDirty: Boolean(status) };
     });
   }
